@@ -1,0 +1,29 @@
+# Dependencies & build
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+__pycache__/
+*.pyc
+target/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Test artifacts
+playwright-report/
+test-results/
+screenshots/tmp/
