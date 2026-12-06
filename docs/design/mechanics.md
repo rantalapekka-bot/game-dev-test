@@ -157,6 +157,9 @@ cutscene was built and played; the human found it "absolutely very boring", so i
 - **Crafted cards**, one copy per craft: Torch (1 wood: deal 4 fire, free, burns out after one play per duel), Pine Shield (2 wood: block 9),
   Bog-Iron Spear (2 iron: deal 10 iron), Iron Ward (1 iron + 1 wood: block 8 and deal 4), Trail Bread (1 food: heal 5, free),
   Honey Mead (1 honey: +2 breath and draw 1, once per duel).
+  *(After the eighth playtest: every element has 3 or more craftable cards, 1-2 to attack with and 1-2 to defend with,
+  in a workshop tab of its own. Act III's new elements get the same. The cards and their costs are in `data/cards.ts`
+  (AI drafts); `tests/duel.test.ts` checks the rule.)*
 - **Verses**, one card each when both words are known: Chain of Embers (Fire+Bind), Frost Spear (Frost+Iron),
   Mending Song (Mend+Water), Stone Skin (Stone+Bind), Wolf's Hush (Wolf+Sleep), Dawn Song (Dawn+Fire).
 - **The Song of Origin**, if any fragment was found: deals 9 per fragment, once per duel.
@@ -169,7 +172,10 @@ cutscene was built and played; the human found it "absolutely very boring", so i
 4. The player ends the round: the hand is discarded and the challenger acts. Block lasts until your next round.
 
 The challenger has **weaknesses** (+50% damage from cards with that tag) and **resistances** (-50%). Cards show their
-actual numbers against this challenger. If the duel lasts 20 rounds, the night wins.
+actual numbers against this challenger, as far as its weaknesses are known. *(After the eighth playtest they are revealed
+gradually: the first origin fragment tells the first weakness, the second all of them, the third the resistances.
+Striking it with a one-element card in the duel shows how it takes that element. A challenger beaten in any run is
+known in full, and the lore book keeps what is known.)* If the duel lasts 20 rounds, the night wins.
 
 *Deviation from the decision text in PLAN.md:* the decision said the round "then plays out automatically for a few
 seconds". The prototype resolves each card immediately instead (with animation), which is easier to read. To revisit

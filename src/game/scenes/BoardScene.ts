@@ -47,7 +47,8 @@ import { saveCampaign } from '../save';
 import { RESOURCE_TIPS, updatePlans } from './plans';
 import { drawStory, storyLayout } from './storyBox';
 import { SETTINGS_PANEL, updateSettingsPanel } from './settingsPanel';
-import { recordLore, recordTale } from '../lore';
+import { lore, recordLore, recordTale } from '../lore';
+import { foeKnowledge, knowledgeText } from '../systems/duel';
 import { LoreScene } from './LoreScene';
 import { VillageScene } from './VillageScene';
 
@@ -618,7 +619,7 @@ export class BoardScene extends Scene {
       );
     if (at(rect(440, 0, 200, TOP)) && !this.prologue)
       ui.tooltip(
-        `${j.challenger.description} Weak to ${j.challenger.weaknesses.join(' and ')}.${j.challenger.resists.length ? ` Resists ${j.challenger.resists.join(' and ')}.` : ''} Origin fragments from the marked cairns power the Song of Origin.`,
+        `${j.challenger.description} ${knowledgeText(foeKnowledge(j.challenger, j.fragments, lore.beaten.includes(j.challenger.id)))} Origin fragments from the marked cairns tell its weaknesses and resistances, and power the Song of Origin.`,
         'hud:foe',
         0.2,
       );

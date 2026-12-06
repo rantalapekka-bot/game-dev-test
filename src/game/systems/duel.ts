@@ -266,9 +266,47 @@ export function effectAmount(state: DuelState, card: CardDef, e: CardEffect): nu
   }
 }
 
-/** Damage a card would deal right now (for previews and the balance policy). */
-export function cardDamage(state: DuelState, card: CardDef): number {
-  const { mult } = tagMultiplier(card.tags, state.challenger);
+/** What Hiillos knows of a challenger's weaknesses and resistances. */
+export interface FoeKnowledge {
+  weaknesses: Tag[];
+  resists: Tag[];
+  /** Every weakness is known. */
+  allWeak: boolean;
+  /** Every resistance is known (which may be none). */
+  allResists: boolean;
+}
+
+/**
+ * What is known of a challenger's weaknesses and resistances (the human, after the eighth playtest: they should be
+ * revealed gradually by finding its origin). The first fragment tells its first weakness, the second all of them,
+ * the third its resistances. A challenger beaten in any run is known in full, and an element tried on it in the duel
+ * shows how it took it (`tried`).
+ */
+export function foeKnowledge(c: ChallengerDef, fragments: number, beaten: boolean, tried: readonly Tag[] = []): FoeKnowledge {
+  const allWeak = beaten || fragments >= 2;
+  const allResists = beaten || fragments >= 3;
+  return {
+    weaknesses: allWeak ? [...c.weaknesses] : c.weaknesses.filter((t, i) => (fragments >= 1 && i === 0) || tried.includes(t)),
+    resists: allResists ? [...c.resists] : c.resists.filter((t) => tried.includes(t)),
+    allWeak,
+    allResists,
+  };
+}
+
+/** "Weak to fire, ?. Resists ?." in words, with a ? for what is not yet known. */
+export function knowledgeText(k: FoeKnowledge): string {
+  const list = (tags: Tag[], all: boolean) => [...tags, ...(all ? [] : ['?'])].join(all ? ' and ' : ', ');
+  const weak = `Weak to ${list(k.weaknesses, k.allWeak)}.`;
+  const res = k.allResists && !k.resists.length ? 'Resists nothing.' : `Resists ${list(k.resists, k.allResists)}.`;
+  return `${weak} ${res}`;
+}
+
+/** The challenger as far as it is known: its unknown weaknesses and resistances left out (for previews). */
+export const knownChallenger = (c: ChallengerDef, k: FoeKnowledge): ChallengerDef => ({ ...c, weaknesses: k.weaknesses, resists: k.resists });
+
+/** Damage a card would deal right now (for previews and the balance policy), against what is known of the foe. */
+export function cardDamage(state: DuelState, card: CardDef, foe: ChallengerDef = state.challenger): number {
+  const { mult } = tagMultiplier(card.tags, foe);
   let total = 0;
   for (const e of card.effects) {
     if (e.kind === 'damage') total += Math.round(effectAmount(state, card, e) * mult) * (e.hits ?? 1);

@@ -6,7 +6,7 @@
  *   npm run balance -- 2000
  *   npm run balance -- 300 2   (only Act II)
  */
-import { actPool, HERO, STARTING_DECK, type ChallengerDef } from '../src/game/data/cards';
+import { actPool, ELEMENTS, HERO, recipeElement, RECIPES, STARTING_DECK, type ChallengerDef } from '../src/game/data/cards';
 import { GEAR } from '../src/game/data/gear';
 import { talentById, type TalentId } from '../src/game/data/progress';
 import { heroMods, newCampaign, scaledChallenger, vitality } from '../src/game/systems/campaign';
@@ -69,6 +69,16 @@ if (onlyAct !== 2) {
   console.log('\nMOON 1, no talents');
   console.log(header());
   for (const l of LOADOUTS) row(l.name, (challenger) => ({ challenger, deck: [...STARTING_DECK, ...l.extra], vitality: HERO.vitality, fragments: l.fragments }));
+  // The balanced haul with its 4 crafts all of one element (the smithy-1 ones, each once, the first again to fill):
+  // an element's cards should be about as good as the mixed haul, better against foes weak to it.
+  console.log('\nMOON 1, the balanced loadout with its 4 crafts of one element');
+  console.log(header());
+  for (const el of ELEMENTS) {
+    const own = RECIPES.filter((r) => recipeElement(r) === el && !r.smithy).map((r) => r.card);
+    const crafts = [...own, ...Array(4).fill(own[0])].slice(0, 4);
+    const extra = [...crafts, 'chain-of-embers', 'origin'];
+    row(`${el}: ${crafts.join(', ')}`.slice(0, 37), (challenger) => ({ challenger, deck: [...STARTING_DECK, ...extra], vitality: HERO.vitality, fragments: 2 }));
+  }
 
   console.log(`\nMOON 2 (challengers +${growth(2)}% vitality), the balanced loadout`);
   console.log(header());

@@ -4,7 +4,8 @@ import { pointInRect, rect, type Rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import type { ImageKey } from '../assets';
 import { Dir, drawCardArt, drawCharacter, drawNightSky, drawSite, drawWinterGround, FOE_SPRITES } from '../art';
-import { cardById, HERO, type CardDef, type FoeMove } from '../data/cards';
+import { cardById, HERO, type CardDef, type FoeMove, type Tag } from '../data/cards';
+import { lore } from '../lore';
 import { CHALLENGER_TALK } from '../data/talk';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
@@ -19,6 +20,9 @@ import {
   endRound,
   feverBurn,
   foeAttackAmount,
+  foeKnowledge,
+  knowledgeText,
+  knownChallenger,
   playCard,
   startDuel,
   tagMultiplier,
@@ -92,6 +96,8 @@ export class DuelScene extends Scene {
   private captionAge = 99;
   private light!: LightLayer;
   private sfx!: Sfx;
+  /** Elements Hiillos has struck it with this duel: how it took them is now known (see foeKnowledge). */
+  private tried: Tag[] = [];
 
   constructor(
     private readonly input: DuelInput,
@@ -306,6 +312,9 @@ export class DuelScene extends Scene {
       }
       // Play after drawing the hand, so the loop above never sees the hand change under it.
       if (play >= 0) {
+        const played = cardById(hand[play]!);
+        // A one-element attack shows how the foe takes that element (a two-element one could be either).
+        if (played.tags.length === 1 && played.effects.some((e) => e.kind === 'damage') && !this.tried.includes(played.tags[0]!)) this.tried.push(played.tags[0]!);
         this.enqueue('play', playCard(st, play), hand[play]);
         this.beat = 0;
       }
@@ -324,12 +333,18 @@ export class DuelScene extends Scene {
     });
   }
 
+  /** What Hiillos knows of the challenger's weaknesses and resistances. */
+  private knowledge() {
+    return foeKnowledge(this.state.challenger, this.state.fragments, lore.beaten.includes(this.state.challenger.id), this.tried);
+  }
+
   /** What a card will do right now, in a few short lines. */
   private cardLines(c: CardDef): { text: string; color: string }[] {
     const st = this.state;
-    const { weak, resisted } = tagMultiplier(c.tags, st.challenger);
+    const known = knownChallenger(st.challenger, this.knowledge());
+    const { weak, resisted } = tagMultiplier(c.tags, known);
     const out: { text: string; color: string }[] = [];
-    const dmg = cardDamage(st, c);
+    const dmg = cardDamage(st, c, known);
     const dmgColor = weak ? PAL.gold : resisted ? PAL.red : PAL.white;
     for (const e of c.effects) {
       if (e.kind === 'damage') out.push({ text: `Deal ${Math.round(dmg / (e.hits ?? 1))}${e.hits ? ` x${e.hits}` : ''}${weak ? '!' : ''}`, color: dmgColor });
@@ -396,6 +411,7 @@ export class DuelScene extends Scene {
     // The challenger.
     const foe = st.challenger;
     const sprite = FOE_SPRITES[foe.id]!;
+    const know = this.knowledge();
     ui.panel(rect(406, 8, 226, 62));
     ui.bar(rect(414, 26, 170, 12), s.foeHp, st.foe.maxHp, PAL.verdigris, `${Math.max(0, s.foeHp)}/${st.foe.maxHp}`);
     ui.draw((g) => {
@@ -403,10 +419,14 @@ export class DuelScene extends Scene {
       g.text(foe.name, 414, 13, { color: PAL.copper, shadow: PAL.void });
       if (s.foeBlock > 0) g.text(`Block ${s.foeBlock}`, 584, 45, { color: PAL.ice, align: 'right', shadow: PAL.void });
       if (st.foe.strength > 0) g.text(`+${st.foe.strength} atk`, 414, 56, { color: PAL.red, shadow: PAL.void });
-      g.text(`Weak: ${foe.weaknesses.join(', ')}`, 414, 44, { color: PAL.gold, shadow: PAL.void });
+      g.text(`Weak: ${[...know.weaknesses, ...(know.allWeak ? [] : ['?'])].join(', ')}`, 414, 44, { color: PAL.gold, shadow: PAL.void });
     });
     if (pointInRect(input.mouseX, input.mouseY, rect(406, 8, 226, 62)))
-      ui.tooltip(`${foe.description} Weak to ${foe.weaknesses.join(' and ')} (+50%).${foe.resists.length ? ` Resists ${foe.resists.join(' and ')} (-50%).` : ''}`, 'duel:foe', 0.3);
+      ui.tooltip(
+        `${foe.description} ${knowledgeText(know)} Weakness: +50% damage, resistance: -50%.${know.allWeak && know.allResists ? '' : ' Its origin tells more, and so does striking it with an element.'}`,
+        'duel:foe',
+        0.3,
+      );
 
     // What it will do next (telegraphed).
     if (st.outcome === 'ongoing') {

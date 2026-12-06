@@ -90,6 +90,24 @@ export const IMAGES = {
   bookPlant: `${N}Ui/Skill Icon/Spell/BookPlant.png`,
   bookWind: `${N}Ui/Skill Icon/Spell/BookWind.png`,
   sun: `${N}Ui/Skill Icon/Meteo/Sun.png`,
+  // The workshop's element cards (the ninth playtest round: three or more for each element).
+  orbFire: `${N}Ui/Skill Icon/Spell/OrbFire.png`,
+  mist: `${N}Ui/Skill Icon/Spell/Mist.png`,
+  snow: `${N}Ui/Skill Icon/Meteo/Snow.png`,
+  defenseUp: `${N}Ui/Skill Icon/Spell/DefenseUpgrade.png`,
+  shuriken: `${N}Ui/Skill Icon/Items & Weapon/Shuriken.png`,
+  rockSpike: `${N}Ui/Skill Icon/Spell/RockSpike.png`,
+  explosion: `${N}Ui/Skill Icon/Spell/Explosion.png`,
+  cook: `${N}Ui/Skill Icon/Job & Action/Cook.png`,
+  kunai: `${N}Ui/Skill Icon/Items & Weapon/Kunai.png`,
+  camouflage: `${N}Ui/Skill Icon/Spell/Camouflage.png`,
+  sing: `${N}Ui/Skill Icon/Job & Action/Sing.png`,
+  orbLight: `${N}Ui/Skill Icon/Spell/OrbLight.png`,
+  amulet: `${N}Ui/Skill Icon/Items & Weapon/Amulet.png`,
+  counter: `${N}Ui/Skill Icon/Spell/Counter.png`,
+  hook: `${N}Ui/Skill Icon/Items & Weapon/Hook.png`,
+  harvest: `${N}Ui/Skill Icon/Job & Action/Harvest.png`,
+  orbWater: `${N}Ui/Skill Icon/Spell/OrbWater.png`,
 } as const;
 export type ImageKey = keyof typeof IMAGES;
 

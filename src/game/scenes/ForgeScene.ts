@@ -3,12 +3,13 @@ import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import type { ImageKey } from '../assets';
 import { drawCardArt, drawIcon, drawNightSky, FOE_SPRITES, type IconKey } from '../art';
-import { cardById, RECIPES, RESOURCES } from '../data/cards';
+import { cardById, ELEMENTS, recipeElement, RECIPES, RESOURCES, type Tag } from '../data/cards';
 import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
-import { recordBeaten } from '../lore';
+import { lore, recordBeaten } from '../lore';
+import { foeKnowledge, knowledgeText } from '../systems/duel';
 import { GROWTH } from '../data/progress';
 import { actEnds, actOf, challengerOf, duelInput, fallen, finishMoon, lastMoon, talentPoints, type Campaign } from '../systems/campaign';
 import { buildDeck, canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
@@ -28,6 +29,8 @@ export class ForgeScene extends Scene {
   private sfx!: Sfx;
   private music!: Kantele;
   private time = 0;
+  /** The workshop tab shown: an element, or null for the cards of no element. */
+  private tab: Tag | null = ELEMENTS[0]!;
 
   constructor(
     private readonly c: Campaign,
@@ -80,9 +83,22 @@ export class ForgeScene extends Scene {
     // Recipes. The bigger smithy's are shown, locked, until it's built.
     const full = c.crafted.length >= GROWTH.gearSlots;
     ui.panel(rect(12, 70, 300, 236), { title: `Workshop: gear ${c.crafted.length}/${GROWTH.gearSlots} (smithy ${c.buildings.smithy})` });
-    RECIPES.forEach((recipe, i) => {
+    // A tab per element (the human, after the eighth playtest: three or more cards for each), eight to a row, so the
+    // elements Act III brings get theirs too.
+    const tabs = [...ELEMENTS, null].filter((el) => RECIPES.some((r) => recipeElement(r) === el));
+    tabs.forEach((el, i) => {
+      const label = el ? el[0]!.toUpperCase() + el.slice(1) : 'Other';
+      const made = c.crafted.filter((id) => recipeElement(recipeFor(id)) === el).length;
+      const tip = `${el ? `The ${el} cards.` : 'The cards of no element.'}${made ? ` ${made} crafted.` : ''}`;
+      if (ui.button(`tab:${label}`, rect(16 + (i % 8) * 36, 86 + Math.floor(i / 8) * 18, 35, 16), label, { selected: this.tab === el, tooltip: tip })) {
+        this.tab = el;
+        this.sfx.click();
+      }
+    });
+    const top = 86 + Math.ceil(tabs.length / 8) * 18 + 6;
+    RECIPES.filter((r) => recipeElement(r) === this.tab).forEach((recipe, i) => {
       const card = cardById(recipe.card);
-      const y = 88 + i * 27;
+      const y = top + i * 30;
       const count = this.c.crafted.filter((x) => x === recipe.card).length;
       const allowed = smithyAllows(recipe, c.buildings.smithy);
       ui.draw((g) =>
@@ -140,7 +156,7 @@ export class ForgeScene extends Scene {
     ui.draw((g) => {
       g.image(assets.image(FOE_SPRITES[foe.id]!.face), 0, 0, 38, 38, 12, 314);
       g.text(`${foe.name}: ${foe.vitality} vitality`, 56, 314, { color: PAL.copper, shadow: PAL.void });
-      const weak = `Weak to ${foe.weaknesses.join(', ')}${foe.resists.length ? `; resists ${foe.resists.join(', ')}` : ''}. Origin ${j.fragments}/${CAIRNS}. Hiillos: ${duel.vitality} vitality.`;
+      const weak = `${knowledgeText(foeKnowledge(foe, j.fragments, lore.beaten.includes(foe.id)))} Origin ${j.fragments}/${CAIRNS}. Hiillos: ${duel.vitality} vitality.`;
       g.text(weak, 56, 326, { color: PAL.dim, shadow: PAL.void, maxWidth: 300 });
     });
     if (ui.button('back', rect(364, 330, 100, 22), 'Back', { tooltip: 'Back to the village. The cards you crafted stay made.' })) {

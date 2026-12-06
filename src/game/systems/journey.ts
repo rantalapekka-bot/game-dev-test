@@ -479,14 +479,23 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       const name = j.challenger.name;
       const line = CHALLENGER_ORIGINS[j.challenger.id]?.[j.fragments - 1];
       const song = originPerFragment() * j.fragments;
+      const c = j.challenger;
+      const told =
+        j.fragments === 1
+          ? ` It tells its first weakness: ${c.weaknesses[0]}.`
+          : j.fragments === 2
+            ? ` It tells all its weaknesses: ${c.weaknesses.join(' and ')}.`
+            : c.resists.length
+              ? ` It tells what it resists: ${c.resists.join(' and ')}.`
+              : ' It tells that it resists nothing.';
       return [
         {
           text: `Under the stones lies a fragment of the origin of ${name} (${j.fragments}/${CAIRNS}):`,
           ...(line ? { quote: line } : {}),
-          note: `Knowing where a thing comes from is power over it. In the duel, Hiillos sings this as the Song of Origin: ${song} damage now, ${originPerFragment()} more for each fragment you find.`,
+          note: `Knowing where a thing comes from is power over it.${told} In the duel, Hiillos sings this as the Song of Origin: ${song} damage now, ${originPerFragment()} more for each fragment you find.`,
           tone: 'story',
           title: `The origin of ${name}`,
-          logLine: `Origin of ${name}: ${j.fragments}/${CAIRNS}. The Song of Origin now deals ${song}.`,
+          logLine: `Origin of ${name}: ${j.fragments}/${CAIRNS}.${told} The Song of Origin now deals ${song}.`,
         },
       ];
     }

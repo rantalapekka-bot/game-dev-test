@@ -13,7 +13,8 @@ export type Tag = 'fire' | 'iron' | 'frost' | 'stone' | 'wolf' | 'light' | 'wate
 /** Card art keys (see game/assets.ts). */
 export type CardIcon =
   | 'cut' | 'guard' | 'armor' | 'weapon' | 'fireball' | 'heal' | 'dish' | 'vision'
-  | 'bookFire' | 'bookIce' | 'bookRock' | 'bookPlant' | 'bookWind' | 'sun';
+  | 'bookFire' | 'bookIce' | 'bookRock' | 'bookPlant' | 'bookWind' | 'sun'
+  | 'orbFire' | 'mist' | 'snow' | 'defenseUp' | 'shuriken' | 'rockSpike' | 'explosion' | 'cook' | 'kunai' | 'camouflage' | 'sing' | 'orbLight' | 'amulet' | 'counter' | 'hook' | 'harvest' | 'orbWater';
 
 export type CardEffect =
   | { kind: 'damage'; amount: number; hits?: number }
@@ -68,6 +69,31 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     card({ id: 'iron-shield', name: 'Iron Shield', cost: 1, effects: [{ kind: 'block', amount: 14 }], tags: ['iron'], icon: 'armor', source: 'craft', text: 'Block 14.' }),
     card({ id: 'trail-bread', name: 'Trail Bread', cost: 0, effects: [{ kind: 'heal', amount: 5 }], tags: [], icon: 'dish', source: 'craft', text: 'Heal 5.' }),
     card({ id: 'honey-mead', name: 'Honey Mead', cost: 0, effects: [{ kind: 'breath', amount: 2 }, { kind: 'draw', amount: 1 }], tags: [], icon: 'heal', source: 'craft', exhaust: true, text: '+2 breath, draw 1. Once per duel.' }),
+    // The element cards (the human, after the eighth playtest: "at least 3 craftable cards for each element, 1-2
+    // offensive and 1-2 defensive"). AI drafts, names and numbers both; tests/duel.test.ts checks the rule holds.
+    // Fire.
+    card({ id: 'tar-brand', name: 'Tar Brand', cost: 1, effects: [{ kind: 'damage', amount: 8 }], tags: ['fire'], icon: 'orbFire', source: 'craft', text: 'Deal 8 fire. Pine tar burns long.' }),
+    card({ id: 'smoke', name: 'Sauna Smoke', cost: 1, effects: [{ kind: 'weaken', pct: 0.3, rounds: 2 }, { kind: 'block', amount: 3 }], tags: ['fire'], icon: 'mist', source: 'craft', text: "Block 3. Smoke in its eyes: the foe's next 2 attacks are 30% weaker." }),
+    // Frost.
+    card({ id: 'ice-shard', name: 'Ice Shard', cost: 1, effects: [{ kind: 'damage', amount: 7 }, { kind: 'draw', amount: 1 }], tags: ['frost'], icon: 'snow', source: 'craft', text: 'Deal 7 frost. Draw 1.' }),
+    card({ id: 'snow-wall', name: 'Snow Wall', cost: 1, effects: [{ kind: 'block', amount: 10 }], tags: ['frost'], icon: 'defenseUp', source: 'craft', text: 'Block 10.' }),
+    card({ id: 'hoarfrost', name: 'Hoarfrost', cost: 1, effects: [{ kind: 'damage', amount: 8 }, { kind: 'sap', amount: 3 }], tags: ['frost'], icon: 'shuriken', source: 'craft', text: 'Deal 8 frost. The foe loses 3 of the attack it has gained.' }),
+    // Stone.
+    card({ id: 'sling-stone', name: 'Sling Stone', cost: 1, effects: [{ kind: 'damage', amount: 9 }], tags: ['stone'], icon: 'rockSpike', source: 'craft', text: 'Deal 9 stone.' }),
+    card({ id: 'hearthstone', name: 'Hearthstone', cost: 1, effects: [{ kind: 'block', amount: 7 }, { kind: 'heal', amount: 3 }], tags: ['stone'], icon: 'cook', source: 'craft', text: 'Block 7. Heal 3: a warm stone to hold.' }),
+    card({ id: 'millstone', name: 'Millstone', cost: 2, effects: [{ kind: 'damage', amount: 22 }], tags: ['stone'], icon: 'explosion', source: 'craft', text: 'Deal 22 stone.' }),
+    // Wolf.
+    card({ id: 'fang-knife', name: 'Wolf-Fang Knife', cost: 1, effects: [{ kind: 'damage', amount: 4, hits: 2 }], tags: ['wolf'], icon: 'kunai', source: 'craft', text: 'Deal 4 wolf, twice.' }),
+    card({ id: 'wolfskin', name: 'Wolfskin Cloak', cost: 1, effects: [{ kind: 'block', amount: 7 }, { kind: 'heal', amount: 2 }], tags: ['wolf'], icon: 'camouflage', source: 'craft', text: 'Block 7. Heal 2.' }),
+    card({ id: 'hunting-horn', name: 'Hunting Horn', cost: 2, effects: [{ kind: 'damage', amount: 3 }, { kind: 'stun' }], tags: ['wolf'], icon: 'sing', source: 'craft', exhaust: true, text: 'Deal 3 wolf. The foe loses its next action. Once per duel.' }),
+    // Light.
+    card({ id: 'candle', name: 'Beeswax Candle', cost: 1, effects: [{ kind: 'damage', amount: 9 }], tags: ['light'], icon: 'orbLight', source: 'craft', text: 'Deal 9 light.' }),
+    card({ id: 'lantern', name: 'Birch-Bark Lantern', cost: 1, effects: [{ kind: 'block', amount: 6 }, { kind: 'draw', amount: 1 }], tags: ['light'], icon: 'amulet', source: 'craft', text: 'Block 6. Draw 1.' }),
+    card({ id: 'bright-shield', name: 'Bright Shield', cost: 1, effects: [{ kind: 'block', amount: 10 }, { kind: 'damage', amount: 5 }], tags: ['light'], icon: 'counter', source: 'craft', text: 'Block 10. Its glare deals 5 light.' }),
+    // Water.
+    card({ id: 'fish-spear', name: 'Fish Spear', cost: 1, effects: [{ kind: 'damage', amount: 8 }], tags: ['water', 'iron'], icon: 'hook', source: 'craft', text: 'Deal 8 water and iron.' }),
+    card({ id: 'birch-whisk', name: 'Birch Whisk', cost: 1, effects: [{ kind: 'heal', amount: 4 }, { kind: 'cleanse' }], tags: ['water'], icon: 'harvest', source: 'craft', text: 'Heal 4. The sauna whisk drives out every fever in your hand, and the venom in you.' }),
+    card({ id: 'seine-net', name: 'Seine Net', cost: 1, effects: [{ kind: 'block', amount: 8 }, { kind: 'sap', amount: 3 }], tags: ['water'], icon: 'orbWater', source: 'craft', text: 'Block 8. Tangled, the foe loses 3 of the attack it has gained.' }),
     // Verses: two lost words each.
     card({ id: 'chain-of-embers', name: 'Chain of Embers', cost: 2, effects: [{ kind: 'damage', amount: 7 }, { kind: 'stun' }], tags: ['fire'], icon: 'bookFire', source: 'verse', exhaust: true, text: 'Deal 7 fire. The foe loses its next action. Once per duel.' }),
     card({ id: 'frost-spear', name: 'Frost Spear', cost: 1, effects: [{ kind: 'damage', amount: 13 }], tags: ['frost', 'iron'], icon: 'bookIce', source: 'verse', text: 'Deal 13 frost.' }),
@@ -113,7 +139,33 @@ export const RECIPES: Recipe[] = [
   { card: 'honey-mead', needs: { honey: 1 } },
   { card: 'forged-axe', needs: { iron: 3, wood: 1 }, smithy: 2 },
   { card: 'iron-shield', needs: { iron: 2, wood: 1 }, smithy: 2 },
+  { card: 'tar-brand', needs: { wood: 2 } },
+  { card: 'smoke', needs: { wood: 1, food: 1 } },
+  { card: 'ice-shard', needs: { iron: 1, food: 1 } },
+  { card: 'snow-wall', needs: { wood: 1, food: 1 } },
+  { card: 'hoarfrost', needs: { iron: 2, honey: 1 }, smithy: 2 },
+  { card: 'sling-stone', needs: { wood: 1, food: 1 } },
+  { card: 'hearthstone', needs: { wood: 1, iron: 1 } },
+  { card: 'millstone', needs: { iron: 2, wood: 2 }, smithy: 2 },
+  { card: 'fang-knife', needs: { iron: 1, food: 1 } },
+  { card: 'wolfskin', needs: { food: 2 } },
+  { card: 'hunting-horn', needs: { wood: 1, honey: 1 } },
+  { card: 'candle', needs: { honey: 1, wood: 1 } },
+  { card: 'lantern', needs: { wood: 2, honey: 1 } },
+  { card: 'bright-shield', needs: { iron: 2, honey: 1 }, smithy: 2 },
+  { card: 'fish-spear', needs: { iron: 1, wood: 1 } },
+  { card: 'birch-whisk', needs: { wood: 1, honey: 1 } },
+  { card: 'seine-net', needs: { food: 1, wood: 2 } },
 ];
+
+/** The workshop's tabs: one per element, then the cards of no element. An element added later gets its own tab. */
+export const ELEMENTS: Tag[] = ['fire', 'iron', 'frost', 'stone', 'wolf', 'light', 'water'];
+
+/** Which workshop tab a recipe's card goes under: its first element, or null for none. */
+export const recipeElement = (r: Recipe): Tag | null => cardById(r.card).tags[0] ?? null;
+
+/** Whether a card is for defending: it blocks, heals, weakens or cleanses (if it also hurts, it still counts here). */
+export const isDefensive = (c: CardDef): boolean => c.effects.some((e) => e.kind === 'block' || e.kind === 'heal' || e.kind === 'weaken' || e.kind === 'cleanse');
 
 export interface VerseDef {
   card: string;

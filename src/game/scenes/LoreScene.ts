@@ -6,6 +6,7 @@ import { CHALLENGERS } from '../data/cards';
 import { CHALLENGER_ORIGINS, HIILLOS_VERSES, TALE, type TaleChapter } from '../data/story';
 import { CHALLENGER_TALK } from '../data/talk';
 import { lore, loreProgress, markRead } from '../lore';
+import { foeKnowledge, knowledgeText } from '../systems/duel';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
 import { Sfx } from '../sfx';
@@ -194,6 +195,8 @@ export class LoreScene extends Scene {
     g.text(def.description, x + 48, y + 18, { color: PAL.dim, maxWidth: w - 48, shadow: PAL.void });
     let yy = y + 52;
     const found = lore.origins[ch.id] ?? [];
+    // Its origin tells its weaknesses and resistances (foeKnowledge); beating it tells them all.
+    yy += line(knowledgeText(foeKnowledge(def, found.length, lore.beaten.includes(ch.id))), PAL.ice, yy) + 10;
     (CHALLENGER_ORIGINS[ch.id] ?? []).forEach((text, i) => {
       yy += line(found.includes(i) ? text : '. . .  (a cairn not yet read)', found.includes(i) ? PAL.white : PAL.dim, yy) + 10;
     });

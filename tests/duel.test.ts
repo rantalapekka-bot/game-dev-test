@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cardById, CARDS, challengerById, HERO, RECIPES, STARTING_DECK, VERSES, versesFromWords } from '../src/game/data/cards';
-import { canPlay, endRound, incomingDamage, playCard, simulateDuel, startDuel, tagMultiplier, type DuelInput } from '../src/game/systems/duel';
+import { cardById, CARDS, challengerById, ELEMENTS, HERO, isDefensive, recipeElement, RECIPES, STARTING_DECK, VERSES, versesFromWords } from '../src/game/data/cards';
+import { canPlay, endRound, foeKnowledge, incomingDamage, knowledgeText, playCard, simulateDuel, startDuel, tagMultiplier, type DuelInput } from '../src/game/systems/duel';
 
 const input = (over: Partial<DuelInput> = {}): DuelInput => ({
   challenger: challengerById('wolves'),
@@ -133,3 +133,43 @@ function incomingAmount(moveId: string): number {
   const e = m.effects[0]!;
   return e.kind === 'attack' ? e.amount : 0;
 }
+
+describe("what is known of a challenger's weaknesses", () => {
+  const frost = challengerById('pakkanen'); // weak to fire and light, resists iron and frost
+  const wolves = challengerById('wolves'); // weak to fire and wolf, resists nothing
+  it('its origin tells them one step at a time', () => {
+    expect(knowledgeText(foeKnowledge(frost, 0, false))).toBe('Weak to ?. Resists ?.');
+    expect(knowledgeText(foeKnowledge(frost, 1, false))).toBe('Weak to fire, ?. Resists ?.');
+    expect(knowledgeText(foeKnowledge(frost, 2, false))).toBe('Weak to fire and light. Resists ?.');
+    expect(knowledgeText(foeKnowledge(frost, 3, false))).toBe('Weak to fire and light. Resists iron and frost.');
+    expect(knowledgeText(foeKnowledge(wolves, 3, false))).toBe('Weak to fire and wolf. Resists nothing.');
+  });
+  it('a challenger beaten before is known in full', () => {
+    expect(foeKnowledge(frost, 0, true)).toEqual({ weaknesses: ['fire', 'light'], resists: ['iron', 'frost'], allWeak: true, allResists: true });
+  });
+  it('an element tried on it shows how it took it, and nothing more', () => {
+    const k = foeKnowledge(frost, 0, false, ['iron', 'light', 'stone']);
+    expect(k.weaknesses).toEqual(['light']);
+    expect(k.resists).toEqual(['iron']);
+    expect(knowledgeText(k)).toBe('Weak to light, ?. Resists iron, ?.');
+    // An empty "resists" is never given away before the third fragment.
+    expect(knowledgeText(foeKnowledge(wolves, 2, false, ['stone']))).toBe('Weak to fire and wolf. Resists ?.');
+  });
+});
+
+describe('the workshop', () => {
+  it('has three or more cards for every element: one or two to attack with, one or two to defend with', () => {
+    for (const el of ELEMENTS) {
+      const cards = RECIPES.filter((r) => recipeElement(r) === el).map((r) => cardById(r.card));
+      const defend = cards.filter(isDefensive).length;
+      expect(cards.length, el).toBeGreaterThanOrEqual(3);
+      expect(cards.length - defend, `${el} attacks`).toBeGreaterThanOrEqual(1);
+      expect(cards.length - defend, `${el} attacks`).toBeLessThanOrEqual(2);
+      expect(defend, `${el} defends`).toBeGreaterThanOrEqual(1);
+      expect(defend, `${el} defends`).toBeLessThanOrEqual(2);
+    }
+  });
+  it('every card tag is a workshop element, so a new element gets its tab', () => {
+    for (const c of Object.values(CARDS)) for (const t of c.tags) expect(ELEMENTS).toContain(t);
+  });
+});
