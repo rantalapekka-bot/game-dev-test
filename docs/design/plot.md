@@ -1,0 +1,80 @@
+# Plot framework (draft v1)
+
+**Status:** draft v3. Proposal for the human's review. The plot is the human's call: edit freely, and mark changes or rejections.
+
+The story is told mostly through **what you discover**: origin fragments, rune stones, the people you meet and the
+challengers' words. There's very little cutscene text. The main mystery the player uncovers is
+**the origin of the Long Night itself.**
+
+## Structure: 3 acts, 9 moons
+
+The map is one board that **opens up as you win**. Each contest won pushes the darkness back
+and unfreezes more of the board. Each act draws its challengers from a pool, so their order changes between campaigns.
+
+### Act I: The Dark Shore (moons 1 to 3)
+*Region: Väinölä, Tapio's forests, the lake shores.*
+- **Beat 1:** The sun is gone and the old heroes are scattered. The village elders send you out for firewood and
+  the first lost word while the champion gets ready for Pohjola's first challenger. This is the tutorial moon.
+- **Beat 2:** You meet the land's spirits and keepers: Tapio's forest folk and a fisher hermit. You learn that
+  the words are *scattering* and not just forgotten.
+- **Beat 3:** The first origin you complete shows that knowing is power. The challenger is weakened by what you learned.
+- *Challenger pool:* the **Wolves of Pohjola**, **Pakkanen (the Frost)** and **Hiisi's Elk**.
+- *Act end:* **Väinämöinen visits the village** (a guaranteed story visit). He sees that the champion won't win
+  the later contests with what the nearby lands can offer, and tells of **Antero Vipunen**, the sleeping giant who
+  swallowed the oldest words. He leaves again before anyone can ask why he won't go himself.
+
+### Act II: Words of the Deep (moons 4 to 6)
+*Region: the river of Tuonela, Vipunen's barrow, the island of Saari, the bogs.*
+- **Beat 4:** **Joukahainen**, the rival singer, challenges Väinölä in a pure song duel where both sides use verses.
+  If you lose, he gloats. If you win, he grudgingly trades words with you afterwards.
+- **Beat 5:** **Loviatar's nine fevers** reach the village. This is a threat to the economy as well as a challenger.
+- **Beat 6:** In Vipunen's belly you find the first fragment of **the Origin of the Long Night**, and it isn't
+  what Väinölä has been telling everyone.
+- *Challenger pool:* **Joukahainen**, **Loviatar's Fevers** and **Iku-Turso** (from the lake depths).
+- *Act end:* the truth starts to show. The Long Night is **Louhi's revenge**. Väinämöinen, Ilmarinen and Lemminkäinen
+  **stole the Sampo** from Pohjola, and it shattered in the sea battle. Väinölä started this.
+  Looking back, the old heroes' visits take on a new meaning: they've been avoiding the subject.
+
+### Act III: The Copper Mountain (moons 7 to 9)
+*Region: the northern fells, the borderlands of Pohjola, the copper mountain.*
+- **Beat 7:** **Kullervo**, cursed and terribly strong, is sent against you. If you've learned *his* origin,
+  you can sing it to him and he lays down his sword. In that case the contest becomes a test of words instead of steel.
+- **Beat 8:** Louhi sends **Otso, the bear**. Shards of the Sampo can be found in the northern bogs and shores.
+- **Beat 9:** The final contest at the copper mountain against **Louhi in her giant eagle form**.
+
+### Endings, depending on what you learned
+- **The ending of steel:** defeat Louhi and break the mountain open. The sun and moon return, but Pohjola will
+  remember, and the cycle of revenge goes on.
+- **The ending of song:** if you've completed *the Origin of the Long Night* and gathered the Sampo's shards, the
+  apprentice sings the true origin, including Väinölä's theft. Louhi is bound by the truth and not by force.
+  The sun returns with a price that is agreed rather than taken.
+- **Defeat:** the hearth of Väinölä goes out. *(When this happens is defined in mechanics.md: running out of hope.)*
+
+## Running thread: Hiillos's origin
+The champion **Hiillos** is new to the lore, and not even they know where they come from. Fragments of **the champion's own
+origin** are hidden across the campaign like any other origin. Completing it gives the champion a unique final verse.
+- **Decided: born of the last ember of the sun**, which fell as Louhi carried it north. This ties Hiillos to the sun's
+  return, and it explains why Louhi's eagle fears them. In the ending of song, Hiillos's completed origin could be the key
+  to rekindling the sun. **OPEN:** whether the ending of song requires it (to be worked out with the mechanics).
+
+## Old heroes: wanderers and visitors
+Väinämöinen, Ilmarinen and Lemminkäinen are **wandering the dark** for reasons of their own, and the player slowly works
+out that those reasons have to do with the Sampo. They can be **met on the map** while exploring, or they turn up as
+**random village visits** (later joined by Joukahainen, if he was defeated) offering wisdom, boons or bargains (see mechanics.md).
+Where each hero is found also tells a story: Väinämöinen near the old lore sites, Ilmarinen near the bogs and iron,
+and Lemminkäinen wherever there's trouble. Story-critical visits are **guaranteed**: Väinämöinen at the end of
+Act I, and one of the heroes **confessing the Sampo theft** in Act III if the player has found enough fragments of the
+Origin of the Long Night.
+
+## Why this plot supports the loop
+- Every challenger has an origin to learn, which gives each moon a concrete exploration goal.
+- The central mystery is told through origin fragments, so **exploring is how you read the story.**
+- The twist, that the heroes caused the night, rewards curious players with a different and better ending.
+
+## Decided (2026-12-06)
+- **The Sampo twist stays:** Väinölä stole the Sampo first, and the Long Night is Louhi's revenge.
+- **The apprentice is a nameless stand-in for the player.**
+- **The champion is a new character**, not Väinämöinen.
+- **The traditional heroes appear as visitors and random events** in the village, not as permanent fixtures.
+
+- **The champion is Hiillos** (working name), **born of the sun's last ember.**

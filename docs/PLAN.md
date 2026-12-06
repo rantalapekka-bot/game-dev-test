@@ -4,7 +4,8 @@ This plan is a working draft and will change. Each phase ends with a short devlo
 
 ## Goal
 
-Ship a **small, complete, playable 2D game** that takes about 10 to 20 minutes from start to finish,
+Ship a **small, complete, playable 2D game**: *Songs of Origin*, a Kalevala-themed mix of gathering, exploring and autobattling,
+with one campaign of about 60 to 90 minutes (9 moons, with autosave) and a random map and events,
 built mostly by an AI agent under human creative direction. Along the way, record honest observations
 about where the AI is strong, where it struggles and how much human steering it needed.
 
@@ -24,11 +25,15 @@ about where the AI is strong, where it struggles and how much human steering it 
 ## Phase 1: Premise (human ⇄ AI)
 The AI proposes 3 or 4 short game concepts, each with a genre, a core loop, a one-paragraph hook and a scope estimate.
 The human picks one or mixes them, and then we iterate.
-- [ ] Concept pitches → `docs/design/concepts.md`
-- [ ] Chosen premise, setting and tone → `docs/design/premise.md`
-- [ ] Rough plot framework, beginning to end → `docs/design/plot.md`
-- [ ] Art and audio style direction (pixel art? resolution? palette?) → `docs/design/style.md`
-- [ ] Core mechanics and controls → `docs/design/mechanics.md`
+- [x] Concept pitches → `docs/design/concepts.md` (the human picked C, "Songs of Origin", with changes)
+- [x] Chosen premise, setting and tone → `docs/design/premise.md` (draft v1)
+- [x] Rough plot framework, beginning to end → `docs/design/plot.md` (draft v1, the human is reviewing it)
+- [x] Art and audio style direction → `docs/design/style.md` (draft v1)
+- [x] Core mechanics → `docs/design/mechanics.md` (draft v1)
+- [x] First round of OPEN items answered (champion, twist, apprentice, visitors, meta-progression)
+- [x] Second round answered: the champion is Hiillos, born of the sun's last ember, and picks a starting path (1 of 3)
+- [x] The human reviewed premise, plot and mechanics v2. Changes applied in v3 (heroes on the map, longer days, a village to build, contest v1/v2)
+- [ ] Commit and push the design docs
 
 **Exit criteria:** the human signs off on the premise and style, and the scope fits the guardrails.
 
@@ -37,22 +42,22 @@ The AI proposes the stack with its reasoning. The human approves it. Then the AI
 We write our own engine instead of using Godot or Unity because building it is part of the experiment.
 Small, focused libraries are fine where it makes sense (for example audio or bundling).
 
-Current leaning, to be confirmed: **TypeScript + Vite + HTML5 Canvas 2D (or WebGL)**, running in the browser.
-The reasons are zero install for players, fast iteration, an easy headless check with a browser automation tool,
-and a language the AI writes well. Alternatives to weigh: Python + pygame, Rust + macroquad, Lua + LÖVE.
+**TypeScript + Vite + Canvas 2D**, with a custom engine. See [TECH.md](TECH.md) (approved 2026-12-06).
 
-Engine features, in rough order:
-- [ ] Game loop: a fixed timestep for updates and interpolated rendering
-- [ ] Input: keyboard and gamepad, mapped to actions
-- [ ] Asset loader: images, spritesheets, audio and JSON, with a loading screen
-- [ ] Rendering: sprites, animation, tilemaps, camera and a pixel-perfect scale
-- [ ] Scenes or states: title, game, pause and game over
-- [ ] Collision: AABB and tilemap collision
-- [ ] Audio: SFX and music with volume control
-- [ ] Debug overlay: FPS, hitboxes and an entity count
-- [ ] Unit tests for the pure logic (math, collision, state)
+- [x] Tech stack signed off
+- [ ] Project scaffold (Vite, TS strict, Vitest, Playwright, lint)
+- [ ] Game loop (fixed timestep) and scene stack
+- [ ] Input (mouse-first, plus keyboard shortcuts)
+- [ ] Asset loader and manifest, loading screen
+- [ ] Renderer: sprites, animation, tilemap with fog of war, camera, integer scaling
+- [ ] Bitmap font and UI kit (panels, buttons, tooltips, cards), with ä and ö support
+- [ ] Tweens and timelines (for cutscenes, card flips and dice)
+- [ ] Audio (music and SFX buses)
+- [ ] Seeded RNG, save/load, debug overlay
+- [ ] Battle simulation as a pure, tested function that takes a **loadout** (auto-picked in v1, player-picked in v2), with a headless balance simulator
 
-**Exit criteria:** a test scene where a sprite walks around a tilemap with collision, a camera and sound.
+**Exit criteria:** a test scene where a token moves on a fog-of-war board and a placeholder autobattle
+replays from a simulated log, using a bitmap font UI and sound.
 
 ## Phase 3: Assets
 - [ ] Choose the asset sources that match the style guide (see the `asset-sourcing` skill)

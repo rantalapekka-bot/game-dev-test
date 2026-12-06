@@ -30,8 +30,8 @@ Be honest: a logged failure is useful data, while a hidden one ruins the experim
 - `.claude/skills/`: project skills. Use them when their topic comes up.
 
 ## Tech stack
-**Not decided yet. It's chosen in Phase 2.** The current leaning is TypeScript + Vite + Canvas 2D in the browser,
-with a small custom engine. Once it's chosen, update this section with:
+**Approved: TypeScript + Vite + Canvas 2D, with a small custom engine.** See [docs/TECH.md](docs/TECH.md) for the reasons
+and the architecture (a pure battle simulation, seeded RNG, game state kept separate from rendering). Once the scaffold exists, update this section with:
 - the commands to install, run, test and build
 - the code layout (engine code vs. game code)
 - the coding conventions
