@@ -255,6 +255,25 @@ Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to 
 - [x] A credits screen on the title (and in the README), tested against ASSETS.md
 - [x] An install guide for new players in the README
 
+### After the eighth playtest (2026-12-06, the human's decisions)
+- [x] Small fixes: E talks from beside a villager, back to the stone from the workshop, click outside closes a
+      building's card, no torch with the last warmth, the lore book marks what's new and tells how beaten challengers
+      went, the bonfire warms all of Väinölä's ground, texts (no act numbers, Tytti names Väinämöinen, the sun and moon
+      were taken)
+- [ ] **Camping costs:** 1 wood or iron AND 1 food or honey. Paid, you choose: sleep where you are, or be back in
+      Väinölä at once (pack unloaded). Unpaid: walk home, or the cold takes you.
+- [ ] **Runestones mostly hold old songs (XP)**, words less often, so a run doesn't find every word: "If player finds
+      more words, they'll likely get more of the powerful spells and if they find more experience they'll get higher
+      level."
+- [ ] **Vipunen's quest:** his barrow is found on Act II's first map, he can't be woken by hand; the smithy makes an
+      iron staff (resources), and there are 2 maps left to bring it to him ("Maps being random doesn't matter, it's
+      mythical").
+- [ ] **Travel to a new camp each act** (the human: "Lets do travel to a new camp to begin with, but I wouldn't close
+      out a world map either"): different lands per act, with their own threats, so the maps stop repeating.
+- [ ] The Pike's Mother needs art that looks like a pike.
+- [ ] Workshop cards for earth, light and water (the elements exist, but nothing craftable uses them).
+- [ ] Finish the audio (step 6): files imported, not wired (see memory/notes).
+
 ## Roadmap to v0.9 (decided 2026-12-06)
 **Goal (the human's):** v0.9 is a **full playable session with most of the core features**. Every build adds new
 features, not only fixes. Decided: build **act by act**, and a campaign is **9 moons of 9 days** (about 7 minutes a moon,
