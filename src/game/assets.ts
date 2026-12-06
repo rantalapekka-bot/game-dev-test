@@ -35,6 +35,16 @@ export const IMAGES = {
   food: `${N}Items/Food/Fish.png`,
   honey: `${N}Items/Food/Honey.png`,
   moon: `${N}Items/Other/Moon.png`,
+  // Hiillos's gear (data/gear.ts; art.ts maps each piece to its icon).
+  gearAxe: `${N}Items/Equipment/Tool/Axe.png`,
+  gearCoat: `${N}Items/Equipment/Cloth/CapeDamaged.png`,
+  gearTooth: `${N}Items/Equipment/Jewelry/PendantKunai.png`,
+  gearRuneStaff: `${N}Items/WeaponCharacter/MagicWand/Sprite.png`,
+  gearBelt: `${N}Items/Equipment/Belt/BeltLeather.png`,
+  gearShard: `${N}Items/Equipment/Jewelry/PendantWater.png`,
+  gearRowan: `${N}Items/WeaponCharacter/Stick/Sprite.png`,
+  gearCloak: `${N}Items/Equipment/Cloth/CapePatched.png`,
+  gearBee: `${N}Items/Equipment/Jewelry/PendantJewelCopper.png`,
   // Card art.
   cut: `${N}Ui/Skill Icon/Spell/Cut.png`,
   guard: `${N}Ui/Skill Icon/Items & Weapon/Guard.png`,

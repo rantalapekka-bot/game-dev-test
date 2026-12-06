@@ -188,9 +188,13 @@ Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to 
        apparent how the village gets built up"). Done: the village screen has two tabs, Väinölä (the picture beside
        the build list, where hovering a building lights its row) and Hiillos (the talents). Empty plots are staked
        out, a new building rises from the ground, and more villagers come out as the village grows.
-3. [ ] **Gear for Hiillos** (the human's pick: kept items, upgraded): a weapon, a garment and a charm, made at the
-       smithy once, kept across moons and upgraded with resources. Passive bonuses, separate from the 8 card slots. A
-       use for spare resources (Act I ended with 15 wood and 14 iron unused).
+3. [x] **Gear for Hiillos** (the human's pick: kept items, upgraded): a weapon, a garment and a charm, kept across
+       moons and upgraded with resources. Passive bonuses, separate from the 8 card slots. A use for spare resources
+       (Act I ended with 15 wood and 14 iron unused). Done, as the human refined it: **found at random in the finds**
+       on the map (the campaign's first find always holds one, then about one in three, at most one a moon), **three
+       of each kind, one per talent branch** (9 pieces in `data/gear.ts`), each with 3 levels, upgraded on a new Gear
+       tab in the village. The top level needs the bigger forge. Also: the Hiillos tab now shows **the verses of
+       Hiillos's origin** found (and, faintly, those remembered from the lore book).
 4. [ ] **Act II** (moons 4 to 6): the darkness recedes after each win, opening new land; Antero Vipunen; new words and
        verses. **Bigger challenger pools** (the human's idea): each act draws 3 challengers from 6, so campaigns differ.
        Each new challenger is built to test strong decks (Act I's strong decks win 100% in the simulator).

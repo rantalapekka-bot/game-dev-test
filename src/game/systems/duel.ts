@@ -41,9 +41,15 @@ export interface HeroMods {
   lull: boolean;
   /** Extra healing from healing cards. */
   healBonus: number;
+  /** Extra damage, block and healing for verses, before verseMult (the Rune Staff). */
+  verseBonus: number;
+  /** +1 breath on each of this many opening rounds (the Woven Belt). */
+  breathRounds: number;
+  /** Less damage from each of the challenger's hits (the Felted Cloak). */
+  ward: number;
 }
 
-export const NO_MODS: HeroMods = { firstBreath: 0, strikeBonus: 0, ironBonus: 0, fireBonus: 0, verseMult: 1, originBonus: 0, regen: 0, lull: false, healBonus: 0 };
+export const NO_MODS: HeroMods = { firstBreath: 0, strikeBonus: 0, ironBonus: 0, fireBonus: 0, verseMult: 1, originBonus: 0, regen: 0, lull: false, healBonus: 0, verseBonus: 0, breathRounds: 0, ward: 0 };
 
 export interface HeroState {
   hp: number;
@@ -165,7 +171,7 @@ function startRound(state: DuelState): DuelEvent[] {
   state.round++;
   const h = state.hero;
   h.block = 0;
-  h.breath = Math.max(0, HERO.breath - h.chill + (state.round === 1 ? state.mods.firstBreath : 0));
+  h.breath = Math.max(0, HERO.breath - h.chill + (state.round === 1 ? state.mods.firstBreath : 0) + (state.round <= state.mods.breathRounds ? 1 : 0));
   const events: DuelEvent[] = [{ type: 'round', round: state.round }];
   if (state.round > 1 && state.mods.regen > 0 && h.hp < h.maxHp) {
     const healed = Math.min(state.mods.regen, h.maxHp - h.hp);
@@ -213,17 +219,18 @@ export function canPlay(state: DuelState, handIndex: number): boolean {
 export function effectAmount(state: DuelState, card: CardDef, e: CardEffect): number {
   const m = state.mods;
   const verse = card.source === 'verse' ? m.verseMult : 1;
+  const vb = card.source === 'verse' ? m.verseBonus : 0;
   const iron = card.tags.includes('iron') ? m.ironBonus : 0;
   const fire = card.tags.includes('fire') ? m.fireBonus : 0;
   switch (e.kind) {
     case 'damage':
-      return Math.round((e.amount + iron + fire + (card.id === 'strike' ? m.strikeBonus : 0)) * verse);
+      return Math.round((e.amount + vb + iron + fire + (card.id === 'strike' ? m.strikeBonus : 0)) * verse);
     case 'origin':
       return (e.perFragment + m.originBonus) * state.fragments;
     case 'block':
-      return Math.round((e.amount + iron) * verse);
+      return Math.round((e.amount + vb + iron) * verse);
     case 'heal':
-      return Math.round((e.amount + m.healBonus) * verse);
+      return Math.round((e.amount + vb + m.healBonus) * verse);
     default:
       return 0;
   }
@@ -300,7 +307,7 @@ export function foeAttackAmount(state: DuelState, base: number): number {
   const f = state.foe;
   const weaken = f.weakenLeft > 0 ? f.weakenPct : 0;
   const lull = state.mods.lull && !state.foeHasAttacked ? 0.5 : 1;
-  return Math.max(0, Math.round((base + f.strength) * (1 - weaken) * lull));
+  return Math.max(0, Math.round((base + f.strength) * (1 - weaken) * lull) - state.mods.ward);
 }
 
 /** Total damage the telegraphed move would do before block. */

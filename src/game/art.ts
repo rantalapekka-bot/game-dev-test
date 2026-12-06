@@ -3,6 +3,7 @@ import type { Gfx } from '../engine/gfx';
 import { Rng } from '../engine/rng';
 import type { ImageKey } from './assets';
 import type { Resource } from './data/cards';
+import type { GearId } from './data/gear';
 import { PAL } from './palette';
 import { Terrain, type BoardMap, type SiteKind } from './world/mapgen';
 
@@ -259,6 +260,25 @@ export function drawIcon(g: Gfx, assets: Assets, key: IconKey, cx: number, cy: n
   const w = half ? Math.ceil(t.w / 2) : t.w;
   const h = half ? Math.ceil(t.h / 2) : t.h;
   g.image(t.img, 0, 0, t.w, t.h, cx - w / 2, cy - h / 2, { w, h });
+}
+
+/** Each piece of Hiillos's gear's icon (data/gear.ts). */
+const GEAR_ICON: Record<GearId, ImageKey> = {
+  'bog-iron-axe': 'gearAxe',
+  'elk-hide-coat': 'gearCoat',
+  'bears-tooth': 'gearTooth',
+  'rune-staff': 'gearRuneStaff',
+  'woven-belt': 'gearBelt',
+  'egg-shard': 'gearShard',
+  'rowan-staff': 'gearRowan',
+  'felted-cloak': 'gearCloak',
+  'bee-charm': 'gearBee',
+};
+
+/** A piece of gear's icon, centred on (cx, cy), at its own size (the pack's are 16 to 24 pixels). */
+export function drawGearIcon(g: Gfx, assets: Assets, id: GearId, cx: number, cy: number, alpha = 1): void {
+  const t = trimmedIcon(assets, GEAR_ICON[id]);
+  g.image(t.img, 0, 0, t.w, t.h, Math.round(cx - t.w / 2), Math.round(cy - t.h / 2), { alpha });
 }
 
 /** Card art (24x24 skill icons), optionally scaled. */

@@ -48,6 +48,16 @@ FILES = [
     'Items/Food/Fish.png',
     'Items/Food/Honey.png',
     'Items/Other/Moon.png',
+    # Hiillos's gear (data/gear.ts): a weapon, a garment and a charm for each of the three builds.
+    'Items/Equipment/Tool/Axe.png',
+    'Items/Equipment/Cloth/CapeDamaged.png',
+    'Items/Equipment/Jewelry/PendantKunai.png',
+    'Items/WeaponCharacter/MagicWand/Sprite.png',
+    'Items/Equipment/Belt/BeltLeather.png',
+    'Items/Equipment/Jewelry/PendantWater.png',
+    'Items/WeaponCharacter/Stick/Sprite.png',
+    'Items/Equipment/Cloth/CapePatched.png',
+    'Items/Equipment/Jewelry/PendantJewelCopper.png',
     # Card art.
     'Ui/Skill Icon/Spell/Cut.png',
     'Ui/Skill Icon/Items & Weapon/Guard.png',

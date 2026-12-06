@@ -1,8 +1,10 @@
 import { Rng } from '../../engine/rng';
 import { CHALLENGERS, HERO, RESOURCES, challengerById, type ChallengerDef, type Resource } from '../data/cards';
 import { BUILDINGS, GROWTH, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
+import { GEAR_SLOTS, GEAR_TOP_SMITHY, gearById, type GearId, type GearLevel } from '../data/gear';
 import { HIILLOS_VERSES, type OriginVerse } from '../data/story';
 import type { DuelInput, HeroMods, Outcome } from './duel';
+import type { OwnedGear, WornGear } from './gear';
 import { emptyStock, JOURNEY, type MoonSetup, type Stock } from './journey';
 
 /**
@@ -37,6 +39,10 @@ export interface Campaign {
   crafted: string[];
   /** Verses of Hiillos's own origin found at ember sites (ids, in data/story.ts). Each gives a bonus for good. */
   origin: string[];
+  /** Gear found (data/gear.ts), with its level (1 when found, upgraded at the smithy). Kept for the whole campaign. */
+  gear: OwnedGear;
+  /** What Hiillos wears: one piece of each kind, or none. */
+  worn: WornGear;
 }
 
 /** Act I's pool (plot.md): the Wolves of Pohjola, Pakkanen and Hiisi's Elk, in a random order. */
@@ -58,6 +64,8 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
     hintsSeen: [],
     crafted: [],
     origin: [],
+    gear: {},
+    worn: { weapon: null, garment: null, charm: null },
   };
 }
 
@@ -73,6 +81,8 @@ export function moonSetup(c: Campaign): MoonSetup {
     skis: c.buildings.skis >= 1,
     lookout: c.buildings.lookout,
     origin: c.origin,
+    gear: c.gear,
+    worn: c.worn,
     last: c.results.at(-1) === 'ongoing' ? undefined : (c.results.at(-1) as 'won' | 'lost' | undefined),
   };
 }
@@ -170,7 +180,8 @@ export function learn(c: Campaign, id: TalentId): boolean {
 export function vitality(c: Campaign): number {
   const h = c.hiillos;
   const verses = originVerses(c).reduce((sum, v) => sum + (v.vitality ?? 0), 0);
-  return HERO.vitality + verses + (h.talents.includes('tough-hide') ? 10 : 0) - (h.wounded ? GROWTH.wound : 0);
+  const gear = wornLevels(c).reduce((sum, l) => sum + (l.vitality ?? 0), 0);
+  return HERO.vitality + verses + gear + (h.talents.includes('tough-hide') ? 10 : 0) - (h.wounded ? GROWTH.wound : 0);
 }
 
 /** The verses of Hiillos's origin found so far. */
@@ -181,19 +192,67 @@ function verseMod(c: Campaign, key: 'firstBreath' | 'strikeBonus'): number {
   return originVerses(c).reduce((sum, v) => sum + (v.mods?.[key] ?? 0), 0);
 }
 
+// ---------------------------------------------------------------- gear
+
+/** The level each worn piece is at. */
+function wornLevels(c: Campaign): GearLevel[] {
+  return GEAR_SLOTS.flatMap((s) => {
+    const id = c.worn[s.id];
+    const level = id ? (c.gear[id] ?? 0) : 0;
+    return id && level > 0 ? [gearById(id).levels[level - 1]!] : [];
+  });
+}
+
+/** What the worn gear adds to one of the duel's numbers. */
+function gearMod(c: Campaign, key: 'strikeBonus' | 'ironBonus' | 'verseBonus' | 'breathRounds' | 'originBonus' | 'regen' | 'ward' | 'healBonus'): number {
+  return wornLevels(c).reduce((sum, l) => sum + (l.mods?.[key] ?? 0), 0);
+}
+
+/** Wear a found piece in place of whatever of its kind was worn. */
+export function wear(c: Campaign, id: GearId): boolean {
+  if (!c.gear[id]) return false;
+  c.worn[gearById(id).slot] = id;
+  return true;
+}
+
+/** The next level of a found piece and its cost, or null at the top (or if not found). `locked` if the forge is too small. */
+export function nextGearLevel(c: Campaign, id: GearId): { level: number; cost: Cost; text: string; locked: boolean } | null {
+  const now = c.gear[id] ?? 0;
+  const next = now > 0 ? gearById(id).levels[now] : undefined;
+  if (!next) return null;
+  return { level: now + 1, cost: next.cost, text: next.text, locked: now + 1 >= 3 && c.buildings.smithy < GEAR_TOP_SMITHY };
+}
+
+export function canUpgrade(c: Campaign, id: GearId): boolean {
+  const n = nextGearLevel(c, id);
+  return !!n && !n.locked && affordable(c.home, n.cost);
+}
+
+/** Upgrade a found piece at the smithy. */
+export function upgradeGear(c: Campaign, id: GearId): boolean {
+  const n = nextGearLevel(c, id);
+  if (!n || !canUpgrade(c, id)) return false;
+  for (const r of RESOURCES) c.home[r] -= n.cost[r] ?? 0;
+  c.gear[id] = n.level;
+  return true;
+}
+
 /** What talents and buildings change in the duel. */
 export function heroMods(c: Campaign): Partial<HeroMods> {
   const has = (t: TalentId) => c.hiillos.talents.includes(t);
   return {
     firstBreath: (has('deep-breath') ? 1 : 0) + (c.buildings.sauna >= 2 ? 1 : 0) + verseMod(c, 'firstBreath'),
-    strikeBonus: (has('heavy-hands') ? 1 : 0) + verseMod(c, 'strikeBonus'),
-    ironBonus: has('iron-mastery') ? 3 : 0,
+    strikeBonus: (has('heavy-hands') ? 1 : 0) + verseMod(c, 'strikeBonus') + gearMod(c, 'strikeBonus'),
+    ironBonus: (has('iron-mastery') ? 3 : 0) + gearMod(c, 'ironBonus'),
     fireBonus: c.buildings.smithy >= 2 ? SMITHY_FIRE : 0,
     verseMult: has('verse-power') ? 1.5 : 1,
-    originBonus: has('origin-singer') ? 3 : 0,
-    regen: has('soothing-tune') ? 2 : 0,
+    originBonus: (has('origin-singer') ? 3 : 0) + gearMod(c, 'originBonus'),
+    regen: (has('soothing-tune') ? 2 : 0) + gearMod(c, 'regen'),
     lull: has('lull'),
-    healBonus: has('mending-hands') ? 3 : 0,
+    healBonus: (has('mending-hands') ? 3 : 0) + gearMod(c, 'healBonus'),
+    verseBonus: gearMod(c, 'verseBonus'),
+    breathRounds: gearMod(c, 'breathRounds'),
+    ward: gearMod(c, 'ward'),
   };
 }
 

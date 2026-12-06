@@ -1,9 +1,12 @@
 import type { Gfx } from '../../engine/gfx';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
-import { drawIcon, drawNightSky, type IconKey } from '../art';
+import { drawGearIcon, drawIcon, drawNightSky, type IconKey } from '../art';
 import { RESOURCES, type Resource } from '../data/cards';
-import { BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId } from '../data/progress';
+import { GEAR, GEAR_SLOTS, GEAR_TOP_SMITHY, type GearDef } from '../data/gear';
+import { BRANCHES, BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId } from '../data/progress';
+import { HIILLOS_VERSES } from '../data/story';
+import { lore } from '../lore';
 import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
@@ -11,11 +14,15 @@ import { Sfx } from '../sfx';
 import {
   affordable,
   build,
+  canUpgrade,
   feast,
   learn,
   levelOf,
+  nextGearLevel,
   nextLevel,
   talentPoints,
+  upgradeGear,
+  wear,
   type Campaign,
   type Cost,
 } from '../systems/campaign';
@@ -29,11 +36,16 @@ const VX = 12;
 const VY = 26;
 /** The right-hand column. */
 const COL = { x: 400, w: 228 };
+/** The gear grid: a column per branch, a row per kind. */
+const GEAR_GRID = { x: 84, y: 72, w: 176, h: 78, dx: 182, dy: 82 };
+
+type Tab = 'village' | 'hiillos' | 'gear';
 
 /**
  * Väinölä at the end of the moon, before the workshop. Two tabs: **Väinölä**, the village drawn from above beside its
- * buildings (v0.8: the human asked to see the village grow), and **Hiillos**, the talent tree. The hearth, where food
- * becomes XP, is on both. Rules in systems/campaign.ts.
+ * buildings (v0.8: the human asked to see the village grow), **Hiillos**, the talent tree and the verses of Hiillos's
+ * origin, and **Gear**, what Hiillos has found to wear, made stronger at the smithy. The hearth, where food becomes XP,
+ * is on the first two. Rules in systems/campaign.ts.
  */
 export class VillageScene extends Scene {
   readonly name = 'Village';
@@ -42,7 +54,7 @@ export class VillageScene extends Scene {
   private time = 0;
   private hiillos!: HiillosPanel;
   private view!: VillageView;
-  private tab: 'village' | 'hiillos' = 'village';
+  private tab: Tab = 'village';
   /** The building under the mouse in the picture, to light up its row. */
   private hover: BuildingId | null = null;
 
@@ -102,21 +114,23 @@ export class VillageScene extends Scene {
       ui.panel(rect(COL.x, 26, COL.w, 212), { title: 'Build up Väinölä' });
       BUILDINGS.forEach((b, i) => this.updateBuilding(b.id, 44 + i * 48));
       this.updateHearth(COL.x, 242, COL.w);
-    } else {
+    } else if (this.tab === 'hiillos') {
       this.hiillos.update(this.engine, dt, VX, VY);
       this.updateHearth(330, 26, 298);
-      ui.draw((g) =>
-        g.text('Every level gives a talent point. Duels give XP, and so does food shared at the hearth, and the old songs from the runestones.', 338, 124, { color: PAL.dim, maxWidth: 282, shadow: PAL.void }),
-      );
-    }
+      this.updateOrigin(330, 116, 298, 206);
+    } else this.updateGear();
 
     // Tabs, and on to the workshop.
     const points = talentPoints(c.hiillos);
     if (ui.button('tab:village', rect(12, 330, 110, 22), 'Väinölä', { disabled: this.tab === 'village' })) this.switchTab('village');
     const hl = points > 0 ? `Hiillos: ${points} point${points > 1 ? 's' : ''}!` : 'Hiillos';
-    if (ui.button('tab:hiillos', rect(128, 330, 150, 22), hl, { disabled: this.tab === 'hiillos', tooltip: 'Level, vitality, embers and talents.' })) this.switchTab('hiillos');
+    if (ui.button('tab:hiillos', rect(128, 330, 150, 22), hl, { disabled: this.tab === 'hiillos', tooltip: "Level, vitality, talents, and the verses of Hiillos's origin." })) this.switchTab('hiillos');
     if (points > 0 && this.tab !== 'hiillos' && Math.floor(this.time * 2) % 2)
       ui.draw((g) => g.strokeRect(127, 329, 152, 24, PAL.amber));
+    const found = GEAR.filter((x) => c.gear[x.id]).length;
+    const upgradable = GEAR.some((x) => canUpgrade(c, x.id));
+    if (ui.button('tab:gear', rect(284, 330, 110, 22), `Gear ${found}/${GEAR.length}`, { disabled: this.tab === 'gear', tooltip: 'What Hiillos has found to wear, made stronger at the smithy.' })) this.switchTab('gear');
+    if (upgradable && this.tab !== 'gear' && Math.floor(this.time * 2) % 2) ui.draw((g) => g.strokeRect(283, 329, 112, 24, PAL.amber));
     if (ui.button('workshop', rect(470, 330, 158, 22), 'To the workshop', { hotkey: 'confirm' })) {
       this.sfx.click();
       playLog.event('village.done', this.snap());
@@ -124,7 +138,7 @@ export class VillageScene extends Scene {
     }
   }
 
-  private switchTab(tab: 'village' | 'hiillos'): void {
+  private switchTab(tab: Tab): void {
     this.tab = tab;
     this.sfx.click();
     playLog.event('village.tab', { tab });
@@ -194,12 +208,103 @@ export class VillageScene extends Scene {
   autoSpend(): void {
     const c = this.c;
     for (const b of BUILDINGS) build(c, b.id);
+    for (const g of GEAR) upgradeGear(c, g.id);
     while (c.home.food > 2 && feast(c, 'food') !== null);
     for (const t of TALENTS) learn(c, t.id);
   }
 
+  /** The verses of Hiillos's origin, found at embers (the human, after the drawn village: "Hiillos page should show his
+   * origin story"). Verses read in an earlier campaign show faintly, from the lore book, until found again. */
+  private updateOrigin(x: number, y: number, w: number, h: number): void {
+    const { ui, input } = this.engine;
+    const c = this.c;
+    ui.panel(rect(x, y, w, h), { title: 'The origin of Hiillos' });
+    HIILLOS_VERSES.forEach((v, i) => {
+      const vy = y + 22 + i * 60;
+      const found = c.origin.includes(v.id);
+      const remembered = !found && lore.embers.includes(v.id);
+      ui.draw((g) => {
+        if (found || remembered)
+          g.withAlpha(found ? 1 : 0.45, () => {
+            g.fillRect(x + 10, vy, 2, 42, PAL.copper);
+            v.lines.forEach((line, l) => g.text(line, x + 18, vy + l * 11, { color: found ? PAL.gold : PAL.dim, shadow: PAL.void }));
+          });
+        else {
+          g.text('.  .  .', x + 18, vy + 6, { color: PAL.dim, shadow: PAL.void });
+          g.text('An ember not yet found. One glows in the snow each moon.', x + 18, vy + 20, { color: PAL.dim, maxWidth: w - 30, shadow: PAL.void });
+        }
+      });
+      if (pointInRect(input.mouseX, input.mouseY, rect(x + 4, vy - 2, w - 8, 48)))
+        ui.tooltip(
+          found ? v.bonus : remembered ? `Remembered from the lore book, from an earlier telling. Find its ember again in this one to gain its gift: ${v.bonus}` : 'Not even Hiillos knows where they came from.',
+          `origin:${v.id}`,
+          0.2,
+        );
+    });
+  }
+
+  /** Gear: a column per branch, a row per kind (the human's design: three of each kind, one for each build). */
+  private updateGear(): void {
+    const { ui } = this.engine;
+    ui.panel(rect(12, 26, 616, 296), { title: "Hiillos's gear" });
+    ui.draw((g) => {
+      g.text('Found in the snow on the map, made stronger here at the smithy. Hiillos wears one of each kind.', 22, 42, { color: PAL.dim, maxWidth: 596, shadow: PAL.void });
+      BRANCHES.forEach((b, i) => g.text(b.name, GEAR_GRID.x + i * GEAR_GRID.dx + GEAR_GRID.w / 2, GEAR_GRID.y - 12, { color: PAL.copper, align: 'center', shadow: PAL.void }));
+      GEAR_SLOTS.forEach((s, i) => g.text(s.name, 22, GEAR_GRID.y + i * GEAR_GRID.dy + 32, { color: PAL.copper, shadow: PAL.void }));
+    });
+    for (const gear of GEAR) {
+      const col = BRANCHES.findIndex((b) => b.id === gear.branch);
+      const row = GEAR_SLOTS.findIndex((s) => s.id === gear.slot);
+      this.updateGearCell(gear, GEAR_GRID.x + col * GEAR_GRID.dx, GEAR_GRID.y + row * GEAR_GRID.dy);
+    }
+  }
+
+  private updateGearCell(gear: GearDef, x: number, y: number): void {
+    const { ui, input, assets } = this.engine;
+    const c = this.c;
+    const { w, h } = GEAR_GRID;
+    const level = c.gear[gear.id] ?? 0;
+    const worn = c.worn[gear.slot] === gear.id;
+    if (!level) {
+      ui.draw((g) => {
+        g.rect(rect(x, y, w, h), PAL.night1, PAL.night3);
+        g.text('?', x + w / 2, y + 22, { color: PAL.night3, align: 'center', shadow: PAL.void });
+        g.text('Not found yet', x + w / 2, y + 40, { color: PAL.dim, align: 'center', shadow: PAL.void });
+      });
+      if (pointInRect(input.mouseX, input.mouseY, rect(x, y, w, h)))
+        ui.tooltip(`A ${gear.slot} for the ${gear.branch} path, still out in the snow somewhere. Search what lies in the snow on the map.`, `gear:${gear.id}`, 0.3);
+      return;
+    }
+    const next = nextGearLevel(c, gear.id);
+    ui.draw((g) => {
+      g.rect(rect(x, y, w, h), worn ? PAL.night3 : PAL.night2, worn ? PAL.gold : PAL.night3);
+      drawGearIcon(g, assets, gear.id, x + 16, y + 17, worn ? 1 : 0.7);
+      g.text(gear.name, x + 32, y + 5, { color: worn ? PAL.gold : PAL.white, shadow: PAL.void });
+      for (let l = 0; l < 3; l++) g.fillRect(x + 32 + l * 7, y + 19, 5, 5, l < level ? PAL.gold : PAL.night1);
+      if (worn) g.text('Worn', x + w - 6, y + 17, { color: PAL.gold, align: 'right', shadow: PAL.void });
+      g.text(gear.levels[level - 1]!.text, x + 6, y + 32, { color: worn ? PAL.white : PAL.dim, maxWidth: w - 12, shadow: PAL.void });
+      if (next) this.costRow(g, next.cost, x + 50, y + h - 19);
+      else g.text('Top level', x + w - 6, y + h - 18, { color: PAL.dim, align: 'right', shadow: PAL.void });
+    });
+    if (pointInRect(input.mouseX, input.mouseY, rect(x, y, w, h - 22)))
+      ui.tooltip(`${gear.name}. ${gear.levels.map((l, i) => `Level ${i + 1}${i < level ? ' (made)' : ''}: ${l.text}`).join(' ')}`, `gear:${gear.id}`, 0.3);
+    if (!worn && ui.button(`wear:${gear.id}`, rect(x + 6, y + h - 20, 40, 15), 'Wear', { tooltip: `Wear it instead of ${c.worn[gear.slot] ? GEAR.find((o) => o.id === c.worn[gear.slot])!.name : 'nothing'}.` })) {
+      wear(c, gear.id);
+      playLog.event('gear.wear', { gear: gear.id, worn: { ...c.worn } });
+      this.sfx.click();
+    }
+    if (next) {
+      const tip = next.locked ? `Level ${next.level}: ${next.text} Needs the bigger forge (Smithy level ${GEAR_TOP_SMITHY}).` : `Level ${next.level}: ${next.text}`;
+      if (ui.button(`upgrade:${gear.id}`, rect(x + w - 58, y + h - 20, 52, 15), 'Upgrade', { disabled: !canUpgrade(c, gear.id), tooltip: tip })) {
+        upgradeGear(c, gear.id);
+        playLog.event('gear.upgrade', { gear: gear.id, level: c.gear[gear.id], left: { ...c.home } });
+        this.sfx.fragment();
+      }
+    }
+  }
+
   /** For the automated playtest. */
-  showTab(tab: 'village' | 'hiillos'): void {
+  showTab(tab: Tab): void {
     this.tab = tab;
   }
 

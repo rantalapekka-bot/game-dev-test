@@ -50,8 +50,14 @@ async function closePage(page: Page): Promise<{ session: string; types: string[]
   return out;
 }
 
+/**
+ * Wait until a scene is the top one, the one taking input. Not merely on the stack: the Title stays under the pushed
+ * Lore book, so "on the stack" returned before Escape had closed the book, and the Enter pressed next could land in
+ * the same tick as the Escape, be taken by the closing book, and be lost (the flaky "Continue" timeout). Stack changes
+ * are applied between ticks, so once the scene is on top, the next key pressed is seen by it.
+ */
 async function waitScene(page: Page, scene: string): Promise<void> {
-  await page.waitForFunction((s) => window.__game?.scenes().includes(s), scene, { timeout: 20000 });
+  await page.waitForFunction((s) => window.__game?.scenes().at(-1) === s, scene, { timeout: 20000 });
 }
 
 /** Game coordinates (640x360) to page pixels. */
@@ -232,9 +238,15 @@ try {
     await shot(page, name);
   };
   await posed("j.map.sites.find((s) => s.kind === 'find')?.pos", '09b-board-find');
-  await act('09c-board-find-searched', 4);
-  if (!(await journey<boolean>("return j.map.sites.filter((s) => s.kind === 'find').some((s) => s.searched)"))) problems.push('[rules] searching a find did nothing');
   await scene('s.autoStory = false');
+  await act('09c-board-find-gear', 4);
+  if (!(await journey<boolean>("return j.map.sites.filter((s) => s.kind === 'find').some((s) => s.searched)"))) problems.push('[rules] searching a find did nothing');
+  // The campaign's first find always holds a piece of gear, worn at once.
+  if ((await journey<number>('return Object.keys(j.gear ?? {}).length')) !== 1) problems.push('[gear] the first find held no gear');
+  if (!(await journey<boolean>('return Object.values(j.worn ?? {}).some((w) => w)'))) problems.push('[gear] the found gear is not worn');
+  if (!(await scene<boolean>('return s.storyOpen'))) problems.push('[board] the gear find is not in a story box');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
   await posed("j.map.sites.find((s) => s.kind === 'ember')?.pos", '09d-board-ember');
   await act('09e-board-ember-verse', 4);
   if ((await journey<number>('return j.origin.length')) !== 1) problems.push("[rules] the ember site gave no verse of Hiillos's origin");
@@ -327,6 +339,16 @@ try {
   await camp("s.showTab('hiillos')");
   await page.waitForTimeout(200);
   await shot(page, '13b-village-hiillos');
+  // Gear: plant two more pieces, show the tab, and wear the Felted Cloak with the mouse.
+  await camp("for (const id of ['rune-staff', 'felted-cloak']) c.gear[id] ??= 1; c.gear['rune-staff'] = 2");
+  await camp("s.showTab('gear')");
+  await page.waitForTimeout(200);
+  if ((await camp<string | null>('return c.worn.garment')) !== 'felted-cloak') {
+    await clickGame(page, 84 + 2 * 182 + 26, 72 + 82 + 78 - 13); // the Felted Cloak's "Wear"
+    await page.waitForTimeout(150);
+    if ((await camp<string | null>('return c.worn.garment')) !== 'felted-cloak') problems.push('[gear] clicking "Wear" did not wear the Felted Cloak');
+  }
+  await shot(page, '13c-village-gear');
   await camp("s.showTab('village')");
   const spent = await camp<{ talents: number; built: number }>('return { talents: c.hiillos.talents.length, built: Object.values(c.buildings).reduce((a, b) => a + b, 0) }');
   if (spent.talents < 1) problems.push('[village] no talent learned after the feast');

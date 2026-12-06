@@ -21,7 +21,7 @@ export function loadCampaign(storage?: KeyValueStorage | null): Campaign | null 
   const data = slot(storage).load();
   if (!data || typeof data.seed !== 'string' || typeof data.moon !== 'number') return null;
   const fresh = newCampaign(data.seed);
-  return { ...fresh, ...data, hiillos: { ...fresh.hiillos, ...data.hiillos }, buildings: { ...fresh.buildings, ...data.buildings } };
+  return { ...fresh, ...data, hiillos: { ...fresh.hiillos, ...data.hiillos }, buildings: { ...fresh.buildings, ...data.buildings }, worn: { ...fresh.worn, ...data.worn } };
 }
 
 export function clearSave(storage?: KeyValueStorage | null): void {

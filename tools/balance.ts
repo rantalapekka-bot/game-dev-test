@@ -6,7 +6,8 @@
  *   npm run balance -- 2000
  */
 import { CHALLENGERS, HERO, STARTING_DECK, type ChallengerDef } from '../src/game/data/cards';
-import type { TalentId } from '../src/game/data/progress';
+import { GEAR } from '../src/game/data/gear';
+import { talentById, type TalentId } from '../src/game/data/progress';
 import { heroMods, newCampaign, scaledChallenger, vitality } from '../src/game/systems/campaign';
 import { simulateDuel, type DuelInput } from '../src/game/systems/duel';
 
@@ -94,6 +95,24 @@ for (const m of MOON3) {
   c.origin = m.origin;
   row(m.name, (challenger) => ({ challenger: scaledChallenger(challenger, 3), deck: [...STARTING_DECK, ...m.extra], vitality: vitality(c), fragments: m.fragments, mods: heroMods(c) }));
 }
+
+// Gear (v0.8): the moon-3 builds above, wearing the three pieces of their own branch. Act I finds about two or three
+// pieces, so "all three at level 2" is more than a lucky Act I can reach.
+console.log(`\nMOON 3 with gear: 2 ember verses, the balanced loadout`);
+console.log(header);
+for (const m of MOON3.slice(1, 4))
+  for (const level of [1, 2]) {
+    const c = newCampaign('balance');
+    c.moon = 3;
+    c.hiillos.talents = m.talents;
+    c.origin = m.origin;
+    const branch = talentById(m.talents[0]!).branch;
+    for (const g of GEAR.filter((x) => x.branch === branch)) {
+      c.gear[g.id] = level;
+      c.worn[g.slot] = g.id;
+    }
+    row(`${branch} talents + ${branch} gear L${level}`, (challenger) => ({ challenger: scaledChallenger(challenger, 3), deck: [...STARTING_DECK, ...m.extra], vitality: vitality(c), fragments: m.fragments, mods: heroMods(c) }));
+  }
 
 console.log('\nEach cell: win rate, average rounds, average HP left when winning.');
 console.log('Target: nothing ~10-25%, one-sided play ~40-60%, balanced ~65-80%, strong ~90%+.');

@@ -104,3 +104,34 @@ Act II's challengers and Vipunen should be told through places and finds on the 
   through a script file written with the Write tool.
 - "Old Hilja" (the name), the facesets, the prologue pages and the omens are **the AI's drafts** for the human to
   review, in `src/game/data/story.ts`.
+
+## v0.8 steps 2 and 3: the drawn village, gear, Hiillos's origin
+- **The drawn village** (step 2) was built from the pack's house tileset alone. Where it fell short (no sauna-like hut,
+  no small lookout), the human offered to bring in another free tileset. A research agent checked about 20 packs.
+  None both fits the style and has a licence we can use. Most good winter packs forbid redistributing their files,
+  and the CC0 and CC-BY ones that are allowed don't match Ninja Adventure's look. Its recommendation was to derive the
+  missing buildings from the pack itself (it has a stilted hut and a platform with a ladder that aren't imported
+  yet). The best outside source is ArMM1998's CC0 "Zelda-like" shed, recoloured. Not done yet: waiting for the human.
+- **Gear** (step 3) went in as the human refined it: found in the finds (which the v0.7 playtest found dull), three
+  of each kind to match the three builds, and upgrades for all of them.
+  - Balance: in the simulator, one piece at level 1 adds about 5 to 20 points of win rate in moon 3.
+  - The voice pieces were too weak at first, adding 0 to 3 points, and were doubled.
+  - A full set of three of one branch at level 2 wins over 95% for the body and kantele builds. That is more than a
+    lucky Act I can give.
+  - The voice build stays weak against Hiisi's Elk (under 10%) with or without gear. Gear can't fix that; Act II's
+    balance work must.
+  - The human suggested status points (strength and the like) for gear to raise, if gear couldn't be made to
+    matter. It wasn't needed: gear works through the same duel modifiers as talents.
+- **A flaky playtest, found and fixed** (the human asked for the cause rather than reruns).
+  - Both timeouts on record were at "Continue" after the lore book.
+  - The playtest's `waitScene` waited for a scene to be *on the stack*, not on top. The Title stays under the pushed
+    Lore book, so the wait returned before Escape had closed the book.
+  - When the Enter that followed landed in the same game tick as the Escape, the closing book took it, and Continue
+    never happened.
+  - Now `waitScene` waits for the top scene. Stack changes apply between ticks, so the next key reaches it.
+  - (Earlier the AI had shrugged this off as "flaky; the rerun passed". That cost two more runs.)
+- **Another tooling slip:** the AI ran its edit scripts without naming the encoding, so Windows read them as
+  cp1252. "Väinölä" in a new player-facing line became "VÃ¤inÃ¶lÃ¤", and only the playtest screenshot showed it. A
+  unit test now fails on mojibake in `src/`.
+- **Also by the AI:** a playtest failed because the AI edited a source file while it ran (Vite reloaded the page).
+  Don't edit during a playtest.

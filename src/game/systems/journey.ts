@@ -16,7 +16,9 @@ import {
 } from '../data/cards';
 import { CAIRNS, generateBoard, Terrain, type BoardMap, type Site } from '../world/mapgen';
 import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, elderGreeting, FINDS, HIILLOS_VERSES, type Speaker } from '../data/story';
+import { GEAR_SLOTS, gearById } from '../data/gear';
 import { awayFromCamp, spawnThreats, type Threat } from './explore';
+import { takeGear, unfoundGear, type OwnedGear, type WornGear } from './gear';
 
 /**
  * One moon's journey, explored in real time. Pure rules over plain data: systems/explore.ts moves the apprentice and
@@ -63,6 +65,9 @@ export const JOURNEY = {
   /** A runestone holds a new word this often, and an old song otherwise (the human's call after the v0.7 playtest, so
    * that each campaign unlocks different words, and seldom all of them). The first stone always holds a word. */
   runeWordChance: 0.5,
+  /** A find holds a piece of Hiillos's gear this often (at most one a moon; the campaign's first find always does). The
+   * v0.7 playtest found the finds dull, and the human asked for gear to be found in them. */
+  gearChance: 0.35,
 };
 
 /** Warmth lost per second on each kind of ground. */
@@ -130,6 +135,9 @@ export interface MoonSetup {
   origin: string[];
   /** How the last moon's duel went, for the elder's greeting. */
   last?: 'won' | 'lost';
+  /** Gear found and worn, shared with the campaign. */
+  gear?: OwnedGear;
+  worn?: WornGear;
 }
 
 export interface Journey {
@@ -178,6 +186,11 @@ export interface Journey {
   guide: boolean;
   /** Old songs read at runestones once every word is known: runeXp each for Hiillos at the moon's end. */
   songs: number;
+  /** Gear found and worn, shared with the campaign (null outside a campaign, as in the prologue: no gear there). */
+  gear: OwnedGear | null;
+  worn: WornGear | null;
+  /** A piece of gear was found this moon (one a moon at most). */
+  gearFound: boolean;
 }
 
 export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
@@ -216,6 +229,9 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     guide: false,
     origin: setup?.origin ?? [],
     songs: 0,
+    gear: setup?.gear ?? null,
+    worn: setup?.worn ?? null,
+    gearFound: false,
   };
   j.fog.reveal(j.pos.x, j.pos.y, (setup?.lookout ?? 0) >= 1 ? JOURNEY.lookoutSight : JOURNEY.sight + 1);
   spawnThreats(j);
@@ -468,6 +484,8 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       return [{ text: `You learn the lost word "${word}". On its own it does nothing: find the word it pairs with, and the two make a verse, a card for Hiillos.`, tone: 'gold' }];
     }
     case 'find': {
+      const gear = findGear(j);
+      if (gear) return gear;
       const f = j.rng.pick(FINDS);
       const got = Object.entries(f.gives ?? {}).map(([r, n]) => `${addToPack(j, r as Resource, n)} ${r}`);
       if (f.warmth) j.warmth = Math.max(j.warmth, Math.min(j.maxWarmth, j.warmth + f.warmth));
@@ -494,6 +512,32 @@ function search(j: Journey, site: Site): JourneyMsg[] {
     default:
       return [];
   }
+}
+
+/** Maybe a piece of gear in a find: taken at once, and worn if nothing of its kind is. */
+function findGear(j: Journey): JourneyMsg[] | null {
+  if (!j.gear || !j.worn || j.gearFound) return null;
+  const first = Object.keys(j.gear).length === 0;
+  const left = unfoundGear(j.gear);
+  if (!left.length || !(first || j.rng.chance(JOURNEY.gearChance))) return null;
+  const g = j.rng.pick(left);
+  takeGear(j.gear, j.worn, g.id);
+  j.gearFound = true;
+  const kind = GEAR_SLOTS.find((s) => s.id === g.slot)!.name.toLowerCase();
+  const worn = j.worn[g.slot] === g.id;
+  const other = worn ? '' : gearById(j.worn[g.slot]!).name;
+  return [
+    {
+      text: g.find,
+      quote: `${g.name}, a ${kind} for Hiillos: ${g.levels[0].text}`,
+      note: worn
+        ? `Hiillos will wear it in the duel. In Väinölä, the smithy can make it stronger.`
+        : `Hiillos already wears the ${other}. Choose which to wear in Väinölä, where the smithy can also make them stronger.`,
+      tone: 'story',
+      title: 'Something in the snow',
+      logLine: `Found gear: ${g.name} (${kind}).`,
+    },
+  ];
 }
 
 /** Damage the Song of Origin deals per fragment (before talents). */
