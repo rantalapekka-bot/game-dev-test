@@ -203,6 +203,19 @@ try {
   await shot(page, '10-board-cold-debug');
   await page.keyboard.press('F3');
 
+  console.log('Board: the plans panel (P)');
+  await journey('j.words.push("Fire", "Bind", "Frost")');
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(200);
+  if (!(await scene<boolean>('return s.plansOpen'))) problems.push('[input] P did not open the plans');
+  await hoverGame(page, 18 + 3 * 70 + 10, 24 + 6 + 20 + 4); // the honey legend
+  await page.waitForTimeout(500);
+  await shot(page, '09h-board-plans');
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(100);
+  if (await scene<boolean>('return s.plansOpen')) problems.push('[input] P did not close the plans');
+  await journey('j.words.length = 0');
+
   console.log('Board: wave the torch with F');
   const w0 = await scene<number>('return j.warmth');
   await page.keyboard.press('KeyF');

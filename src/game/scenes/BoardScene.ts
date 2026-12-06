@@ -42,6 +42,7 @@ import {
 import { challengerOf, firstTime, moonSetup, type Campaign } from '../systems/campaign';
 import { CAIRNS, Terrain, TERRAIN_INFO } from '../world/mapgen';
 import { TitleScene } from './TitleScene';
+import { RESOURCE_TIPS, updatePlans } from './plans';
 import { VillageScene } from './VillageScene';
 
 /** Screen layout (640x360): top bar, map on the left, the "here and now" panel on the right. */
@@ -68,6 +69,8 @@ export class BoardScene extends Scene {
   readonly name = 'Board';
   private j!: Journey;
   private cam!: Camera;
+  /** Verses known, to spot the first new one. */
+  private versesKnown = 0;
   /** The scouting arrow as last drawn (screen pixels), for the automated playtest. */
   arrow: { x: number; y: number; ux: number; uy: number; target: { x: number; y: number } } | null = null;
   private board!: HTMLCanvasElement;
@@ -83,6 +86,8 @@ export class BoardScene extends Scene {
   private hover: GridPos | null = null;
   private banner = { text: '', age: 99 };
   private paused = false;
+  /** The plans panel (P): building costs, recipes and verses, over the map. The world waits while it's open. */
+  plansOpen = false;
   private hurt = 0;
   /** How the apprentice is being moved, for the play log: keys, a click route, or standing. */
   private how: 'keys' | 'click' | 'still' = 'still';
@@ -120,6 +125,7 @@ export class BoardScene extends Scene {
     // The prologue stands apart from the campaign: its wood goes to the bonfire, not the storehouse.
     const { journey, messages } = this.prologue ? newJourney(this.seed, challengerOf(c).id) : newJourney(this.seed, challengerOf(c).id, moonSetup(c));
     this.j = journey;
+    this.versesKnown = versesFromWords(journey.words).length;
     const m = journey.map;
     this.cam = new Camera(MAP_W, MAP_H, m.width * CELL, m.height * CELL);
     this.board = bakeBoard(m, this.engine.assets);
@@ -240,12 +246,18 @@ export class BoardScene extends Scene {
     this.hurt = Math.max(0, this.hurt - dt);
     for (const m of this.messages) m.age += dt;
 
-    if (input.pressed('cancel') && !j.moonOver) {
+    if (input.pressed('cancel') && this.plansOpen) this.togglePlans();
+    else if (input.pressed('cancel') && !j.moonOver) {
       this.paused = !this.paused;
       playLog.event(this.paused ? 'pause' : 'resume');
     }
+    if (input.pressed('plans') && !this.paused && !this.prologue && !j.moonOver && !this.stories.length) this.togglePlans();
     this.updateTopBar();
     if (this.paused) return this.updatePause();
+    if (this.plansOpen) {
+      this.updateSidePanel();
+      return updatePlans(this.engine, this.campaign, j, rect(0, TOP, MAP_W, MAP_H));
+    }
     if (this.stories.length) {
       this.updateSidePanel();
       return this.updateStory();
@@ -395,6 +407,15 @@ export class BoardScene extends Scene {
           break;
         case 'actionDone':
           this.say(e.msgs);
+          if (versesFromWords(j.words).length > this.versesKnown && firstTime(this.campaign, 'verse'))
+            this.say([
+              {
+                text: "Two lost words that belong together make a verse. Hiillos will sing it as a card in every duel from now on: you don't craft verses, you find their words. Press P to see your plans: which words pair up, what the village can build and what the workshop can make.",
+                tone: 'story',
+                title: 'A verse',
+              },
+            ]);
+          this.versesKnown = versesFromWords(j.words).length;
           if (e.id === 'gather' || e.id === 'fish') this.sfx.gather();
           else if (e.id === 'bathe') this.sfx.camp();
           playLog.event('action', { id: e.id, msgs: texts(e.msgs), ...journeySnap(j) });
@@ -615,6 +636,9 @@ export class BoardScene extends Scene {
           g.text(`${stock[r]}`, cx + 11, yy + 1, { color: stock[r]! > 0 ? PAL.white : PAL.dim, shadow: PAL.void });
         });
       });
+      RESOURCES.forEach((r, i) => {
+        if (pointInRect(input.mouseX, input.mouseY, rect(x + 10 + i * 42, yy - 2, 36, 16))) ui.tooltip(RESOURCE_TIPS[r], `side:${r}`, 0.2);
+      });
     };
     const packTop = y;
     label(`Pack ${stockTotal(j.pack)}/${j.packSize}`);
@@ -632,6 +656,14 @@ export class BoardScene extends Scene {
     const text = j.words.length ? j.words.join(', ') + (verses.length ? `. Verses: ${verses.join(', ')}.` : '.') : 'Read runestones to learn lost words. Two words make a verse.';
     const yy = y;
     ui.draw((g) => g.text(text, x + 8, yy, { color: j.words.length ? PAL.white : PAL.dim, maxWidth: SIDE_W - 16, shadow: PAL.void }));
+
+    if (!this.prologue && ui.button('plans', rect(x + 8, 334, SIDE_W - 16, 18), this.plansOpen ? 'Close plans [P]' : 'Plans [P]', { tooltip: 'What the village can build, what the workshop can make, and which words pair into verses. The world waits while you read.' }))
+      this.togglePlans();
+  }
+
+  private togglePlans(): void {
+    this.plansOpen = !this.plansOpen;
+    playLog.event(this.plansOpen ? 'plans.open' : 'plans.close');
   }
 
   private updatePause(): void {
