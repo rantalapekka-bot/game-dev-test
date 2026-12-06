@@ -177,18 +177,27 @@ Fixes the human hit in v0.6, the tuning they asked for, and the roadmap's Act I.
   - Challengers grow a little more each moon (+30% vitality and +5% attack per moon, were +25% and 0).
 
 ## v0.8: Act II (sixth playtest build)
-The roadmap's Act II, plus what the v0.7 playtest asked for. To be planned with the human.
-- [ ] Act II: Joukahainen, Loviatar's Fevers and Iku-Turso as challengers; Antero Vipunen; new words and verses
-- [ ] Hope (the lose condition), the darkness receding, and gear for Hiillos
-- [ ] **A drawn village screen** (the human's pick): Väinölä seen from above, built from the pack's house tiles. Each
-      building appears and grows, with smoke, villagers and the bonfire (the v0.7 village rating was 2: "not very
-      apparent how the village gets built up")
-- [ ] **Settings** (the human's idea): mute the sound and the music, at least
-- [ ] More sound effects, and more variety in the music (the human's idea)
+Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to v0.9), built in this order.
+1. [ ] **Settings** (the human's idea): mute the music and the sound effects, at least
+2. [ ] **A drawn village screen** (the human's pick): Väinölä seen from above, built from the pack's house tiles. Each
+       building appears and grows, with smoke, villagers and the bonfire (the v0.7 village rating was 2: "not very
+       apparent how the village gets built up")
+3. [ ] **Gear for Hiillos** (the human's pick: kept items, upgraded): a weapon, a garment and a charm, made at the
+       smithy once, kept across moons and upgraded with resources. Passive bonuses, separate from the 8 card slots. A
+       use for spare resources (Act I ended with 15 wood and 14 iron unused).
+4. [ ] **Act II** (moons 4 to 6): the darkness recedes after each win, opening new land; Antero Vipunen; new words and
+       verses. **Bigger challenger pools** (the human's idea): each act draws 3 challengers from 6, so campaigns differ.
+       Each new challenger is built to test strong decks (Act I's strong decks win 100% in the simulator).
+   - Act II: **Joukahainen** (answers your verses: copies or blunts the last one sung), **Loviatar's Fevers** (slip
+     fever cards into your deck: big decks suffer), **Iku-Turso** (grows stronger every round), **Kalma** (the stench
+     of the grave), **the Swan of Tuonela** (our own art, derived like the elk) and **Tuonen tytti** (the ferrywoman).
+   - Act I gains three: **the Pike's Mother** (risen to avenge the great pike, see plot.md), **Syöjätär's Serpent**
+     and **Hiisi's Hounds**.
+5. [ ] **Hope**, the lose condition
+6. [ ] More sound effects, and more variety in the music (the human's idea), added along the way
 - [ ] Storytelling throughout: apply the research notes in the
       [devlog](devlog/2026-12-06-seventh-playtest.md) (characters with a reason say things; show it in the world; let
       the village react to how the moons went; unique lines for milestones)
-- [ ] Difficulty: Act II challengers built to test strong decks (Act I's strong decks win 100% in the simulator)
 
 ## Roadmap to v0.9 (decided 2026-12-06)
 **Goal (the human's):** v0.9 is a **full playable session with most of the core features**. Every build adds new
@@ -199,10 +208,10 @@ about an hour in total; it was 12 days). Wait for each playtest's feedback befor
   title; buildings drawn on the map; 9-day moons. Added after the v0.6 playtest: the cold tuning, gear slots, finds,
   ember sites with Hiillos's origin, scouting that points, a bigger map and the plans panel. **Moved to v0.8** (the
   human's call): hope as the lose condition, the darkness receding, and gear for Hiillos.
-- **v0.8, Acts II and III:** six new challengers as card duels, new regions, more words and verses, and the starting path;
-  hope, the darkness receding, and gear for Hiillos (weapon, garment, charm).
-- **v0.9, the ending:** Louhi, the endings of steel and song (the Origin of the Long Night and the Sampo shards), a codex,
-  and a balance pass over all 9 moons.
+- **v0.8, Act II** (re-scoped with the human on 2026-12-06; it was Acts II and III): see the v0.8 section above.
+- **v0.9, Act III and the ending:** Act III's challengers (a pool of 6), Louhi, and the endings of steel and song (the
+  Origin of the Long Night and the Sampo shards).
+- **v1.0:** a codex and a balance pass over all 9 moons (moved from v0.9).
 
 ## Phase 3: Assets
 - [ ] Choose the asset sources that match the style guide (see the `asset-sourcing` skill)

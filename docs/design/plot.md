@@ -92,3 +92,16 @@ Origin of the Long Night.
 - **Why Hiillos fights:** the cold can't touch the stranger, so Väinämöinen asks them to stand at the singing stone, and
   they agree to repay the village that took them in. The origin itself stays a mystery.
 - **It is midwinter** when the sun fails to rise, so the frost is deep from the first night; the night just never lifts.
+
+## Decided (2026-12-06, planning v0.8)
+- **Bigger challenger pools** (the human's idea): each act draws its 3 challengers from 6, so the acts differ between
+  campaigns.
+  - **Act I:** the Wolves of Pohjola, Pakkanen, Hiisi's Elk, **the Pike's Mother**, **Syöjätär's Serpent** (runo 26:
+    grown from the ogress's spittle, given life by Hiisi) and **Hiisi's Hounds**.
+  - **Act II:** **Joukahainen**, **Loviatar's Fevers**, **Iku-Turso**, **Kalma** (the stench of the grave), **the Swan of
+    Tuonela** (runo 14) and **Tuonen tytti** (Tuoni's daughter, the ferrywoman of the river of death).
+- **The kantele follows the Kalevala** (the human caught it). Väinämöinen made the first kantele from the great pike's
+  jawbone on the voyage to steal the Sampo (runo 40). It sank in the sea battle (runo 43), and he made a second one from
+  birch (runo 44). Our story starts after the theft, so he carries the **birch kantele**, and the great pike is dead.
+  The challenger is **the Pike's Mother**, risen from the deep to avenge her child. That revenge mirrors Louhi's, and it is
+  a clue for the ending of song.
