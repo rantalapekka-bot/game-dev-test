@@ -311,6 +311,8 @@ try {
   if ((await scene<number>('return j.warmth')) >= w0) problems.push('[rules] waving the torch cost no warmth');
 
   console.log('Board: sleep with R');
+  // Camping costs 1 wood or iron and 1 food or honey from the pack (after the eighth playtest).
+  await journey('j.pack.wood++; j.pack.food++');
   await page.keyboard.press('KeyR');
   await page.waitForTimeout(300);
   if ((await journey<number>('return j.day')) !== 2) problems.push('[rules] R did not end the day');
@@ -523,6 +525,15 @@ try {
   }
   await shot(page, '23a-moon4-new-land');
   await posed("j.map.sites.find((s) => s.kind === 'barrow')?.pos", '23b-board-barrow');
+  // Vipunen sleeps until the smithy's iron staff wakes him (the quest after the eighth playtest).
+  await act('23c-vipunen-asleep', 4);
+  if (!(await journey<boolean>("return j.quests.includes('vipunen-found') && !j.words.includes('Deep')"))) problems.push('[rules] the first visit to the barrow should find Vipunen asleep');
+  for (let i = 0; i < 3 && (await scene<boolean>('return s.storyOpen')); i++) {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+  }
+  // As if the staff had been forged: search the barrow again.
+  await journey("j.quests.push('vipunen-staff'); j.map.sites.find((s) => s.kind === 'barrow').searched = false");
   await act('23c-vipunen-belly', 4);
   if (!(await journey<boolean>("return j.words.includes('Deep') && j.words.includes('Bear')"))) problems.push("[rules] Vipunen's barrow gave no oldest words");
   await page.keyboard.press('Enter');

@@ -208,7 +208,12 @@ export class BoardScene extends Scene {
 
   /** For the automated playtest: sleep where you stand. */
   skipDay(): void {
-    this.sleep(nightOptions(this.j)[0]!.kind);
+    // Camping costs a little from the pack: the playtest brings it, rather than walking home.
+    if (!nightOptions(this.j).some((o) => o.enabled)) {
+      this.j.pack.wood++;
+      this.j.pack.food++;
+    }
+    this.sleep(this.firstNight());
   }
 
   /** For the automated playtest: walk to a tile as if it had been clicked. The prologue's forest is `prologueTarget`. */
@@ -295,7 +300,7 @@ export class BoardScene extends Scene {
       const a = actions(j).find((x) => x.enabled);
       if (a) this.begin(a.id);
     }
-    if (input.pressed('rest')) this.sleep(nightOptions(j)[0]!.kind);
+    if (input.pressed('rest') && nightOptions(j).some((o) => o.enabled)) this.sleep(this.firstNight());
     if (input.pressed('wave')) this.wave();
     this.waveFx = Math.max(0, this.waveFx - dt);
 
@@ -490,13 +495,19 @@ export class BoardScene extends Scene {
     this.warmingFrom = warming;
   }
 
+  /** The first way to end the day that can be taken (R, and the playtest), or camping, paid for by the playtest. */
+  private firstNight(): NightKind {
+    const opts = nightOptions(this.j);
+    return (opts.find((o) => o.enabled) ?? opts[0]!).kind;
+  }
+
   private sleep(kind: NightKind): void {
     const j = this.j;
     if (j.moonOver) return;
     const day = j.day;
     const where = journeySnap(j);
     const msgs = endDay(j, kind);
-    if (kind === 'camp') this.sfx.camp();
+    if (kind !== 'home') this.sfx.camp();
     else this.sfx.click();
     playLog.event('night', { kind, day, pos: where.pos, terrain: where.terrain, warmthLeft: where.warmth, msgs: texts(msgs) });
     this.say(msgs);

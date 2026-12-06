@@ -260,12 +260,12 @@ Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to 
       building's card, no torch with the last warmth, the lore book marks what's new and tells how beaten challengers
       went, the bonfire warms all of Väinölä's ground, texts (no act numbers, Tytti names Väinämöinen, the sun and moon
       were taken)
-- [ ] **Camping costs:** 1 wood or iron AND 1 food or honey. Paid, you choose: sleep where you are, or be back in
+- [x] **Camping costs:** 1 wood or iron AND 1 food or honey. Paid, you choose: sleep where you are, or be back in
       Väinölä at once (pack unloaded). Unpaid: walk home, or the cold takes you.
-- [ ] **Runestones mostly hold old songs (XP)**, words less often, so a run doesn't find every word: "If player finds
+- [x] **Runestones mostly hold old songs (XP)**, words less often, so a run doesn't find every word: "If player finds
       more words, they'll likely get more of the powerful spells and if they find more experience they'll get higher
       level."
-- [ ] **Vipunen's quest:** his barrow is found on Act II's first map, he can't be woken by hand; the smithy makes an
+- [x] **Vipunen's quest:** his barrow is found on Act II's first map, he can't be woken by hand; the smithy makes an
       iron staff (resources), and there are 2 maps left to bring it to him ("Maps being random doesn't matter, it's
       mythical").
 - [ ] **Travel to a new camp each act** (the human: "Lets do travel to a new camp to begin with, but I wouldn't close

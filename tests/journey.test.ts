@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OLD_WORDS, STARTING_DECK } from '../src/game/data/cards';
-import { moonSetup, newCampaign } from '../src/game/systems/campaign';
+import { canForgeStaff, forgeStaff, moonSetup, newCampaign } from '../src/game/systems/campaign';
 import {
   actions,
   atHome,
@@ -66,6 +66,8 @@ describe('journey', () => {
     // Once a day each (the v0.6 playtest): the stones have cooled until tomorrow.
     j.warmth = 10;
     expect(actions(j).find((a) => a.id === 'bathe')?.enabled).toBe(false);
+    j.pack.wood++; // camping costs fuel and a meal
+    j.pack.food++;
     endDay(j, 'camp');
     j.warmth = 10;
     expect(actions(j).find((a) => a.id === 'bathe')?.enabled).toBe(true);
@@ -88,6 +90,8 @@ describe('journey', () => {
     expect(msgs[0]!.text).toMatch(/^From the hilltop (you spot|you see nothing new)/);
     expect(j.guide).toBe(true);
     expect(nearestGoal(j)).not.toBeNull();
+    j.pack.wood++; // camping costs fuel and a meal
+    j.pack.food++;
     endDay(j, 'camp');
     expect(j.guide).toBe(false);
   });
@@ -110,7 +114,7 @@ describe('journey', () => {
     expect(word!.text).toContain('make a verse');
   });
 
-  it('after the first word, a runestone holds a new word or an old song, about half and half', () => {
+  it('after the first word, a runestone mostly holds an old song, and a new word about one time in five', () => {
     // The human's call after the v0.7 playtest: each campaign unlocks different words, and seldom all of them.
     let words = 0;
     let songs = 0;
@@ -126,20 +130,36 @@ describe('journey', () => {
       songs += j.songs;
     }
     expect(words + songs).toBeGreaterThan(100);
-    expect(words / (words + songs)).toBeGreaterThan(0.35);
-    expect(words / (words + songs)).toBeLessThan(0.65);
+    expect(words / (words + songs)).toBeGreaterThan(0.1);
+    expect(words / (words + songs)).toBeLessThan(0.32);
   });
 
-  it('camping is free anywhere and you wake warm where you slept', () => {
+  it('camping costs fuel and a meal from the pack, and you wake warm where you slept', () => {
     const { journey: j } = newJourney('camp');
     standOn(j, Terrain.Snow);
     const where = { ...j.pos };
     j.warmth = 5;
-    expect(nightOptions(j).map((o) => o.kind)).toEqual(['camp']);
+    expect(nightOptions(j).map((o) => o.kind)).toEqual(['camp', 'return']);
+    // An empty pack can't pay: no camping.
+    expect(nightOptions(j).some((o) => o.enabled)).toBe(false);
+    expect(endDay(j, 'camp')).toEqual([]);
+    expect(j.day).toBe(1);
+    j.pack = { wood: 0, food: 0, iron: 2, honey: 1 };
     endDay(j, 'camp');
+    expect(j.pack).toEqual({ wood: 0, food: 0, iron: 1, honey: 0 });
     expect(j.day).toBe(2);
     expect(j.warmth).toBe(JOURNEY.warmth);
     expect(j.pos).toEqual(where);
+  });
+
+  it('camping can bring you home by morning, the pack unloaded', () => {
+    const { journey: j } = newJourney('camp-home');
+    standOn(j, Terrain.Forest);
+    j.pack = { wood: 3, food: 2, iron: 0, honey: 0 };
+    endDay(j, 'return');
+    expect(atHome(j)).toBe(true);
+    expect(j.home).toEqual({ wood: 2, food: 1, iron: 0, honey: 0 });
+    expect(stockTotal(j.pack)).toBe(0);
   });
 
   it('only resting at home unloads the pack, and that ends the day', () => {
@@ -168,8 +188,9 @@ describe('journey', () => {
     const { journey: j } = newJourney('moon');
     for (let d = 1; d < JOURNEY.days; d++) endDay(j, nightOptions(j)[0]!.kind);
     standOn(j, Terrain.Snow);
-    j.pack.wood = 4;
-    endDay(j, 'camp');
+    j.pack.wood = 5;
+    j.pack.food = 1;
+    endDay(j, 'camp'); // burns 1 wood and eats the food: 4 wood left, half of it lost
     expect(j.moonOver).toBe(true);
     expect(j.home.wood).toBe(2);
     expect(atHome(j)).toBe(true);
@@ -218,19 +239,33 @@ describe('journey', () => {
     expect(buildDeck([], [], 0)).toEqual(STARTING_DECK);
   });
 
-  it("Vipunen's barrow lies out in Act II, and gives the oldest words and a chapter of the tale", () => {
+  it("Vipunen sleeps until the smithy's iron staff wakes him; then he gives the oldest words and a chapter of the tale", () => {
     const c = newCampaign('vipunen');
     c.moon = 4;
-    const { journey: j } = newJourney(c.seed, undefined, moonSetup(c));
-    const barrow = j.map.sites.find((s) => s.kind === 'barrow')!;
-    expect(barrow).toBeTruthy();
-    j.pos = { ...barrow.pos };
-    const msgs = doAction(j, 'search');
+    const search = () => {
+      const { journey: j } = newJourney(c.seed, undefined, moonSetup(c));
+      const barrow = j.map.sites.find((s) => s.kind === 'barrow')!;
+      expect(barrow).toBeTruthy();
+      j.pos = { ...barrow.pos };
+      return doAction(j, 'search');
+    };
+    // Found asleep: no words, but the campaign knows where he is, and the staff can be forged.
+    expect(search()[0]!.title).toBe("Vipunen's Barrow");
+    expect(c.words).not.toContain(OLD_WORDS[0]);
+    expect(c.quests).toContain('vipunen-found');
+    expect(canForgeStaff(c)).toBe(false); // nothing in the storehouse yet
+    c.home = { wood: 2, food: 0, iron: 3, honey: 0 };
+    expect(forgeStaff(c)).toBe(true);
+    expect(c.home).toEqual({ wood: 0, food: 0, iron: 0, honey: 0 });
+    expect(canForgeStaff(c)).toBe(false); // one is enough
+    // The next moon, the staff wakes him.
+    c.moon = 5;
+    const msgs = search();
     expect(c.words).toEqual(expect.arrayContaining(OLD_WORDS)); // shared with the campaign
     expect(msgs.some((m) => m.tale === 'belly')).toBe(true);
     expect(msgs.every((m) => m.tone === 'story')).toBe(true);
+    c.moon = 6;
     // Once woken, he sleeps on: no barrow in later moons, and none in Act I.
-    c.moon = 5;
     expect(newJourney(c.seed, undefined, moonSetup(c)).journey.map.sites.some((s) => s.kind === 'barrow')).toBe(false);
     expect(newJourney('act1', undefined, moonSetup(newCampaign('act1'))).journey.map.sites.some((s) => s.kind === 'barrow')).toBe(false);
   });

@@ -1,5 +1,5 @@
 import { Rng } from '../../engine/rng';
-import { actPool, HERO, RESOURCES, WORDS, challengerById, versesFromWords, type ChallengerDef, type Resource } from '../data/cards';
+import { actPool, HERO, OLD_WORDS, RESOURCES, WORDS, challengerById, versesFromWords, type ChallengerDef, type Resource } from '../data/cards';
 import { BUILDINGS, GROWTH, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
 import { GEAR_SLOTS, GEAR_TOP_SMITHY, gearById, type GearId, type GearLevel } from '../data/gear';
 import { HIILLOS_VERSES, type OriginVerse } from '../data/story';
@@ -42,6 +42,8 @@ export interface Campaign {
   gear: OwnedGear;
   /** What Hiillos wears: one piece of each kind, or none. */
   worn: WornGear;
+  /** Steps of quests taken (`vipunen-found`, `vipunen-staff`), shared with each moon's journey. */
+  quests: string[];
 }
 
 /** Moons in an act. */
@@ -74,6 +76,7 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
     buildings: Object.fromEntries(BUILDINGS.map((b) => [b.id, b.startLevel])) as Record<BuildingId, number>,
     hiillos: { xp: 0, talents: [] },
     hintsSeen: [],
+    quests: [],
     crafted: [],
     origin: [],
     gear: {},
@@ -96,6 +99,7 @@ export function moonSetup(c: Campaign): MoonSetup {
     skis: c.buildings.skis >= 1,
     lookout: c.buildings.lookout,
     origin: c.origin,
+    quests: c.quests,
     gear: c.gear,
     worn: c.worn,
     wins: c.results.filter((r) => r === 'won').length,
@@ -197,6 +201,20 @@ export function vitality(c: Campaign): number {
   const verses = originVerses(c).reduce((sum, v) => sum + (v.vitality ?? 0), 0);
   const gear = wornLevels(c).reduce((sum, l) => sum + (l.vitality ?? 0), 0);
   return HERO.vitality + verses + gear + (h.talents.includes('tough-hide') ? 10 : 0) + (c.buildings.sauna >= 1 ? GROWTH.saunaVitality : 0);
+}
+
+/** What forging the staff that wakes Antero Vipunen costs at the smithy (the human's quest, after the eighth playtest). */
+export const VIPUNEN_STAFF: Cost = { iron: 3, wood: 2 };
+
+/** The staff can be forged: Vipunen has been found asleep, and has no staff waiting for him yet. */
+export const canForgeStaff = (c: Campaign): boolean =>
+  c.quests.includes('vipunen-found') && !c.quests.includes('vipunen-staff') && !c.words.includes(OLD_WORDS[0]!) && affordable(c.home, VIPUNEN_STAFF);
+
+export function forgeStaff(c: Campaign): boolean {
+  if (!canForgeStaff(c)) return false;
+  for (const [r, n] of Object.entries(VIPUNEN_STAFF) as [Resource, number][]) c.home[r] -= n;
+  c.quests.push('vipunen-staff');
+  return true;
 }
 
 /** What the villagers know when talked to (data/talk.ts). Lines already heard are kept in `hintsSeen` as `talk:<id>`. */

@@ -209,10 +209,22 @@ export interface TaleChapter {
  * Act II: inside Antero Vipunen (plot.md, beat 6). He gives the oldest words, and the first fragment of the Origin of
  * the Long Night, which is not what Väinölä has been telling everyone. The AI's draft.
  */
+/**
+ * Vipunen found asleep: he can't be woken by calling. The human's quest after the eighth playtest: forge an iron staff
+ * at the smithy and bring it within the act. In the Kalevala (runo 17), Väinämöinen wakes him by thrusting an iron
+ * staff into his mouth. The AI's draft.
+ */
+export const VIPUNEN_ASLEEP: StoryPage = {
+  title: "Vipunen's Barrow",
+  text: 'The barrow is a hill with a mouth, and the mouth is shut. Trees grow on Antero Vipunen, and their roots go down into him. You call his name until your voice gives out. He sleeps on, too deep to hear a living voice.',
+  quote: "In the old songs, Väinämöinen woke him with iron: a staff driven in between the giant's teeth.",
+  note: 'The smithy in Väinölä can forge an iron staff (3 iron, 2 wood). Bring it here before the sixth moon ends. The barrow will be somewhere in the dark each moon.',
+};
+
 export const VIPUNEN_BELLY: readonly StoryPage[] = [
   {
     title: "In Vipunen's Belly",
-    text: 'The barrow is a hill with a mouth. Trees grow on the giant, and their roots go down into him. You climb down past them, calling his name, and Antero Vipunen wakes and swallows you whole.',
+    text: "You find the barrow again, and drive the smith's iron staff in between the giant's teeth. Antero Vipunen wakes with a roar, and swallows you whole.",
     quote: '"Who is singing in my belly?" the giant rumbles all around you. "The oldest words? Take them, and let me sleep: the word of the Deep, which was before the sea, and the word of the Bear, which was before the forest."',
     note: 'You learned the words Deep and Bear. The verses they make are on the plans (P).',
   },

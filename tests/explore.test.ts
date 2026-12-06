@@ -230,6 +230,8 @@ describe('explore', () => {
     const w = j.threats.find((t) => t.kind === 'wisp')!;
     j.at = { x: w.home.x + 1, y: w.home.y };
     j.pos = { x: Math.floor(j.at.x), y: Math.floor(j.at.y) };
+    j.pack.wood++; // camping costs fuel and a meal
+    j.pack.food++;
     endDay(j, 'camp');
     expect(Math.hypot(w.x - j.at.x, w.y - j.at.y)).toBeGreaterThanOrEqual(5);
     expect(run(j, 1).some((e) => e.type === 'wispTouch')).toBe(false);

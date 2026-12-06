@@ -16,6 +16,8 @@ import {
   affordable,
   build,
   canBuild,
+  canForgeStaff,
+  forgeStaff,
   canUpgrade,
   feast,
   heard,
@@ -29,6 +31,7 @@ import {
   wear,
   type Campaign,
   type Cost,
+  VIPUNEN_STAFF,
 } from '../systems/campaign';
 import type { Journey } from '../systems/journey';
 import { ARRIVE, ENTRANCE, isPerson, isVillager, PLACES, placeById, VIEW, VillageView, type PlaceId } from '../villageView';
@@ -113,7 +116,7 @@ export class VillageScene extends Scene {
     const m = new Set<PlaceId>();
     if (BUILDINGS.some((b) => canBuild(c, b.id))) m.add('hall');
     for (const id of ['sauna', 'skis', 'lookout'] as const) if (canBuild(c, id)) m.add(id);
-    if (GEAR.some((g) => canUpgrade(c, g.id))) m.add('smithy');
+    if (GEAR.some((g) => canUpgrade(c, g.id)) || canForgeStaff(c)) m.add('smithy');
     if (talentPoints(c.hiillos) > 0) m.add('hiillos');
     if (unread(lore)) m.add('elder');
     const t = talkState(c);
@@ -139,7 +142,9 @@ export class VillageScene extends Scene {
     this.music.update(this.engine.audio);
     this.view.update(dt, c.buildings);
 
-    if (this.speech) this.updateSpeech();
+    // Whether someone was speaking as the frame began: the key that ends a talk must not also leave the village.
+    const talking = this.speech !== null;
+    if (talking) this.updateSpeech();
     else if (this.open) this.updatePanel(this.open, dt);
     else this.updateWalk(dt);
 
@@ -154,7 +159,7 @@ export class VillageScene extends Scene {
     if (pointInRect(input.mouseX, input.mouseY, rect(362, 2, 270, 20)))
       ui.tooltip("The storehouse. What isn't spent stays here for the next moon. Cards are crafted for this moon's duel only.", 'storehouse', 0.2);
 
-    if (this.speech) return;
+    if (talking || this.speech) return;
     if (this.open) {
       if (ui.button('back', rect(12, 330, 200, 22), 'Back to the village (Esc)', { hotkey: 'cancel' })) this.close();
       return;
@@ -383,6 +388,17 @@ export class VillageScene extends Scene {
       BRANCHES.forEach((b, i) => g.text(b.name, GEAR_GRID.x + i * GEAR_GRID.dx + GEAR_GRID.w / 2, GEAR_GRID.y - 12, { color: PAL.copper, align: 'center', shadow: PAL.void }));
       GEAR_SLOTS.forEach((s, i) => g.text(s.name, 22, GEAR_GRID.y + i * GEAR_GRID.dy + 32, { color: PAL.copper, shadow: PAL.void }));
     });
+    // Vipunen's staff, once he has been found asleep (the human's quest, after the eighth playtest).
+    if (this.c.quests.includes('vipunen-found') && !this.c.quests.includes('vipunen-staff') && !this.c.words.includes('Deep')) {
+      const br = rect(300, 330, 170, 22);
+      ui.draw((g) => this.costRow(g, VIPUNEN_STAFF, br.x + br.w + 10, br.y + 6));
+      if (ui.button('forge:staff', br, "Forge Vipunen's staff", { disabled: !canForgeStaff(this.c), tooltip: 'An iron staff to wake Antero Vipunen in his barrow. Take it there before the sixth moon ends.' })) {
+        forgeStaff(this.c);
+        playLog.event('quest', { step: 'vipunen-staff', left: { ...this.c.home } });
+        this.sfx.fragment();
+      }
+    } else if (this.c.quests.includes('vipunen-staff') && !this.c.words.includes('Deep'))
+      ui.draw((g) => g.text("Vipunen's staff is ready. Take it to his barrow.", 300, 336, { color: PAL.gold, shadow: PAL.void }));
     for (const gear of GEAR) {
       const col = BRANCHES.findIndex((b) => b.id === gear.branch);
       const row = GEAR_SLOTS.findIndex((s) => s.id === gear.slot);

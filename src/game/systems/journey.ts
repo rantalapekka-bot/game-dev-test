@@ -17,7 +17,7 @@ import {
   type Resource,
 } from '../data/cards';
 import { CAIRNS, generateBoard, MAP_SIZE, openWidth, Terrain, type BoardMap, type Site } from '../world/mapgen';
-import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, EAST_FINDS, elderGreeting, FINDS, HIILLOS_VERSES, VIPUNEN_BELLY, type Speaker } from '../data/story';
+import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, EAST_FINDS, elderGreeting, FINDS, HIILLOS_VERSES, VIPUNEN_ASLEEP, VIPUNEN_BELLY, type Speaker } from '../data/story';
 import { GEAR_SLOTS, gearById } from '../data/gear';
 import { awayFromCamp, spawnThreats, type Threat } from './explore';
 import { takeGear, unfoundGear, type OwnedGear, type WornGear } from './gear';
@@ -63,10 +63,11 @@ export const JOURNEY = {
   bonfireWood: 3,
   /** XP for Hiillos from an old song read at a runestone (the v0.7 playtest: the last word came on day 3 of a moon, and
    * the stones were worthless after that). */
-  runeXp: 4,
+  runeXp: 6,
   /** A runestone holds a new word this often, and an old song otherwise (the human's call after the v0.7 playtest, so
-   * that each campaign unlocks different words, and seldom all of them). The first stone always holds a word. */
-  runeWordChance: 0.5,
+   * that each campaign unlocks different words, and seldom all of them). The first stone always holds a word. Lowered
+   * from a half after the eighth playtest, where every word was known by moon 5: a run now finds about 7 of the 10. */
+  runeWordChance: 0.2,
   /** A find holds a piece of Hiillos's gear this often (at most one a moon; the campaign's first find always does). The
    * v0.7 playtest found the finds dull, and the human asked for gear to be found in them. */
   gearChance: 0.35,
@@ -137,6 +138,8 @@ export interface MoonSetup {
   lookout: number;
   /** Verses of Hiillos's origin found (ids), shared with the campaign. */
   origin: string[];
+  /** Steps of quests taken, shared with the campaign (Vipunen's: found, then the staff forged). */
+  quests?: string[];
   /** How the last moon's duel went, for the elder's greeting. */
   last?: 'won' | 'lost';
   /** Gear found and worn, shared with the campaign. */
@@ -188,6 +191,8 @@ export interface Journey {
   markLore: boolean;
   /** Verses of Hiillos's origin found so far (ids); shared with the campaign. */
   origin: string[];
+  /** Steps of quests taken; shared with the campaign. */
+  quests: string[];
   /** Scouted today: an arrow at the screen's edge points to the nearest unopened cairn until the day ends. */
   guide: boolean;
   /** Old songs read at runestones once every word is known: runeXp each for Hiillos at the moon's end. */
@@ -206,7 +211,8 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     moon,
     openWidth: openWidth(wins),
     embers: (setup?.origin.length ?? 0) < HIILLOS_VERSES.length ? 1 : 0,
-    barrow: moon > 3 && !(setup?.words ?? []).includes(OLD_WORDS[0]!) ? 1 : 0,
+    // Act II's moons, until he is woken: the barrow is where it is, each moon ("it's mythical").
+    barrow: moon > 3 && moon <= 6 && !(setup?.words ?? []).includes(OLD_WORDS[0]!) ? 1 : 0,
   });
   const rng = new Rng(moon === 1 ? `journey:${seed}` : `journey:${seed}:${moon}`);
   const pickRng = rng.fork('challenger');
@@ -240,6 +246,7 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     markLore: (setup?.lookout ?? 0) >= 2,
     guide: false,
     origin: setup?.origin ?? [],
+    quests: setup?.quests ?? [],
     songs: 0,
     gear: setup?.gear ?? null,
     worn: setup?.worn ?? null,
@@ -516,6 +523,11 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       return [{ text: `${f.text}${gain}${full}`, tone: 'good' }];
     }
     case 'barrow': {
+      // Asleep, until the apprentice brings the iron staff from the smithy (the human's quest, after the eighth playtest).
+      if (!j.quests.includes('vipunen-staff')) {
+        if (!j.quests.includes('vipunen-found')) j.quests.push('vipunen-found');
+        return [{ ...VIPUNEN_ASLEEP, tone: 'story' as const, logLine: 'Vipunen sleeps too deep to wake. The smithy can forge an iron staff to wake him.' }];
+      }
       for (const w of OLD_WORDS) if (!j.words.includes(w)) j.words.push(w);
       return VIPUNEN_BELLY.map((p, i) => ({
         ...p,
@@ -584,13 +596,29 @@ function pickWord(j: Journey): string | undefined {
   return partners.length > 0 && j.rng.chance(0.6) ? j.rng.pick(partners) : j.rng.pick(unknown);
 }
 
-export type NightKind = 'home' | 'camp';
+export type NightKind = 'home' | 'camp' | 'return';
 
 /** How the day can end here: rest at home, or make camp anywhere else (free, and always warm). */
 export function nightOptions(j: Journey): { kind: NightKind; label: string; enabled: boolean; tip: string }[] {
   if (atHome(j))
     return [{ kind: 'home', label: stockTotal(j.pack) ? 'Unload and rest' : 'Rest at home', enabled: true, tip: 'Unload your pack where it is safe, and sleep by the hearth. You wake warm.' }];
-  return [{ kind: 'camp', label: 'Make camp', enabled: true, tip: 'Sleep here by a small fire. You wake warm, and start tomorrow from here.' }];
+  const cost = campCost(j);
+  const need = cost ? '' : ' You need 1 wood or iron for the fire and 1 food or honey to eat, in your pack.';
+  const paid = cost ? ` Costs 1 ${cost[0]} and 1 ${cost[1]} from your pack.` : '';
+  return [
+    { kind: 'camp', label: 'Make camp', enabled: !!cost, tip: `Sleep here by a small fire. You wake warm, and start tomorrow from here.${paid}${need}` },
+    { kind: 'return', label: 'Camp, then home', enabled: !!cost, tip: `Make camp, and be back in Väinölä by morning with your pack unloaded.${paid}${need}` },
+  ];
+}
+
+/**
+ * What a night away from home costs (the human, after the eighth playtest: exploring was too easy): 1 wood or iron for
+ * the fire and 1 food or honey to eat, from the pack (the commoner of each first). Null if the pack can't pay.
+ */
+export function campCost(j: Journey): [Resource, Resource] | null {
+  const fuel = (['wood', 'iron'] as const).find((r) => j.pack[r] > 0);
+  const meal = (['food', 'honey'] as const).find((r) => j.pack[r] > 0);
+  return fuel && meal ? [fuel, meal] : null;
 }
 
 /** Sleep: the next day starts here with full warmth. */
@@ -598,8 +626,18 @@ export function endDay(j: Journey, kind: NightKind): JourneyMsg[] {
   const opt = nightOptions(j).find((o) => o.kind === kind);
   if (!opt || !opt.enabled || j.moonOver) return [];
   const msgs: JourneyMsg[] = [];
-  if (kind === 'camp') msgs.push({ text: 'You make camp. The fire keeps the cold away all night.', tone: 'good' });
-  else msgs.push(...bankPack(j));
+  if (kind !== 'home') {
+    const [fuel, meal] = campCost(j)!;
+    j.pack[fuel]--;
+    j.pack[meal]--;
+    msgs.push({ text: `You make camp, burning 1 ${fuel} and eating 1 ${meal}. The fire keeps the cold away all night.`, tone: 'good' });
+  }
+  if (kind === 'return') {
+    j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
+    j.pos = { ...j.map.village };
+    msgs.push({ text: 'Before dawn you are home in Väinölä.', tone: 'good' });
+  }
+  if (kind !== 'camp') msgs.push(...bankPack(j));
   return [...msgs, ...nextDay(j)];
 }
 
