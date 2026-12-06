@@ -1,8 +1,10 @@
-# Mechanics (draft v6)
+# Mechanics (draft v7)
 
-**Status:** draft v6 (2026-12-06): after the fourth playtest, gathering became scarce (rare resource nodes, a pack of 6),
+**Status:** draft v7 (2026-12-06): after the fifth playtest, the cold got harsher (campfires to 50, saunas once a day,
+bites that last until rest), and all of Act I was built: three moons, Väinämöinen's visit, finds, ember sites with
+Hiillos's origin, gear slots and the plans panel (see "v7: all of Act I" under Growth). Draft v6, after the fourth playtest: gathering became scarce (rare resource nodes, a pack of 6),
 and the first **village buildings**, **Hiillos's XP, levels and talents**, and a **second moon** were added (see
-"v6: the first growth loop" under Growth). Draft v5 came after the second playtest: the journey became the journey became **real-time**, with warmth as the
+"v6: the first growth loop" under Growth). Draft v5 came after the second playtest: the journey became **real-time**, with warmth as the
 day's limit (see the Journey section). Draft v4 came after the first playtest. The human decided on a **stamina pool** for the day and a
 **round-based card duel** for the contest (see the Phase 2b section of PLAN.md). Both are built in the Phase 2b prototype.
 v3 added longer, richer days with a bigger map, the old heroes met on the map, and village development.
@@ -214,7 +216,36 @@ and a **3×3 talent tree**. The numbers live in `src/game/data/progress.ts`, and
 - **Moon 2** brings another challenger from the Act I pool (the order is drawn per campaign), with **25% more vitality**.
 - **A lost duel** gives XP too, but wounds Hiillos (15 less vitality in the next duel) unless the village has a sauna.
   The campaign goes on.
-- This build ends after the second duel. The third moon of Act I, hope and villagers come later.
+- This build ends after the second duel. The third moon of Act I, hope and villagers come later. *(v7 added the third moon.)*
+
+### v7: all of Act I (built for the fifth playtest)
+The human's calls after playing v0.6, and the roadmap's Act I. The numbers live in `JOURNEY` (`systems/journey.ts`),
+`THREATS` (`systems/explore.ts`), `GROWTH` (`data/progress.ts`) and `data/story.ts`.
+- **The cold:**
+  - a campfire warms only up to **50**, and never cools you if you're warmer
+  - each sauna warms **once a day**
+  - a wolf's bite also lowers **max warmth** by the bite (20) until the next rest, but never below 40, so a fire or sauna
+    can't undo it (red stripes on the warmth bar)
+  - the torch costs **10** warmth and stops the action under way
+- **Moons are 9 days**, and the open land is **29×29** tiles (was 26×26).
+- **Scouting** from a hill shows 10 tiles around (was 7), says what it found, and puts an arrow at the edge of the view
+  pointing to the nearest unopened cairn, until the day ends.
+- **Small finds:** 6 a moon, in the open. Searching one gives a line of the land's story and a little wood, food,
+  iron, honey or warmth. *(The texts are the AI's drafts.)*
+- **Ember sites: Hiillos's origin.** One a moon glows in the snow. It reveals a verse of Hiillos's own origin with a bonus
+  for good, until the act's verses are found. Act I's three verses hint that Hiillos fell as a spark that "the dark that
+  took the daylight" let slip, but don't name the sun:
+  - verse 1: +5 vitality
+  - verse 2: +1 breath in the first round
+  - verse 3: +1 damage on every Strike
+  - *(The verses are the AI's drafts.)* Cairns stay the challenger's origin. The prologue no longer tells Hiillos's origin.
+- **Gear slots:** Hiillos takes at most **8** crafted cards into a duel. Verses and the Song of Origin don't count.
+- **The plans panel (P)** shows the next building levels and costs, the hearth's XP, the workshop's recipes, and which
+  known words pair into verses. The world waits while it's open. The first verse found opens a box that explains verses.
+- **Moon 3** brings the last Act I challenger with **50%** more vitality. After its duel, **Väinämöinen visits** and tells of
+  Antero Vipunen (drafted text, varied a little by wins and verses). Act I ends there in this build.
+- **Autosave:** the campaign is saved as each moon begins; **Continue** on the title replays that moon from its start.
+- **Moved to v0.8:** hope as the lose condition, the darkness receding after a win, and gear for Hiillos.
 
 ## The village of Väinölä
 A small settlement you build up over the campaign. Every building costs materials, many have 2 or 3 levels, and the

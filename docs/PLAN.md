@@ -136,16 +136,38 @@ See `docs/devlog/2026-12-06-first-playtest.md` and `docs/devlog/2026-12-06-phase
 - [x] XP, levels and a 3×3 talent tree (Body, Voice, Kantele) that changes the duel (`HeroMods` in `systems/duel.ts`)
 - [x] Moon 2: the next Act I challenger, 25% stronger; a loss wounds Hiillos unless the sauna heals them; the build ends after duel 2
 - [x] Balance tool: a moon 2 table with each talent build
-- [ ] Human playtest of Phase 2f; tune from the play logs
+- [x] Human playtest of Phase 2f (19 min 15 s; ratings exploring 2, village 2, duel 3, overall 2). See
+      [the devlog](devlog/2026-12-06-fifth-playtest-build.md).
+
+## v0.7: all of Act I (fifth playtest build)
+Fixes the human hit in v0.6, the tuning they asked for, and the roadmap's Act I. Decided with the human on 2026-12-06.
+- [x] Fixes: the story box sizes to its text; threats wake away from the camp; the workshop's Back keeps crafted cards
+- [x] The cold (the human's calls): campfires warm only to 50; each sauna once a day; a bite lowers max warmth until rest;
+      the torch costs 10 and stops the action under way
+- [x] Gear slots: at most 8 crafted cards per duel
+- [x] Scouting shows 10 tiles, says what it found, and points an arrow to the nearest unopened cairn for the day
+- [x] A bigger map (29×29 open tiles, was 26×26) and 9-day moons
+- [x] Small finds (6 a moon) with a line of story and a little something
+- [x] Ember sites: one a moon reveals a verse of **Hiillos's own origin** with a bonus for good (3 drafted verses for Act I);
+      the prologue no longer tells the origin
+- [x] Teaching: the plans panel (P), a box for the first verse, and resource names (honey was read as "sap")
+- [x] Moon 3 (+50% challenger) and Väinämöinen's act-end visit (drafted text)
+- [x] Autosave as each moon begins, and Continue on the title
+- [x] Väinölä's buildings drawn on the map
+- [x] Balance tool: a moon-3 table; the playtest plays through to the visit
+- [ ] Human playtest of v0.7
 
 ## Roadmap to v0.9 (decided 2026-12-06)
 **Goal (the human's):** v0.9 is a **full playable session with most of the core features**. Every build adds new
 features, not only fixes. Decided: build **act by act**, and a campaign is **9 moons of 9 days** (about 7 minutes a moon,
 about an hour in total; it was 12 days). Wait for each playtest's feedback before building the next version.
 - **v0.6** (built, Phase 2f): scarce nodes, the village (4 buildings, the feast, talents), moon 2.
-- **v0.7, all of Act I:** moon 3 and Väinämöinen's act-end visit; **hope** as the lose condition; **autosave between moons**
-  and Continue on the title; buildings drawn on the map; the darkness recedes after a win; 9-day moons.
-- **v0.8, Acts II and III:** six new challengers as card duels, new regions, more words and verses, and the starting path.
+- **v0.7, all of Act I** (built): moon 3 and Väinämöinen's act-end visit; autosave between moons and Continue on the
+  title; buildings drawn on the map; 9-day moons. Added after the v0.6 playtest: the cold tuning, gear slots, finds,
+  ember sites with Hiillos's origin, scouting that points, a bigger map and the plans panel. **Moved to v0.8** (the
+  human's call): hope as the lose condition, the darkness receding, and gear for Hiillos.
+- **v0.8, Acts II and III:** six new challengers as card duels, new regions, more words and verses, and the starting path;
+  hope, the darkness receding, and gear for Hiillos (weapon, garment, charm).
 - **v0.9, the ending:** Louhi, the endings of steel and song (the Origin of the Long Night and the Sampo shards), a codex,
   and a balance pass over all 9 moons.
 

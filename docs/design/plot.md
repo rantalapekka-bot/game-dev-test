@@ -59,6 +59,9 @@ origin** are hidden across the campaign like any other origin. Completing it giv
 - **Decided: born of the last ember of the sun**, which fell as Louhi carried it north. This ties Hiillos to the sun's
   return, and it explains why Louhi's eagle fears them. In the ending of song, Hiillos's completed origin could be the key
   to rekindling the sun. **OPEN:** whether the ending of song requires it (to be worked out with the mechanics).
+- **Built in v0.7 (the human's idea):** an **ember site** each moon reveals one verse of Hiillos's origin, with a small
+  bonus for good. The game no longer tells the origin outright. Act I's three verses (the AI's drafts, in
+  `src/game/data/story.ts`) only hint at a falling spark that the dark let slip.
 
 ## Old heroes: wanderers and visitors
 Väinämöinen, Ilmarinen and Lemminkäinen are **wandering the dark** for reasons of their own, and the player slowly works

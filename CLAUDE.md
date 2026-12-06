@@ -53,8 +53,9 @@ and the architecture (pure rules for the journey and the card duel, seeded RNG, 
   The modules are loop, scene, input, ui, gfx, font (a built-in pixel font with ä and ö), light, camera, grid (pathfinding),
   fog, tween/timeline, rng, assets, audio, save, playlog and debug.
 - `src/game/`: Songs of Origin. `systems/` holds pure rules (`journey.ts` for the warmth day and the prologue, `explore.ts` for real-time movement and threats, `duel.ts` for the card duel, `campaign.ts` for what lasts between moons: buildings, XP and talents),
-  `world/` holds map generation, `data/` holds content (cards, recipes, verses, challengers, buildings and talents), and `scenes/` holds screens
-  (Title, Board, Village, Forge, Duel). `assets.ts` is the asset manifest, `art.ts` draws with the pack's sheets, and `music.ts` and
+  `world/` holds map generation, `data/` holds content (cards, recipes, verses, challengers, buildings and talents in `progress.ts`;
+  finds, Hiillos's origin verses and visits in `story.ts`), and `scenes/` holds screens (Title, Board with its plans panel, Village, Forge, Duel, Visit).
+  `save.ts` is the autosave (the campaign, saved as each moon begins). `assets.ts` is the asset manifest, `art.ts` draws with the pack's sheets, and `music.ts` and
   `sfx.ts` hold generated and pack audio.
 - `public/assets/`: `ninja-adventure/` holds **untouched** pack files (copied by `tools/art/import-ninja.py`), and
   `generated/` holds our own art (made by `tools/art/generate.py`). Never edit pack files in place: derive into `generated/`.
