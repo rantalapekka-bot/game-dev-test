@@ -90,7 +90,7 @@ Origin of the Long Night.
   (he knows because Väinölä stole the Sampo: a clue for Act II). **A village elder** (drafted as Old Hilja) reads each
   moon's omen in the bonfire and reacts to how the last duel went.
 - **Why Hiillos fights:** the cold can't touch the stranger, so Väinämöinen asks him to stand at the singing stone, and
-  they agree to repay the village that took them in. The origin itself stays a mystery.
+  he agrees to repay the village that took him in. The origin itself stays a mystery.
 - **It is midwinter** when the sun fails to rise, so the frost is deep from the first night; the night just never lifts.
 
 ## Decided (2026-12-06, planning v0.8)
