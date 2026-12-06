@@ -125,6 +125,6 @@ export const GROWTH = {
   moonScale: 0.25,
   /** Crafted cards Hiillos can take into a duel (verses and the origin song don't count). */
   gearSlots: 8,
-  /** Moons playable in this build (Act I has three; the third comes later). */
-  moonsInBuild: 2,
+  /** Moons playable in this build: all three of Act I. */
+  moonsInBuild: 3,
 };

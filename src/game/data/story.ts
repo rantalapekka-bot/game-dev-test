@@ -60,3 +60,26 @@ export const HIILLOS_VERSES: readonly OriginVerse[] = [
     mods: { strikeBonus: 1 },
   },
 ];
+
+/**
+ * Act I ends: Väinämöinen visits the village (plot.md: a guaranteed story visit). He sees that the nearby lands won't
+ * be enough and tells of Antero Vipunen. Returns the paragraphs, varied a little by how the act went.
+ */
+export function vainamoinenVisit(wins: number, verses: number): string[] {
+  const tally = [
+    'Three challengers came, and none was beaten. Väinölä is still standing, but only just.',
+    'Three challengers came, and one went home beaten.',
+    'Three challengers came, and two went home beaten.',
+    'Three challengers came, and all three went home beaten.',
+  ][Math.max(0, Math.min(3, wins))]!;
+  const look =
+    verses > 0
+      ? 'He looks at Hiillos for a long time, longer still at the glow in their hands, and says nothing about it.'
+      : 'He looks at Hiillos for a long time, as if trying to remember where he has seen that face before.';
+  return [
+    'An old man comes in from the dark on skis, a kantele on his back. The village knows him before he speaks: Väinämöinen, the eternal singer.',
+    `${tally} He listens to the tale of the three moons without a word. ${look}`,
+    '"The near lands have given what they have," he says at last. "Pohjola will send stronger ones. The oldest words were never carved on any stone. Antero Vipunen swallowed them long ago, and sleeps with them under the earth. Wake him, and make him sing."',
+    'Before anyone can ask why he will not go himself, his tracks are already filling with snow.',
+  ];
+}

@@ -14,7 +14,7 @@ import { buildDeck, canCraft, craft, recipeFor, smithyAllows, type Journey } fro
 import { CAIRNS } from '../world/mapgen';
 import { BoardScene } from './BoardScene';
 import { DuelScene } from './DuelScene';
-import { TitleScene } from './TitleScene';
+import { VisitScene } from './VisitScene';
 import { VillageScene } from './VillageScene';
 
 /**
@@ -153,9 +153,9 @@ export class ForgeScene extends Scene {
       const reward = (outcome: 'won' | 'lost'): string[] => {
         lines = finishMoon(c, outcome);
         playLog.event('moon.result', { outcome, xp: c.hiillos.xp, wounded: c.hiillos.wounded, home: { ...c.home } });
-        return last ? [...lines, 'This is as far as this build goes: the third moon of Act I comes later.'] : lines;
+        return last ? [...lines, 'That was the last challenger of Act I. Someone is coming to Väinölä...'] : lines;
       };
-      const next = () => (last ? scenes.reset(new TitleScene(c.seed)) : scenes.replace(new BoardScene(c, false, lines)));
+      const next = () => (last ? scenes.reset(new VisitScene(c)) : scenes.replace(new BoardScene(c, false, lines)));
       scenes.replace(new DuelScene(duel, `${c.seed}:moon${c.moon}`, next, reward));
     }
   }

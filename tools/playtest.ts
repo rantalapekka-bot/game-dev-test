@@ -325,14 +325,42 @@ try {
   await finishDuel();
   await shot(page, '20-duel2-result');
   await page.keyboard.press('Enter');
+
+  console.log('Moon 3, the last of Act I, and Väinämöinen');
+  await waitScene(page, 'Board');
+  await page.waitForTimeout(300);
+  if ((await journey<number>('return j.moon')) !== 3) problems.push('[campaign] expected moon 3 after the second duel');
+  await scene('s.autoStory = true');
+  await page.evaluate(() => {
+    const s = window.__game!.engine.scenes.top as AnyScene;
+    while (!s.journey.moonOver) s.skipDay();
+  });
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Village');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Forge');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Duel');
+  await finishDuel();
+  await shot(page, '20b-duel3-result');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Visit');
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(300);
+  await shot(page, '20c-act-end-visit');
+  await page.keyboard.press('Enter');
   await waitScene(page, 'Title');
-  if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the second duel');
+  if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the visit');
   const { session, types: logged } = await closePage(page);
 
   // The play log of that moon should be on disk, from the start of the journey to the end of the duel.
   const logFile = join(process.cwd(), 'playtests', 'auto', `${session}.jsonl`);
   const types = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).type as string) : [];
-  for (const t of ['session', 'journey.start', 'tile', 'route', 'action', 'night', 'moon.end', 'village.start', 'feast', 'village.done', 'forge.done', 'duel.start', 'duel.step', 'duel.end', 'moon.result'])
+  for (const t of ['session', 'journey.start', 'tile', 'route', 'action', 'night', 'moon.end', 'village.start', 'feast', 'village.done', 'forge.done', 'duel.start', 'duel.step', 'duel.end', 'moon.result', 'visit', 'act.end'])
     if (!types.includes(t)) problems.push(`[playlog] ${logFile} has no "${t}" event`);
   console.log(`Play log: ${logFile} (${types.length} events)`);
   if (types.length !== logged.length) problems.push(`[playlog] the page logged ${logged.length} events but ${types.length} reached disk`);
