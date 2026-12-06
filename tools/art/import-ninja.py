@@ -30,6 +30,11 @@ FILES = [
     # Story voices: Väinämöinen and the village elder.
     'Actor/Character/OldMan3/Faceset.png',
     'Actor/Character/OldWoman/Faceset.png',
+    # Väinölä's villagers in the drawn village (Old Hilja is the OldWoman).
+    'Actor/Character/OldWoman/SpriteSheet.png',
+    'Actor/Character/Hunter/SpriteSheet.png',
+    'Actor/Character/Child/SpriteSheet.png',
+    'Actor/Character/OldMan/SpriteSheet.png',
     'Actor/Animal/Hyena/SpriteSheet.png',
     'Actor/Animal/Hyena/Faceset.png',
     'Actor/Boss/GiantSpirit/Idle.png',

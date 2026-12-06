@@ -316,12 +316,18 @@ try {
   const camp = <T,>(fn: string) => page.evaluate((src) => new Function('s', 'c', src)(window.__game!.engine.scenes.top, (window.__game!.engine.scenes.top as AnyScene).c), fn) as Promise<T>;
   // Feed with the mouse once, then let the hook spend the rest.
   const xp0 = await camp<number>('return c.hiillos.xp');
-  await clickGame(page, 66, 304);
+  await clickGame(page, 459, 287); // the hearth's "Feed 1 food"
   await page.waitForTimeout(150);
   if ((await camp<number>('return c.hiillos.xp')) !== xp0 + 1) problems.push('[village] clicking "Feed 1 food" gave no XP');
   await camp('s.autoSpend()');
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(60);
+  await shot(page, '13-village-rising'); // new buildings rise out of the snow
+  await page.waitForTimeout(900);
   await shot(page, '13-village-spent');
+  await camp("s.showTab('hiillos')");
+  await page.waitForTimeout(200);
+  await shot(page, '13b-village-hiillos');
+  await camp("s.showTab('village')");
   const spent = await camp<{ talents: number; built: number }>('return { talents: c.hiillos.talents.length, built: Object.values(c.buildings).reduce((a, b) => a + b, 0) }');
   if (spent.talents < 1) problems.push('[village] no talent learned after the feast');
   if (spent.built < 2) problems.push('[village] nothing built');

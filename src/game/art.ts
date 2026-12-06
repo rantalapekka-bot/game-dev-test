@@ -360,3 +360,40 @@ export function drawVillageBuildings(g: Gfx, levels: { smithy: number; sauna: nu
     g.fillRect(sx + 7, sy - 1 - tall + f, 2, 3, PAL.fire);
   }
 }
+
+/**
+ * The ground of the drawn village (v0.8): snow, a frozen pond (in 16px tiles) and a ring of forest around the edge.
+ * Baked once; the buildings, people and light are drawn on top each frame.
+ */
+export function bakeVillageGround(assets: Assets, w: number, h: number, seed: string, pond: { x: number; y: number; cols: number; rows: number }): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  const floor = assets.image('floor');
+  const nature = assets.image('nature');
+  const rng = new Rng(`village-ground:${seed}`);
+  for (let y = 0; y < h; y += T)
+    for (let x = 0; x < w; x += T) {
+      const src = rng.chance(0.12) ? rng.pick(SNOW_DETAIL) : SNOW;
+      ctx.drawImage(floor, src.x, src.y, T, T, x, y, T, T);
+    }
+  for (let r = 0; r < pond.rows; r++)
+    for (let c = 0; c < pond.cols; c++) {
+      const col = ICE_COL + (c === 0 ? 0 : c === pond.cols - 1 ? 2 : 1);
+      const row = ICE_ROW + (r === 0 ? 0 : r === pond.rows - 1 ? 2 : 1);
+      ctx.drawImage(floor, col * T, row * T, T, T, pond.x + c * T, pond.y + r * T, T, T);
+    }
+  const tree = (x: number, y: number) => {
+    const t = rng.pick(TREES.slice(0, 3));
+    ctx.drawImage(nature, t.x, t.y, 32, 32, x, y, 32, 32);
+  };
+  for (let x = -12; x < w; x += rng.int(18, 26)) tree(x, -14 + rng.int(-3, 3));
+  for (let y = 14; y < h - 20; y += rng.int(22, 30)) {
+    tree(-16 + rng.int(-2, 2), y);
+    tree(w - 18 + rng.int(-2, 2), y);
+  }
+  for (let x = -12; x < pond.x - 30; x += rng.int(20, 28)) tree(x, h - 22 + rng.int(-2, 2));
+  return canvas;
+}

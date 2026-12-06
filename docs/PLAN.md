@@ -183,9 +183,11 @@ Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to 
 1b. [x] **A lore book** (the human's idea, pulled forward from the v1.0 codex): the origin verses of every challenger
        seen, and Hiillos's ember verses, gathered across campaigns and kept between them. Something to collect over
        runs.
-2. [ ] **A drawn village screen** (the human's pick): Väinölä seen from above, built from the pack's house tiles. Each
+2. [x] **A drawn village screen** (the human's pick): Väinölä seen from above, built from the pack's house tiles. Each
        building appears and grows, with smoke, villagers and the bonfire (the v0.7 village rating was 2: "not very
-       apparent how the village gets built up")
+       apparent how the village gets built up"). Done: the village screen has two tabs, Väinölä (the picture beside
+       the build list, where hovering a building lights its row) and Hiillos (the talents). Empty plots are staked
+       out, a new building rises from the ground, and more villagers come out as the village grows.
 3. [ ] **Gear for Hiillos** (the human's pick: kept items, upgraded): a weapon, a garment and a charm, made at the
        smithy once, kept across moons and upgraded with resources. Passive bonuses, separate from the 8 card slots. A
        use for spare resources (Act I ended with 15 wood and 14 iron unused).
