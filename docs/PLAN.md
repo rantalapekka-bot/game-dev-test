@@ -138,6 +138,17 @@ See `docs/devlog/2026-12-06-first-playtest.md` and `docs/devlog/2026-12-06-phase
 - [x] Balance tool: a moon 2 table with each talent build
 - [ ] Human playtest of Phase 2f; tune from the play logs
 
+## Roadmap to v0.9 (decided 2026-12-06)
+**Goal (the human's):** v0.9 is a **full playable session with most of the core features**. Every build adds new
+features, not only fixes. Decided: build **act by act**, and a campaign is **9 moons of 9 days** (about 7 minutes a moon,
+about an hour in total; it was 12 days). Wait for each playtest's feedback before building the next version.
+- **v0.6** (built, Phase 2f): scarce nodes, the village (4 buildings, the feast, talents), moon 2.
+- **v0.7, all of Act I:** moon 3 and Väinämöinen's act-end visit; **hope** as the lose condition; **autosave between moons**
+  and Continue on the title; buildings drawn on the map; the darkness recedes after a win; 9-day moons.
+- **v0.8, Acts II and III:** six new challengers as card duels, new regions, more words and verses, and the starting path.
+- **v0.9, the ending:** Louhi, the endings of steel and song (the Origin of the Long Night and the Sampo shards), a codex,
+  and a balance pass over all 9 moons.
+
 ## Phase 3: Assets
 - [ ] Choose the asset sources that match the style guide (see the `asset-sourcing` skill)
 - [ ] Verify every license and record each asset in `ASSETS.md`

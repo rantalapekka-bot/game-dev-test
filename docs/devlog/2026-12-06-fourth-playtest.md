@@ -76,3 +76,17 @@ undersells it. That fits the design ("a singer needs words"), but the next play 
   straight at the chase code.
 - Scope: five asks became one phase. Village visuals (buildings drawn on the map), hope, villagers and the third moon
   were left out on purpose.
+
+## After the build: the roadmap and some research
+- The human approved pushing v0.5 (d7a2f69), and set a goal: **a full playable session with most core features by v0.9**,
+  with new features in every build. They chose an act-by-act roadmap and 9 moons of 9 days (PLAN.md), and to wait for
+  v0.6 feedback before building v0.7.
+- They asked the AI to research common game development patterns, and interview techniques for asking better questions
+  after their playtests. The results:
+  - `docs/design/polish-ideas.md`: proposals by build, each with its source.
+  - A semi-structured interview method in the playtest skill: cued recall from the play log, one good and one bad
+    moment, neutral wording, at most about 6 questions.
+  - `docs/playtest-ratings.md`: the same 4 ratings asked every build.
+- **A finding about the AI's own process:** the old playtest skill suggested yes/no questions that name the worry
+  ("Does the jump feel floaty?"). The research calls that leading, and the AI's question rounds so far often mixed
+  "how did it feel" with "what should we build". They're now separate.
