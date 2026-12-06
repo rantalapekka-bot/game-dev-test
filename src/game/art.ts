@@ -25,9 +25,11 @@ const TREES = [
   { x: 64, y: 0 }, // bare tree
 ];
 const HOUSE = { x: 416, y: 0, w: 48, h: 48 };
+/** A small log hut from the pack's house tileset, standing in for a lakeside sauna. */
+const SAUNA = { x: 3, y: 120, w: 42, h: 40 };
 /** Columns of our generated board-gen.png (see tools/art/generate.py). */
 const GEN = { bogA: 0, bogB: 1, fieldA: 2, fieldB: 3, hillA: 4, hillB: 5, runestone: 6, grove: 7, cairn: 8 } as const;
-const SITE_GEN: Record<SiteKind, number> = { runestone: GEN.runestone, grove: GEN.grove, cairn: GEN.cairn };
+const SITE_GEN: Partial<Record<SiteKind, number>> = { runestone: GEN.runestone, grove: GEN.grove, cairn: GEN.cairn };
 
 type Img = HTMLImageElement;
 
@@ -105,8 +107,18 @@ export function bakeBoard(map: BoardMap, assets: Assets): HTMLCanvasElement {
   return canvas;
 }
 
-export function drawSite(g: Gfx, assets: Assets, kind: SiteKind, x: number, y: number, searched: boolean): void {
-  g.image(assets.image('boardGen'), SITE_GEN[kind] * CELL, 0, CELL, CELL, x, y, { alpha: searched ? 0.45 : 1 });
+export function drawSite(g: Gfx, assets: Assets, kind: SiteKind, x: number, y: number, searched: boolean, time = 0): void {
+  if (kind === 'fire') return drawCampfire(g, x, y, time);
+  if (kind === 'sauna') {
+    g.image(assets.image('house'), SAUNA.x, SAUNA.y, SAUNA.w, SAUNA.h, x - 5, y - 10);
+    // Smoke from the stove: a few puffs rising and fading.
+    for (let i = 0; i < 3; i++) {
+      const t = (time * 0.6 + i / 3) % 1;
+      g.withAlpha(0.5 * (1 - t), () => g.fillRect(x + 22 + Math.round(Math.sin((time + i) * 2) * 2), y - 10 - Math.round(t * 14), 3, 3, PAL.dim));
+    }
+    return;
+  }
+  g.image(assets.image('boardGen'), SITE_GEN[kind]! * CELL, 0, CELL, CELL, x, y, { alpha: searched ? 0.45 : 1 });
 }
 
 /** A small campfire, animated. */

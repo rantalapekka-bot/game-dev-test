@@ -17,7 +17,7 @@ export const Terrain = {
 } as const;
 export type Terrain = (typeof Terrain)[keyof typeof Terrain];
 
-/** moveCost is the stamina it takes to step onto the tile. */
+/** moveCost weighs routes for click-to-move (and the old turn-based board); Infinity can't be entered. */
 export const TERRAIN_INFO: Record<Terrain, { name: string; moveCost: number }> = {
   [Terrain.Snow]: { name: 'Open snow', moveCost: 1 },
   [Terrain.Forest]: { name: 'Forest', moveCost: 2 },
@@ -29,8 +29,12 @@ export const TERRAIN_INFO: Record<Terrain, { name: string; moveCost: number }> =
   [Terrain.Darkness]: { name: 'The Long Night', moveCost: Infinity },
 };
 
-/** Runestones hold lost words, groves give honey and rest, cairns hide fragments of the challenger's origin. */
-export type SiteKind = 'runestone' | 'grove' | 'cairn';
+/**
+ * Runestones hold lost words, groves give honey and warmth, cairns hide fragments of the challenger's origin.
+ * Campfires and saunas are sources of warmth that never run out.
+ */
+export type SiteKind = 'runestone' | 'grove' | 'cairn' | 'fire' | 'sauna';
+export const WARMTH_SITES: readonly SiteKind[] = ['fire', 'sauna'];
 
 export interface Site {
   kind: SiteKind;
@@ -56,6 +60,8 @@ export interface MapGenOptions {
   openWidth?: number;
   runestones?: number;
   groves?: number;
+  fires?: number;
+  saunas?: number;
 }
 
 /** The origin of each challenger is split into this many fragments, one per cairn. */
@@ -116,13 +122,17 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
   for (const i of walk.cost.keys()) {
     const p = { x: i % width, y: Math.floor(i / width) };
     const t = terrain.get(p.x, p.y);
-    if (manhattan(p, village) >= 4 && (t === Terrain.Snow || t === Terrain.Forest || t === Terrain.Hill)) candidates.push(p);
+    const inside = p.x > 0 && p.y > 0 && p.y < height - 1;
+    if (inside && manhattan(p, village) >= 4 && (t === Terrain.Snow || t === Terrain.Forest || t === Terrain.Hill)) candidates.push(p);
   }
   const siteRng = rng.fork('sites');
   siteRng.shuffle(candidates);
+  const lakeside = (p: GridPos) =>
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => terrain.inBounds(p.x + dx!, p.y + dy!) && terrain.get(p.x + dx!, p.y + dy!) === Terrain.Lake);
   const sites: Site[] = [];
-  const place = (kind: SiteKind, count: number, minFromVillage: number, spacing: number) => {
+  const place = (kind: SiteKind, count: number, minFromVillage: number, spacing: number, where: (p: GridPos) => boolean = () => true) => {
     for (const p of candidates) {
+      if (!where(p)) continue;
       if (sites.filter((s) => s.kind === kind).length >= count) break;
       if (manhattan(p, village) < minFromVillage) continue;
       if (sites.some((s) => manhattan(s.pos, p) < (s.kind === kind ? spacing : 3))) continue;
@@ -131,6 +141,10 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
   };
   // Cairns first: far out and far apart, so finding the origin means a real journey.
   place('cairn', CAIRNS, 7, 8);
+  // Saunas stand by the lakes, as they should; if there are too few lakes, anywhere will do.
+  place('sauna', opts.saunas ?? 2, 5, 8, lakeside);
+  place('sauna', opts.saunas ?? 2, 5, 8);
+  place('fire', opts.fires ?? 4, 5, 6);
   place('runestone', opts.runestones ?? 6, 4, 4);
   place('grove', opts.groves ?? 3, 4, 5);
 

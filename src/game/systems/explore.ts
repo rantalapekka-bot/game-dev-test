@@ -1,0 +1,306 @@
+import { FogState } from '../../engine/fog';
+import type { GridPos } from '../../engine/grid';
+import { Terrain } from '../world/mapgen';
+import {
+  bankPack,
+  collapse,
+  doAction,
+  DRAIN,
+  JOURNEY,
+  passable,
+  SPEED,
+  terrainAt,
+  type ActionId,
+  type Journey,
+  type JourneyMsg,
+} from './journey';
+
+/**
+ * Real-time exploring, one fixed step at a time: walking with collision, click routes, warmth, threats and
+ * timed actions. Pure: everything lives in the Journey, and randomness comes from its Rng, so a test can play a day.
+ */
+export const THREATS = {
+  wolves: 3,
+  wisps: 3,
+  /** The apprentice's body, as a radius in tiles (for collision with lakes and the dark). */
+  body: 0.28,
+  wolf: {
+    roamSpeed: 0.7,
+    chaseSpeed: 1.8,
+    /** Starts chasing within this many tiles. */
+    sense: 4,
+    /** Gives up beyond this. */
+    giveUp: 7,
+    /** Won't come this close to fire or the village. */
+    fearFire: 2.2,
+    bite: 20,
+    knockback: 1,
+    /** Seconds it slinks off after a bite. */
+    retreat: 6,
+  },
+  wisp: {
+    drift: 0.5,
+    approach: 0.7,
+    /** Starts luring within this many tiles. */
+    sense: 3,
+    /** How hard it pulls the apprentice towards it, in tiles per second. */
+    pull: 0.45,
+    /** Extra warmth lost per second while near one. */
+    chill: 3,
+    touch: 15,
+  },
+  /** How close counts as touching, in tiles. */
+  reach: 0.45,
+};
+
+export type ThreatKind = 'wolf' | 'wisp';
+
+export interface Threat {
+  kind: ThreatKind;
+  x: number;
+  y: number;
+  home: { x: number; y: number };
+  /** roam: wandering near home; chase: after the apprentice; retreat: slinking off; out: a wisp gone until morning. */
+  state: 'roam' | 'chase' | 'retreat' | 'out';
+  timer: number;
+  /** Where it's wandering to. */
+  tx: number;
+  ty: number;
+}
+
+export type ExploreEvent =
+  | { type: 'msgs'; msgs: JourneyMsg[] }
+  | { type: 'tile'; pos: GridPos }
+  | { type: 'actionDone'; id: ActionId; msgs: JourneyMsg[] }
+  | { type: 'actionCancelled'; id: ActionId }
+  | { type: 'bite' }
+  | { type: 'wispTouch' }
+  | { type: 'chased' }
+  | { type: 'warming'; source: 'home' | 'fire' }
+  | { type: 'collapse'; msgs: JourneyMsg[] };
+
+/** Movement wanted this step: a direction from the keys (each -1..1), or none. */
+export interface MoveInput {
+  x: number;
+  y: number;
+}
+
+const dist = (ax: number, ay: number, bx: number, by: number) => Math.hypot(ax - bx, ay - by);
+
+/** Put the wolves in forests and the wisps over bogs, away from the village. Called once per journey. */
+export function spawnThreats(j: Journey): void {
+  const rng = j.rng.fork('threats');
+  const v = j.map.village;
+  const spots = (t: Terrain) => {
+    const list: GridPos[] = [];
+    for (let y = 0; y < j.map.height; y++)
+      for (let x = 0; x < j.map.width; x++) if (j.map.terrain.get(x, y) === t && Math.max(Math.abs(x - v.x), Math.abs(y - v.y)) >= 5) list.push({ x, y });
+    return rng.shuffle(list);
+  };
+  const place = (kind: ThreatKind, count: number, from: GridPos[]) => {
+    const chosen: GridPos[] = [];
+    for (const p of from) {
+      if (chosen.length >= count) break;
+      if (chosen.some((c) => Math.abs(c.x - p.x) + Math.abs(c.y - p.y) < 6)) continue;
+      chosen.push(p);
+    }
+    for (const p of chosen) {
+      const home = { x: p.x + 0.5, y: p.y + 0.5 };
+      j.threats.push({ kind, x: home.x, y: home.y, home, state: 'roam', timer: 0, tx: home.x, ty: home.y });
+    }
+  };
+  place('wolf', THREATS.wolves, spots(Terrain.Forest));
+  place('wisp', THREATS.wisps, spots(Terrain.Bog));
+}
+
+/** Is a point near fire (a campfire, a sauna or the village)? Wolves keep away from it. */
+export function nearFire(j: Journey, x: number, y: number, radius: number): boolean {
+  const v = j.map.village;
+  if (dist(x, y, v.x + 0.5, v.y + 0.5) < radius + 1) return true;
+  return j.map.sites.some((s) => (s.kind === 'fire' || s.kind === 'sauna') && dist(x, y, s.pos.x + 0.5, s.pos.y + 0.5) < radius);
+}
+
+/** Move a body by (dx, dy) tiles, sliding along walls: each axis is tried on its own. */
+function slide(j: Journey, p: { x: number; y: number }, dx: number, dy: number, r = THREATS.body): void {
+  const free = (x: number, y: number) =>
+    passable(j, Math.floor(x - r), Math.floor(y - r)) &&
+    passable(j, Math.floor(x + r), Math.floor(y - r)) &&
+    passable(j, Math.floor(x - r), Math.floor(y + r)) &&
+    passable(j, Math.floor(x + r), Math.floor(y + r));
+  if (free(p.x + dx, p.y)) p.x += dx;
+  if (free(p.x, p.y + dy)) p.y += dy;
+}
+
+/** Advance the journey by dt seconds. Returns what happened, for the scene to show and play. */
+export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
+  if (j.moonOver) return [];
+  const events: ExploreEvent[] = [];
+
+  // Where the apprentice wants to go: keys first, then a click route.
+  let mx = input.x;
+  let my = input.y;
+  if (mx !== 0 || my !== 0) j.route = null;
+  else if (j.route && j.route.length > 0) {
+    const next = j.route[0]!;
+    const tx = next.x + 0.5;
+    const ty = next.y + 0.5;
+    const d = dist(j.at.x, j.at.y, tx, ty);
+    if (d < 0.12) {
+      j.route.shift();
+      if (j.route.length === 0) j.route = null;
+    } else {
+      mx = (tx - j.at.x) / d;
+      my = (ty - j.at.y) / d;
+    }
+  }
+  const len = Math.hypot(mx, my);
+  if (len > 1) {
+    mx /= len;
+    my /= len;
+  }
+  const moving = len > 0;
+  if (moving && j.busy) {
+    events.push({ type: 'actionCancelled', id: j.busy.id });
+    j.busy = null;
+  }
+
+  // Walk, plus any wisp's pull.
+  const speed = SPEED[terrainAt(j, j.pos)] || SPEED[Terrain.Snow];
+  let vx = mx * speed;
+  let vy = my * speed;
+  let lured = 0;
+  for (const t of j.threats) {
+    if (t.kind !== 'wisp' || t.state === 'out') continue;
+    const d = dist(j.at.x, j.at.y, t.x, t.y);
+    if (d < THREATS.wisp.sense && d > 0.01) {
+      lured++;
+      vx += ((t.x - j.at.x) / d) * THREATS.wisp.pull;
+      vy += ((t.y - j.at.y) / d) * THREATS.wisp.pull;
+    }
+  }
+  if (vx !== 0 || vy !== 0) slide(j, j.at, vx * dt, vy * dt);
+  enterTile(j, events);
+
+  // A timed action ticks on while standing still.
+  if (j.busy) {
+    j.busy.left -= dt;
+    if (j.busy.left <= 0) {
+      const id = j.busy.id;
+      j.busy = null;
+      events.push({ type: 'actionDone', id, msgs: doAction(j, id) });
+    }
+  }
+
+  // Warmth: the ground drains it, wisps make it worse, the village and campfires give it back.
+  const home = terrainAt(j, j.pos) === Terrain.Village;
+  const byFire = j.map.sites.some((s) => s.kind === 'fire' && dist(j.at.x, j.at.y, s.pos.x + 0.5, s.pos.y + 0.5) < JOURNEY.fireRadius);
+  if (home) {
+    j.warmth += JOURNEY.homeWarmRate * dt;
+    if (j.warmth < JOURNEY.warmth) events.push({ type: 'warming', source: 'home' });
+  } else if (byFire) {
+    j.warmth += JOURNEY.fireWarmRate * dt;
+    if (j.warmth < JOURNEY.warmth) events.push({ type: 'warming', source: 'fire' });
+  } else j.warmth -= (DRAIN[terrainAt(j, j.pos)] + lured * THREATS.wisp.chill) * dt;
+  j.warmth = Math.min(JOURNEY.warmth, j.warmth);
+
+  updateThreats(j, dt, events);
+
+  if (j.warmth <= 0) {
+    j.warmth = 0;
+    events.push({ type: 'collapse', msgs: collapse(j) });
+  }
+  return events;
+}
+
+/** Keep the tile position in step, lift the fog, and bank the pack on reaching home. */
+function enterTile(j: Journey, events: ExploreEvent[]): void {
+  const x = Math.floor(j.at.x);
+  const y = Math.floor(j.at.y);
+  if (x === j.pos.x && y === j.pos.y) return;
+  j.pos = { x, y };
+  j.fog.fadeVisible();
+  j.fog.reveal(x, y, JOURNEY.sight);
+  events.push({ type: 'tile', pos: { x, y } });
+  if (terrainAt(j, j.pos) === Terrain.Village) {
+    const msgs = bankPack(j);
+    if (msgs.length) events.push({ type: 'msgs', msgs });
+  }
+}
+
+function moveToward(j: Journey, t: Threat, x: number, y: number, speed: number, dt: number): number {
+  const d = dist(t.x, t.y, x, y);
+  if (d > 0.01) slide(j, t, ((x - t.x) / d) * Math.min(speed * dt, d), ((y - t.y) / d) * Math.min(speed * dt, d), 0.2);
+  return d;
+}
+
+function wander(j: Journey, t: Threat, speed: number, dt: number): void {
+  t.timer -= dt;
+  if (t.timer <= 0 || dist(t.x, t.y, t.tx, t.ty) < 0.1) {
+    t.tx = t.home.x + (j.rng.next() * 2 - 1) * 2.5;
+    t.ty = t.home.y + (j.rng.next() * 2 - 1) * 2.5;
+    t.timer = 2 + j.rng.next() * 3;
+  }
+  moveToward(j, t, t.tx, t.ty, speed, dt);
+}
+
+function updateThreats(j: Journey, dt: number, events: ExploreEvent[]): void {
+  const W = THREATS.wolf;
+  const P = THREATS.wisp;
+  const safe = terrainAt(j, j.pos) === Terrain.Village;
+  for (const t of j.threats) {
+    const d = dist(t.x, t.y, j.at.x, j.at.y);
+    if (t.kind === 'wolf') {
+      const playerByFire = nearFire(j, j.at.x, j.at.y, W.fearFire);
+      if (t.state === 'retreat') {
+        t.timer -= dt;
+        moveToward(j, t, t.home.x, t.home.y, W.roamSpeed * 1.5, dt);
+        if (t.timer <= 0) t.state = 'roam';
+      } else if (t.state === 'chase') {
+        if (safe || playerByFire || d > W.giveUp) t.state = 'roam';
+        else {
+          // Step towards the apprentice, but never into the firelight.
+          const before = { x: t.x, y: t.y };
+          moveToward(j, t, j.at.x, j.at.y, W.chaseSpeed, dt);
+          if (nearFire(j, t.x, t.y, W.fearFire)) {
+            t.x = before.x;
+            t.y = before.y;
+          }
+          if (dist(t.x, t.y, j.at.x, j.at.y) < THREATS.reach) {
+            j.warmth -= W.bite;
+            const kd = Math.max(0.01, dist(t.x, t.y, j.at.x, j.at.y));
+            slide(j, j.at, ((j.at.x - t.x) / kd) * W.knockback, ((j.at.y - t.y) / kd) * W.knockback);
+            enterTile(j, events);
+            if (j.busy) {
+              events.push({ type: 'actionCancelled', id: j.busy.id });
+              j.busy = null;
+            }
+            j.route = null;
+            t.state = 'retreat';
+            t.timer = W.retreat;
+            events.push({ type: 'bite' });
+          }
+        }
+      } else {
+        wander(j, t, W.roamSpeed, dt);
+        if (!safe && !playerByFire && d < W.sense && j.fog.get(Math.floor(t.x), Math.floor(t.y)) === FogState.Visible) {
+          t.state = 'chase';
+          events.push({ type: 'chased' });
+        }
+      }
+    } else {
+      if (t.state === 'out') continue;
+      if (d < P.sense && !safe) moveToward(j, t, j.at.x, j.at.y, P.approach, dt);
+      else {
+        // Drift in slow loops over the bog.
+        t.timer += dt;
+        const a = t.timer * 0.6 + t.home.x;
+        moveToward(j, t, t.home.x + Math.cos(a) * 1.5, t.home.y + Math.sin(a * 1.3) * 1.2, P.drift, dt);
+      }
+      if (dist(t.x, t.y, j.at.x, j.at.y) < THREATS.reach) {
+        j.warmth -= P.touch;
+        t.state = 'out';
+        events.push({ type: 'wispTouch' });
+      }
+    }
+  }
+}

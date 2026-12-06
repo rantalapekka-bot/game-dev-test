@@ -1,133 +1,128 @@
 import { describe, expect, it } from 'vitest';
-import { recipeFor } from '../src/game/systems/journey';
+import { STARTING_DECK } from '../src/game/data/cards';
 import {
-  ACTION_COST,
   actions,
   atHome,
   buildDeck,
+  collapse,
   craft,
   doAction,
   endDay,
   JOURNEY,
   landmarks,
-  moveTo,
   newJourney,
   nightOptions,
-  reach,
+  recipeFor,
+  routeTo,
+  startAction,
   stockTotal,
-  type Journey,
 } from '../src/game/systems/journey';
-import { CAIRNS, Terrain, TERRAIN_INFO } from '../src/game/world/mapgen';
-import { STARTING_DECK } from '../src/game/data/cards';
-
-/** Put the apprentice on the first known tile of a terrain (tests skip the walking). */
-function standOn(j: Journey, t: Terrain): boolean {
-  for (let y = 0; y < j.map.height; y++)
-    for (let x = 0; x < j.map.width; x++)
-      if (j.map.terrain.get(x, y) === t) {
-        j.pos = { x, y };
-        j.fog.reveal(x, y, 1);
-        return true;
-      }
-  return false;
-}
+import { CAIRNS, Terrain } from '../src/game/world/mapgen';
+import { standOn } from './helpers';
 
 describe('journey', () => {
-  it('starts at home with a full day of stamina and the cairns marked', () => {
-    const { journey: j, messages } = newJourney('a');
+  it('starts at home, warm, with the cairns marked and threats out on the land', () => {
+    const { journey: j } = newJourney('start');
     expect(atHome(j)).toBe(true);
-    expect(j.stamina).toBe(JOURNEY.stamina);
+    expect(j.warmth).toBe(JOURNEY.warmth);
     expect(landmarks(j)).toHaveLength(1 + CAIRNS);
-    expect(messages[0]!.tone).toBe('omen');
+    expect(j.threats.some((t) => t.kind === 'wolf')).toBe(true);
+    expect(j.map.sites.some((s) => s.kind === 'fire')).toBe(true);
+    expect(j.map.sites.some((s) => s.kind === 'sauna')).toBe(true);
   });
 
-  it('walking costs the terrain cost of each step and reveals the land', () => {
-    const { journey: j } = newJourney('walk');
-    const r = reach(j);
-    const [i, cost] = [...r.cost].find(([, c]) => c >= 2)!;
-    const target = { x: i % j.map.width, y: Math.floor(i / j.map.width) };
-    const moved = moveTo(j, target, r)!;
-    expect(moved.path.at(-1)).toEqual(target);
-    const sum = moved.path.reduce((s, p) => s + TERRAIN_INFO[j.map.terrain.get(p.x, p.y)].moveCost, 0);
-    expect(sum).toBe(cost);
-    expect(j.stamina).toBe(JOURNEY.stamina - cost);
-    expect(j.fog.isKnown(target.x + JOURNEY.sight, target.y) || target.x + JOURNEY.sight >= j.map.width).toBe(true);
-  });
-
-  it("can't walk further than today's stamina or into the unknown", () => {
-    const { journey: j } = newJourney('far');
-    for (const c of reach(j).cost.values()) expect(c).toBeLessThanOrEqual(JOURNEY.stamina);
-    expect(moveTo(j, { x: j.map.width - 1, y: 0 })).toBeNull();
-  });
-
-  it('gathering takes the whole tile in one action', () => {
+  it('gathering takes the whole tile, once the action has run', () => {
     const { journey: j } = newJourney('gather');
     expect(standOn(j, Terrain.Forest)).toBe(true);
-    const before = j.map.stock.get(j.pos.x, j.pos.y);
+    expect(startAction(j, 'gather')).toBe(true);
+    expect(j.busy?.left).toBe(3);
+    expect(startAction(j, 'gather')).toBe(false); // already busy
     doAction(j, 'gather');
-    expect(j.pack.wood).toBe(before);
-    expect(j.map.stock.get(j.pos.x, j.pos.y)).toBe(0);
-    expect(j.stamina).toBe(JOURNEY.stamina - ACTION_COST.gather);
+    expect(j.pack.wood).toBe(3);
     expect(actions(j).some((a) => a.id === 'gather')).toBe(false);
   });
 
-  it('actions need stamina', () => {
-    const { journey: j } = newJourney('tired');
+  it('a full pack stops gathering', () => {
+    const { journey: j } = newJourney('full');
     standOn(j, Terrain.Forest);
-    j.stamina = 1;
-    const g = actions(j).find((a) => a.id === 'gather')!;
-    expect(g.enabled).toBe(false);
-    expect(doAction(j, 'gather')).toEqual([]);
+    j.pack.food = JOURNEY.packSize;
+    expect(actions(j).find((a) => a.id === 'gather')?.enabled).toBe(false);
   });
 
-  it('searching sites gives words, honey and origin fragments', () => {
-    const { journey: j } = newJourney('sites');
-    for (const kind of ['runestone', 'grove', 'cairn'] as const) {
-      const site = j.map.sites.find((s) => s.kind === kind)!;
-      j.pos = { ...site.pos };
-      j.stamina = JOURNEY.stamina;
-      expect(doAction(j, 'search').length).toBeGreaterThan(0);
-      expect(site.searched).toBe(true);
-    }
-    expect(j.words).toHaveLength(1);
+  it('a sauna gives full warmth, a grove some', () => {
+    const { journey: j } = newJourney('sauna');
+    const sauna = j.map.sites.find((s) => s.kind === 'sauna')!;
+    j.pos = { ...sauna.pos };
+    j.warmth = 10;
+    doAction(j, 'bathe');
+    expect(j.warmth).toBe(JOURNEY.warmth);
+    const grove = j.map.sites.find((s) => s.kind === 'grove')!;
+    j.pos = { ...grove.pos };
+    j.warmth = 10;
+    doAction(j, 'search');
+    expect(j.warmth).toBe(10 + JOURNEY.groveWarmth);
     expect(j.pack.honey).toBe(1);
-    expect(j.fragments).toBe(1);
   });
 
-  it('a camp needs wood and keeps you warm; the cold costs stamina', () => {
-    const { journey: j } = newJourney('night');
+  it('searching a cairn gives an origin fragment, a runestone a word', () => {
+    const { journey: j } = newJourney('search');
+    const cairn = j.map.sites.find((s) => s.kind === 'cairn')!;
+    j.pos = { ...cairn.pos };
+    doAction(j, 'search');
+    expect(j.fragments).toBe(1);
+    expect(actions(j).some((a) => a.id === 'search')).toBe(false);
+    const stone = j.map.sites.find((s) => s.kind === 'runestone')!;
+    j.pos = { ...stone.pos };
+    doAction(j, 'search');
+    expect(j.words).toHaveLength(1);
+  });
+
+  it('camping is free anywhere and you wake warm where you slept', () => {
+    const { journey: j } = newJourney('camp');
     standOn(j, Terrain.Snow);
-    expect(nightOptions(j).find((o) => o.kind === 'camp')!.enabled).toBe(false);
-    endDay(j, 'cold');
-    expect(j.day).toBe(2);
-    expect(j.stamina).toBe(JOURNEY.coldStamina);
-    j.pack.wood = 1;
+    const where = { ...j.pos };
+    j.warmth = 5;
+    expect(nightOptions(j).map((o) => o.kind)).toEqual(['camp']);
     endDay(j, 'camp');
-    expect(j.pack.wood).toBe(0);
-    expect(j.stamina).toBe(JOURNEY.stamina);
-    expect(nightOptions(j).find((o) => o.kind === 'camp')!.enabled).toBe(true); // the old camp is free
+    expect(j.day).toBe(2);
+    expect(j.warmth).toBe(JOURNEY.warmth);
+    expect(j.pos).toEqual(where);
+  });
+
+  it('collapsing from cold carries you home, banks half the pack and ends the day', () => {
+    const { journey: j } = newJourney('collapse');
+    standOn(j, Terrain.Forest);
+    j.pack.wood = 5;
+    j.pack.iron = 2;
+    collapse(j);
+    expect(atHome(j)).toBe(true);
+    expect(j.day).toBe(2);
+    expect(j.home).toEqual({ wood: 2, food: 0, iron: 1, honey: 0 });
+    expect(stockTotal(j.pack)).toBe(0);
   });
 
   it('the moon ends after the last day; far from home, half the pack is lost', () => {
     const { journey: j } = newJourney('moon');
+    for (let d = 1; d < JOURNEY.days; d++) endDay(j, nightOptions(j)[0]!.kind);
     standOn(j, Terrain.Snow);
-    j.pack.iron = 5;
-    j.pack.wood = 0;
-    for (let d = 0; d < JOURNEY.days; d++) endDay(j, 'cold');
+    j.pack.wood = 4;
+    endDay(j, 'camp');
     expect(j.moonOver).toBe(true);
-    expect(j.home.iron).toBe(2);
-    expect(stockTotal(j.pack)).toBe(0);
+    expect(j.home.wood).toBe(2);
     expect(atHome(j)).toBe(true);
   });
 
-  it('walking home banks the pack', () => {
-    const { journey: j } = newJourney('bank');
-    const home = { ...j.pos };
-    j.pos = { x: home.x + 1, y: home.y };
-    j.pack.food = 3;
-    moveTo(j, home);
-    expect(j.home.food).toBe(3);
-    expect(j.pack.food).toBe(0);
+  it('click routes go around lakes and never into the dark', () => {
+    const { journey: j } = newJourney('route');
+    let lake: { x: number; y: number } | null = null;
+    for (let y = 0; y < j.map.height && !lake; y++)
+      for (let x = 0; x < j.map.width && !lake; x++) if (j.map.terrain.get(x, y) === Terrain.Lake) lake = { x, y };
+    if (lake) expect(routeTo(j, lake)).toBeNull();
+    expect(routeTo(j, { x: j.map.width - 1, y: 0 })).toBeNull();
+    const target = j.map.sites.find((s) => s.kind === 'cairn')!.pos;
+    const route = routeTo(j, target)!;
+    expect(route.at(-1)).toEqual(target);
+    for (const p of route) expect([Terrain.Lake, Terrain.Darkness]).not.toContain(j.map.terrain.get(p.x, p.y));
   });
 
   it('crafting spends home resources; the deck has crafts, verses and the origin song', () => {

@@ -16,7 +16,7 @@ export function setPlayLog(log: PlayLog): void {
 export function journeySnap(j: Journey): Record<string, unknown> {
   return {
     day: j.day,
-    stamina: j.stamina,
+    warmth: Math.round(j.warmth),
     pos: [j.pos.x, j.pos.y],
     terrain: TERRAIN_INFO[terrainAt(j, j.pos)].name,
     pack: { ...j.pack },

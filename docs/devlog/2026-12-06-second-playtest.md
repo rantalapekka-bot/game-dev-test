@@ -87,3 +87,50 @@ The human played the v0.2 build overnight and reported back in the morning. The 
   changes how much a moon yields.
 - **AI slip:** a stray `cat >> /dev/null` in a shell command waited on input for 5 minutes. The AI then suspected an
   infinite loop in the duel code before finding its own typo. It cost time but no harm.
+
+## Real-time exploring (Phase 2d)
+The human's second round of answers:
+- **sleeping** ends the day
+- **collapsing** sends you home with half the pack lost
+- **two kinds** of threat: wolves and wisps
+- village building comes **after** this change
+
+**What was built:**
+- `systems/journey.ts` lost the stamina pool. It now has:
+  - warmth
+  - timed actions
+  - free camping
+  - collapse
+  - positions in fractional tiles, so the rules stay free of pixels
+- A new pure module, `systems/explore.ts`, steps the world at a fixed 1/60 s:
+  - movement with axis-separated collision
+  - click routes
+  - the warmth drain and its sources
+  - the wolves and wisps
+  - finishing actions and collapsing from cold
+- 10 new unit tests play parts of a day without a browser, for example "stand 2 s in a forest", "hold right into the dark", or "a wolf 2 tiles away".
+- The map gained campfires (4) and saunas (2, by lakes when there are lakes). The sauna is a small log hut from the pack's house tileset.
+- The board scene was rebuilt. Key changes:
+  - a warmth bar that blinks red when low
+  - frost creeping in from the edges when cold
+  - a pause menu on Esc, which used to quit the moon in one key press
+  - warmth sources and wisps glowing in the dark
+- The playtest now holds D to walk, clicks a forest, gathers with E and sleeps with R. It also checks that **every event logged in the
+  page reached disk**.
+
+**Things that went wrong:**
+- The new route event didn't appear in the log. The AI first suspected lost network batches, and added the in-memory versus
+  disk comparison to tell the two apart. That showed nothing was lost: the playtest had clicked the forest the apprentice was
+  already standing on, so no route was ever made. The check stays, because it's useful.
+- Two of the first unit tests were wrong, not the code. One ran the world for 30 s after a 9 s walk, so the apprentice
+  froze and was carried home, which is correct behaviour. The other imported a helper from another test file, which ran that
+  file's tests twice.
+- The first screenshots showed a sauna on the map's edge row and a wisp that had already been touched, so it was invisible.
+  Sites are now kept off the border, and the screenshot was moved.
+
+**Not yet known:** whether it's fun, and every number (drain, speed, action times, threat strength) is a first guess.
+A day lasts roughly 30–50 seconds of walking. That's what the human's play logs are for.
+
+**The human's next idea, received during this work:** a prologue before the first moon. The night falls for good,
+and the village must light a central bonfire, so the apprentice fetches 3 wood from the nearby forest. It teaches the
+controls, gathering and the cold.

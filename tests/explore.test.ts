@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { THREATS, tick, type ExploreEvent } from '../src/game/systems/explore';
+import { DRAIN, JOURNEY, newJourney, routeTo, SPEED, startAction, type Journey } from '../src/game/systems/journey';
+import { Terrain } from '../src/game/world/mapgen';
+import { standOn } from './helpers';
+
+const STEP = 1 / 60;
+const still = { x: 0, y: 0 };
+
+/** Run the world for some seconds with a fixed input; returns every event. */
+function run(j: Journey, seconds: number, input = still): ExploreEvent[] {
+  const events: ExploreEvent[] = [];
+  for (let i = 0; i < Math.round(seconds / STEP); i++) events.push(...tick(j, input, STEP));
+  return events;
+}
+
+/** A journey with the threats taken away, for testing the rest on its own. */
+function quiet(seed: string): Journey {
+  const { journey: j } = newJourney(seed);
+  j.threats = [];
+  return j;
+}
+
+describe('explore', () => {
+  it('warmth drains at the ground rate outside, and comes back at home', () => {
+    const j = quiet('drain');
+    standOn(j, Terrain.Forest);
+    run(j, 2);
+    expect(j.warmth).toBeCloseTo(JOURNEY.warmth - 2 * DRAIN[Terrain.Forest], 0);
+    j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
+    run(j, 0.1); // step onto the village
+    run(j, 3);
+    expect(j.warmth).toBe(JOURNEY.warmth);
+  });
+
+  it('a campfire warms you', () => {
+    const j = quiet('fire');
+    const fire = j.map.sites.find((s) => s.kind === 'fire')!;
+    j.at = { x: fire.pos.x + 0.5, y: fire.pos.y + 0.5 };
+    j.pos = { ...fire.pos };
+    j.warmth = 50;
+    run(j, 1);
+    expect(j.warmth).toBeCloseTo(50 + JOURNEY.fireWarmRate, 0);
+  });
+
+  it('walking moves at the ground speed and lifts the fog', () => {
+    const j = quiet('walk');
+    const x0 = j.at.x;
+    const events = run(j, 1, { x: 1, y: 0 });
+    expect(j.at.x - x0).toBeGreaterThan(1);
+    expect(j.at.x - x0).toBeLessThanOrEqual(SPEED[Terrain.Village] + 0.01);
+    expect(events.some((e) => e.type === 'tile')).toBe(true);
+    expect(j.fog.isKnown(j.pos.x + JOURNEY.sight, j.pos.y)).toBe(true);
+  });
+
+  it('lakes and the dark stop the apprentice', () => {
+    const j = quiet('wall');
+    j.at = { x: 25.5, y: 5.5 }; // the last open column; darkness starts at 26
+    j.pos = { x: 25, y: 5 };
+    if (j.map.terrain.get(25, 5) === Terrain.Lake) return;
+    run(j, 2, { x: 1, y: 0 });
+    expect(j.at.x).toBeLessThan(26 - THREATS.body + 0.001);
+  });
+
+  it('an action finishes after its time, and moving cancels it', () => {
+    const j = quiet('act');
+    standOn(j, Terrain.Forest);
+    startAction(j, 'gather');
+    const done = run(j, 3.1);
+    expect(done.some((e) => e.type === 'actionDone' && e.id === 'gather')).toBe(true);
+    expect(j.pack.wood).toBe(3);
+    standOn(j, Terrain.Bog);
+    startAction(j, 'gather');
+    run(j, 1);
+    const moved = run(j, 0.1, { x: 0, y: 1 });
+    expect(moved.some((e) => e.type === 'actionCancelled')).toBe(true);
+    expect(j.busy).toBeNull();
+    expect(j.pack.iron).toBe(0);
+  });
+
+  it('a click route walks the apprentice there', () => {
+    const j = quiet('click');
+    const target = j.map.sites.find((s) => s.kind === 'cairn')!.pos;
+    j.route = routeTo(j, target);
+    run(j, 12); // about 16 tiles; standing much longer out there would freeze
+    expect(j.pos).toEqual(target);
+    expect(j.route).toBeNull();
+  });
+
+  it('running out of warmth means collapse: home, a new day, half the pack', () => {
+    const j = quiet('freeze');
+    standOn(j, Terrain.Snow);
+    j.pack.wood = 4;
+    j.warmth = 1;
+    const events = run(j, 1);
+    expect(events.some((e) => e.type === 'collapse')).toBe(true);
+    expect(j.day).toBe(2);
+    expect(j.home.wood).toBe(2);
+    expect(j.warmth).toBe(JOURNEY.warmth);
+  });
+
+  it('a wolf in sight gives chase and bites, then slinks off', () => {
+    const j = quiet('wolf');
+    standOn(j, Terrain.Snow);
+    j.fog.reveal(j.pos.x, j.pos.y, 3);
+    if (j.map.sites.some((s) => (s.kind === 'fire' || s.kind === 'sauna') && Math.hypot(s.pos.x - j.pos.x, s.pos.y - j.pos.y) < 4)) return;
+    const home = { x: j.at.x + 2, y: j.at.y };
+    j.threats.push({ kind: 'wolf', x: home.x, y: home.y, home, state: 'roam', timer: 9, tx: home.x, ty: home.y });
+    const before = j.warmth;
+    const events = run(j, 3);
+    expect(events.some((e) => e.type === 'chased')).toBe(true);
+    expect(events.some((e) => e.type === 'bite')).toBe(true);
+    expect(j.warmth).toBeLessThan(before - THREATS.wolf.bite + 1);
+    expect(j.threats[0]!.state).toBe('retreat');
+  });
+
+  it('a wisp pulls you in and goes out on touch', () => {
+    const j = quiet('wisp');
+    standOn(j, Terrain.Snow);
+    const home = { x: j.at.x + 1.5, y: j.at.y };
+    j.threats.push({ kind: 'wisp', x: home.x, y: home.y, home, state: 'roam', timer: 0, tx: home.x, ty: home.y });
+    const x0 = j.at.x;
+    const events = run(j, 4);
+    expect(events.some((e) => e.type === 'wispTouch')).toBe(true);
+    expect(j.at.x).toBeGreaterThan(x0);
+    expect(j.threats[0]!.state).toBe('out');
+  });
+
+  it('threats are back home the next morning', () => {
+    const { journey: j } = newJourney('reset');
+    const t = j.threats[0]!;
+    t.x += 3;
+    t.state = 'chase';
+    j.warmth = 0.01;
+    standOn(j, Terrain.Snow);
+    tick(j, still, STEP);
+    expect(j.day).toBe(2);
+    expect(t.x).toBe(t.home.x);
+    expect(t.state).toBe('roam');
+  });
+});

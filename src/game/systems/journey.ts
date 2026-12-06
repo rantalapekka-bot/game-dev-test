@@ -1,5 +1,5 @@
 import { FogGrid } from '../../engine/fog';
-import { pathTo, reachable, type GridPos, type Reachable } from '../../engine/grid';
+import { pathTo, reachable, type GridPos } from '../../engine/grid';
 import { Rng } from '../../engine/rng';
 import {
   CARDS,
@@ -14,29 +14,59 @@ import {
   type Recipe,
   type Resource,
 } from '../data/cards';
-import { besideLake, CAIRNS, generateBoard, Terrain, TERRAIN_INFO, type BoardMap, type Site } from '../world/mapgen';
+import { besideLake, CAIRNS, generateBoard, Terrain, type BoardMap, type Site } from '../world/mapgen';
+import { spawnThreats, type Threat } from './explore';
 
 /**
- * One moon's journey with a daily stamina pool. Pure rules over plain data: BoardScene shows them and collects
- * clicks, and tests drive them directly.
+ * One moon's journey, explored in real time. Pure rules over plain data: systems/explore.ts moves the apprentice and
+ * the threats each tick, BoardScene shows it all and collects input, and tests drive both directly.
  *
- * Each day starts with a pool of stamina. Walking costs the terrain's move cost per tile, and actions cost a fixed
- * amount. The day ends when the player makes camp (1 wood: a warm night), sleeps in the cold (the next day starts
- * with less stamina) or rests at home. Gathering takes everything a tile has in one action.
+ * Warmth is the day's budget: it drains outside the village (faster on bogs and hills, slower in forest) and comes back
+ * at home, by campfires, in saunas and at groves. Actions take a few seconds. Sleeping ends the day: at home, or in a
+ * camp anywhere (free, and always warm). If warmth runs out, the apprentice collapses, is carried home, and loses half
+ * the pack. Positions are in tiles (fractions allowed): tile (3, 4) spans x 3..4 and y 4..5.
  */
 export const JOURNEY = {
   days: 12,
-  stamina: 8,
-  /** Stamina after a night in the cold. */
-  coldStamina: 5,
+  warmth: 100,
   packSize: 10,
   sight: 3,
   scoutSight: 7,
-  /** Stamina a grove gives back. */
-  groveRest: 3,
+  /** Warmth a grove's offering gives back. */
+  groveWarmth: 40,
+  /** Warmth per second gained in the village and beside a campfire. */
+  homeWarmRate: 40,
+  fireWarmRate: 20,
+  /** How close (in tiles, from the fire's centre) a campfire warms you. */
+  fireRadius: 1.6,
 };
 
-export const ACTION_COST = { gather: 2, fish: 2, search: 3, scout: 1 } as const;
+/** Warmth lost per second on each kind of ground. */
+export const DRAIN: Record<Terrain, number> = {
+  [Terrain.Snow]: 3,
+  [Terrain.Field]: 2.5,
+  [Terrain.Forest]: 1.8,
+  [Terrain.Bog]: 4,
+  [Terrain.Hill]: 4,
+  [Terrain.Lake]: 3,
+  [Terrain.Village]: 0,
+  [Terrain.Darkness]: 3,
+};
+
+/** Walking speed in tiles per second. Zero can't be entered. */
+export const SPEED: Record<Terrain, number> = {
+  [Terrain.Snow]: 2.2,
+  [Terrain.Field]: 2.2,
+  [Terrain.Village]: 2.4,
+  [Terrain.Forest]: 1.4,
+  [Terrain.Hill]: 1.4,
+  [Terrain.Bog]: 1.1,
+  [Terrain.Lake]: 0,
+  [Terrain.Darkness]: 0,
+};
+
+/** Seconds each action takes. */
+export const ACTION_TIME = { gather: 3, fish: 3, search: 4, scout: 2, bathe: 3 } as const;
 
 export type Stock = Record<Resource, number>;
 export const emptyStock = (): Stock => ({ wood: 0, food: 0, iron: 0, honey: 0 });
@@ -48,6 +78,8 @@ export interface JourneyMsg {
   tone: Tone;
 }
 
+export type ActionId = keyof typeof ACTION_TIME;
+
 export interface Journey {
   seed: string;
   map: BoardMap;
@@ -55,16 +87,22 @@ export interface Journey {
   rng: Rng;
   challenger: ChallengerDef;
   day: number;
-  stamina: number;
+  warmth: number;
+  /** Where the apprentice stands, in tiles. */
+  at: { x: number; y: number };
+  /** The tile the apprentice stands on (kept in step with `at`). */
   pos: GridPos;
-  /** What the apprentice carries; lost by half if the moon ends away from home. */
+  /** An action under way, finishing when `left` reaches zero. */
+  busy: { id: ActionId; left: number; total: number } | null;
+  /** Tiles still to walk through after a click, nearest first. */
+  route: GridPos[] | null;
+  threats: Threat[];
+  /** What the apprentice carries; lost by half on collapsing, or if the moon ends away from home. */
   pack: Stock;
   /** What is safe in the village. */
   home: Stock;
   words: string[];
   fragments: number;
-  /** Tiles (index) with a camp: a warm place to sleep from then on. */
-  camps: Set<number>;
   /** Tiles (index) already fished from. */
   fished: Set<number>;
   moonOver: boolean;
@@ -82,17 +120,21 @@ export function newJourney(seed: string, challengerId?: string): { journey: Jour
     rng: rng.fork('events'),
     challenger,
     day: 1,
-    stamina: JOURNEY.stamina,
+    warmth: JOURNEY.warmth,
+    at: { x: map.village.x + 0.5, y: map.village.y + 0.5 },
     pos: { ...map.village },
+    busy: null,
+    route: null,
+    threats: [],
     pack: emptyStock(),
     home: emptyStock(),
     words: [],
     fragments: 0,
-    camps: new Set(),
     fished: new Set(),
     moonOver: false,
   };
   j.fog.reveal(j.pos.x, j.pos.y, JOURNEY.sight + 1);
+  spawnThreats(j);
   return {
     journey: j,
     messages: [
@@ -102,44 +144,29 @@ export function newJourney(seed: string, challengerId?: string): { journey: Jour
   };
 }
 
-const index = (j: Journey, p: GridPos) => p.y * j.map.width + p.x;
+export const tileIndex = (j: Journey, p: GridPos): number => p.y * j.map.width + p.x;
 export const terrainAt = (j: Journey, p: GridPos): Terrain => j.map.terrain.get(p.x, p.y);
 export const siteAt = (j: Journey, p: GridPos): Site | undefined => j.map.sites.find((s) => s.pos.x === p.x && s.pos.y === p.y);
 export const atHome = (j: Journey): boolean => terrainAt(j, j.pos) === Terrain.Village;
+
+/** Can this tile be walked on? */
+export function passable(j: Journey, x: number, y: number): boolean {
+  return j.map.terrain.inBounds(x, y) && SPEED[j.map.terrain.get(x, y)] > 0;
+}
 
 /** Places shown through the fog: home, and the cairns the omen points to. */
 export function landmarks(j: Journey): GridPos[] {
   return [j.map.village, ...j.map.sites.filter((s) => s.kind === 'cairn').map((s) => s.pos)];
 }
 
-/** Stamina to step onto a tile; unknown tiles can't be walked into (you can't plan through the dark). */
-export function stepCost(j: Journey, x: number, y: number): number {
-  return j.fog.isKnown(x, y) ? TERRAIN_INFO[j.map.terrain.get(x, y)].moveCost : Infinity;
+/** A walking route to a tile (for click-to-move), fastest first, or null if it can't be reached. */
+export function routeTo(j: Journey, target: GridPos): GridPos[] | null {
+  if (!passable(j, target.x, target.y)) return null;
+  const r = reachable(j.map.width, j.map.height, j.pos, Infinity, (x, y) => (passable(j, x, y) ? 1 / SPEED[j.map.terrain.get(x, y)] : Infinity));
+  return pathTo(r, j.map.width, target);
 }
 
-/** Every tile reachable today, with its stamina cost. */
-export function reach(j: Journey): Reachable {
-  return reachable(j.map.width, j.map.height, j.pos, j.moonOver ? 0 : j.stamina, (x, y) => stepCost(j, x, y));
-}
-
-/** Walk to a reachable tile: spends stamina and reveals the land along the way. Returns the path, or null. */
-export function moveTo(j: Journey, target: GridPos, r: Reachable = reach(j)): { path: GridPos[]; messages: JourneyMsg[] } | null {
-  const cost = r.cost.get(index(j, target));
-  if (j.moonOver || cost === undefined || cost === 0) return null;
-  const path = pathTo(r, j.map.width, target);
-  if (!path) return null;
-  j.stamina -= cost;
-  const messages: JourneyMsg[] = [];
-  for (const p of path) {
-    j.fog.fadeVisible();
-    j.fog.reveal(p.x, p.y, JOURNEY.sight);
-    if (terrainAt(j, p) === Terrain.Village) messages.push(...bankPack(j));
-  }
-  j.pos = { ...target };
-  return { path, messages };
-}
-
-function bankPack(j: Journey): JourneyMsg[] {
+export function bankPack(j: Journey): JourneyMsg[] {
   if (stockTotal(j.pack) === 0) return [];
   for (const r of RESOURCES) {
     j.home[r] += j.pack[r];
@@ -154,12 +181,15 @@ function addToPack(j: Journey, r: Resource, n: number): number {
   return got;
 }
 
-export type ActionId = 'gather' | 'fish' | 'search' | 'scout';
+function loseHalfPack(j: Journey): void {
+  for (const r of RESOURCES) j.pack[r] = Math.floor(j.pack[r] / 2);
+}
 
 export interface ActionInfo {
   id: ActionId;
   label: string;
-  cost: number;
+  /** Seconds it takes. */
+  time: number;
   enabled: boolean;
   /** Why it can't be done, or what it will do. */
   tip: string;
@@ -167,7 +197,7 @@ export interface ActionInfo {
 
 const GATHER: Partial<Record<Terrain, Resource>> = { [Terrain.Forest]: 'wood', [Terrain.Bog]: 'iron', [Terrain.Field]: 'food' };
 
-/** What the tile would give if gathered (for tooltips and icons). */
+/** What the tile would give if gathered (for tooltips and badges). */
 export function tileResource(j: Journey, p: GridPos): { resource: Resource; amount: number } | null {
   const resource = GATHER[terrainAt(j, p)];
   const amount = j.map.stock.get(p.x, p.y);
@@ -175,47 +205,42 @@ export function tileResource(j: Journey, p: GridPos): { resource: Resource; amou
 }
 
 export function canFish(j: Journey, p: GridPos): boolean {
-  return besideLake(j.map, p.x, p.y) && !j.fished.has(index(j, p));
+  return besideLake(j.map, p.x, p.y) && !j.fished.has(tileIndex(j, p));
 }
 
 /** The actions possible on the current tile (only the ones that make sense here are listed). */
 export function actions(j: Journey): ActionInfo[] {
   const list: ActionInfo[] = [];
   const room = JOURNEY.packSize - stockTotal(j.pack);
-  const afford = (c: number) => j.stamina >= c;
-  const why = (c: number, extra?: string) => (!afford(c) ? `Needs ${c} stamina.` : extra);
+  const full = 'Your pack is full. Take it home.';
   const res = tileResource(j, j.pos);
-  if (res) {
-    const c = ACTION_COST.gather;
-    list.push({
-      id: 'gather',
-      label: `Gather ${res.resource}`,
-      cost: c,
-      enabled: afford(c) && room > 0,
-      tip: why(c, room === 0 ? 'Your pack is full. Take it home.' : undefined) ?? `Take all ${res.amount} ${res.resource} here.`,
-    });
-  }
-  if (canFish(j, j.pos)) {
-    const c = ACTION_COST.fish;
-    list.push({ id: 'fish', label: 'Fish', cost: c, enabled: afford(c) && room > 0, tip: why(c) ?? 'Cut a hole in the ice: 2 food.' });
-  }
+  if (res)
+    list.push({ id: 'gather', label: `Gather ${res.resource}`, time: ACTION_TIME.gather, enabled: room > 0, tip: room > 0 ? `Take all ${res.amount} ${res.resource} here.` : full });
+  if (canFish(j, j.pos)) list.push({ id: 'fish', label: 'Fish', time: ACTION_TIME.fish, enabled: room > 0, tip: room > 0 ? 'Cut a hole in the ice: 2 food.' : full });
   const site = siteAt(j, j.pos);
-  if (site && !site.searched) {
-    const c = ACTION_COST.search;
-    const what = { runestone: 'Read the runestone: learn a lost word.', grove: 'Make an offering: honey, and rest.', cairn: 'Open the cairn: a fragment of the origin.' }[site.kind];
-    list.push({ id: 'search', label: 'Search', cost: c, enabled: afford(c), tip: why(c) ?? what });
+  if (site?.kind === 'sauna')
+    list.push({ id: 'bathe', label: 'Bathe in the sauna', time: ACTION_TIME.bathe, enabled: j.warmth < JOURNEY.warmth, tip: 'Steam on hot stones: full warmth.' });
+  else if (site && site.kind !== 'fire' && !site.searched) {
+    const what = { runestone: 'Read the runestone: learn a lost word.', grove: 'Make an offering: honey, and warmth.', cairn: 'Open the cairn: a fragment of the origin.' }[site.kind];
+    list.push({ id: 'search', label: 'Search', time: ACTION_TIME.search, enabled: true, tip: what });
   }
-  if (terrainAt(j, j.pos) === Terrain.Hill) {
-    const c = ACTION_COST.scout;
-    list.push({ id: 'scout', label: 'Scout', cost: c, enabled: afford(c), tip: why(c) ?? 'Look out far over the land.' });
-  }
+  if (terrainAt(j, j.pos) === Terrain.Hill) list.push({ id: 'scout', label: 'Scout', time: ACTION_TIME.scout, enabled: true, tip: 'Look out far over the land.' });
   return list;
 }
 
+/** Begin an action; it finishes in systems/explore.ts after its time, unless the apprentice moves. */
+export function startAction(j: Journey, id: ActionId): boolean {
+  const a = actions(j).find((x) => x.id === id);
+  if (!a || !a.enabled || j.moonOver || j.busy) return false;
+  j.busy = { id, left: a.time, total: a.time };
+  j.route = null;
+  return true;
+}
+
+/** The effect of an action (when it finishes). */
 export function doAction(j: Journey, id: ActionId): JourneyMsg[] {
   const a = actions(j).find((x) => x.id === id);
   if (!a || !a.enabled || j.moonOver) return [];
-  j.stamina -= a.cost;
   switch (id) {
     case 'gather': {
       const res = tileResource(j, j.pos)!;
@@ -225,13 +250,16 @@ export function doAction(j: Journey, id: ActionId): JourneyMsg[] {
       return [{ text: `You gather ${got} ${res.resource}.${full}`, tone: 'good' }];
     }
     case 'fish': {
-      j.fished.add(index(j, j.pos));
+      j.fished.add(tileIndex(j, j.pos));
       const got = addToPack(j, 'food', 2);
       return [{ text: `You catch ${got} fish.`, tone: 'good' }];
     }
     case 'scout':
       j.fog.reveal(j.pos.x, j.pos.y, JOURNEY.scoutSight);
       return [{ text: 'From the hilltop you see far across the snow.', tone: 'info' }];
+    case 'bathe':
+      j.warmth = JOURNEY.warmth;
+      return [{ text: 'Löyly hisses on the stones. You come out steaming, warm to the bone.', tone: 'good' }];
     case 'search':
       return search(j, siteAt(j, j.pos)!);
   }
@@ -245,8 +273,8 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       return [{ text: `Under the stones, a fragment of the origin of ${j.challenger.name} (${j.fragments}/${CAIRNS}).`, tone: 'gold' }];
     case 'grove': {
       const got = addToPack(j, 'honey', 1);
-      j.stamina = Math.min(JOURNEY.stamina, j.stamina + JOURNEY.groveRest);
-      return [{ text: `The grove's spirits accept your offering. You rest${got ? ' and find wild honey' : ''}.`, tone: 'good' }];
+      j.warmth = Math.min(JOURNEY.warmth, j.warmth + JOURNEY.groveWarmth);
+      return [{ text: `The grove's spirits accept your offering. Warmth returns${got ? ', and you find wild honey' : ''}.`, tone: 'good' }];
     }
     case 'runestone': {
       const word = pickWord(j);
@@ -256,6 +284,8 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       const verse = verses.length ? ` A verse awakens: ${verses.map((v) => CARDS[v.card]!.name).join(', ')}!` : '';
       return [{ text: `You learn the lost word "${word}".${verse}`, tone: 'gold' }];
     }
+    default:
+      return [];
   }
 }
 
@@ -267,54 +297,66 @@ function pickWord(j: Journey): string | undefined {
   return partners.length > 0 && j.rng.chance(0.6) ? j.rng.pick(partners) : j.rng.pick(unknown);
 }
 
-export type NightKind = 'home' | 'camp' | 'cold';
+export type NightKind = 'home' | 'camp';
 
-/** How the day can end here: rest at home, make (or reuse) a camp, or sleep in the cold. */
+/** How the day can end here: rest at home, or make camp anywhere else (free, and always warm). */
 export function nightOptions(j: Journey): { kind: NightKind; label: string; enabled: boolean; tip: string }[] {
-  if (atHome(j)) return [{ kind: 'home', label: 'Rest at home', enabled: true, tip: 'Sleep by the hearth. Full stamina tomorrow.' }];
-  const hasCamp = j.camps.has(index(j, j.pos));
-  return [
-    {
-      kind: 'camp',
-      label: hasCamp ? 'Sleep at camp' : 'Make camp',
-      enabled: hasCamp || j.pack.wood > 0,
-      tip: hasCamp ? 'Your old camp. A warm night: full stamina tomorrow.' : j.pack.wood > 0 ? 'Burn 1 wood for a warm night: full stamina tomorrow. The camp stays.' : 'Needs 1 wood in your pack.',
-    },
-    { kind: 'cold', label: 'Sleep in the cold', enabled: true, tip: `No fire. Tomorrow you start with only ${JOURNEY.coldStamina} stamina.` },
-  ];
+  if (atHome(j)) return [{ kind: 'home', label: 'Rest at home', enabled: true, tip: 'Sleep by the hearth. You wake warm.' }];
+  return [{ kind: 'camp', label: 'Make camp', enabled: true, tip: 'Sleep here by a small fire. You wake warm, and start tomorrow from here.' }];
 }
 
+/** Sleep: the next day starts here with full warmth. */
 export function endDay(j: Journey, kind: NightKind): JourneyMsg[] {
   const opt = nightOptions(j).find((o) => o.kind === kind);
   if (!opt || !opt.enabled || j.moonOver) return [];
   const msgs: JourneyMsg[] = [];
-  let next: number = JOURNEY.stamina;
-  if (kind === 'camp' && !j.camps.has(index(j, j.pos))) {
-    j.pack.wood--;
-    j.camps.add(index(j, j.pos));
-    msgs.push({ text: 'You make camp. The fire pushes the cold back.', tone: 'good' });
-  } else if (kind === 'cold') {
-    next = JOURNEY.coldStamina;
-    msgs.push({ text: 'A long, cold night. You wake stiff and tired.', tone: 'bad' });
-  }
+  if (kind === 'camp') msgs.push({ text: 'You make camp. The fire keeps the cold away all night.', tone: 'good' });
+  return [...msgs, ...nextDay(j)];
+}
+
+/** Warmth ran out: carried home, half the pack lost, and the day is over. */
+export function collapse(j: Journey): JourneyMsg[] {
+  if (j.moonOver) return [];
+  const msgs: JourneyMsg[] = [];
+  if (stockTotal(j.pack) > 0) {
+    loseHalfPack(j);
+    msgs.push({ text: 'The cold takes you. You wake in Väinölä, carried home by the spirits. Half your pack lies lost in the snow.', tone: 'bad' });
+  } else msgs.push({ text: 'The cold takes you. You wake in Väinölä, carried home by the spirits.', tone: 'bad' });
+  j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
+  j.pos = { ...j.map.village };
+  msgs.push(...bankPack(j));
+  return [...msgs, ...nextDay(j)];
+}
+
+function nextDay(j: Journey): JourneyMsg[] {
   j.day++;
-  j.stamina = next;
-  if (j.day > JOURNEY.days) msgs.push(...endMoon(j));
-  else if (j.day === JOURNEY.days) msgs.push({ text: `The last day of the moon. ${j.challenger.name} is near.`, tone: 'omen' });
-  return msgs;
+  j.warmth = JOURNEY.warmth;
+  j.busy = null;
+  j.route = null;
+  for (const t of j.threats) resetThreat(t);
+  if (j.day > JOURNEY.days) return endMoon(j);
+  if (j.day === JOURNEY.days) return [{ text: `The last day of the moon. ${j.challenger.name} is near.`, tone: 'omen' }];
+  return [];
+}
+
+function resetThreat(t: Threat): void {
+  t.x = t.home.x;
+  t.y = t.home.y;
+  t.state = 'roam';
+  t.timer = 0;
 }
 
 function endMoon(j: Journey): JourneyMsg[] {
   j.moonOver = true;
   j.day = JOURNEY.days;
-  j.stamina = 0;
   const msgs: JourneyMsg[] = [];
   if (!atHome(j) && stockTotal(j.pack) > 0) {
-    for (const r of RESOURCES) j.pack[r] = Math.floor(j.pack[r] / 2);
+    loseHalfPack(j);
     msgs.push({ text: 'The moon ends far from home. The spirits carry you back, but half your pack is lost.', tone: 'bad' });
   }
   msgs.push(...bankPack(j));
   j.pos = { ...j.map.village };
+  j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
   return msgs;
 }
 
@@ -342,3 +384,4 @@ export function buildDeck(crafted: string[], words: string[], fragments: number)
   if (fragments > 0) deck.push('origin');
   return deck;
 }
+

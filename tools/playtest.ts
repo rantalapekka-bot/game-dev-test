@@ -40,14 +40,14 @@ async function open(query: string, scene: string): Promise<Page> {
 }
 
 /** Send the page's waiting play log events, then close it (Playwright's close doesn't fire pagehide). */
-async function closePage(page: Page): Promise<string> {
-  const session = await page.evaluate(() => {
+async function closePage(page: Page): Promise<{ session: string; types: string[] }> {
+  const out = await page.evaluate(() => {
     window.__game!.log.flush();
-    return window.__game!.log.session;
+    return { session: window.__game!.log.session, types: window.__game!.log.entries.map((e) => e.type) };
   });
   await page.waitForTimeout(300);
   await page.close();
-  return session;
+  return out;
 }
 
 async function waitScene(page: Page, scene: string): Promise<void> {
@@ -87,49 +87,67 @@ try {
   await page.waitForTimeout(2000);
   await shot(page, '02-board-start');
 
-  console.log('Board: walk to the furthest reachable forest (or any tile), with the path preview');
-  const pick = () =>
-    page.evaluate(() => {
-      const s = window.__game!.engine.scenes.top as AnyScene;
-      const j = s.journey;
-      let best: { x: number; y: number; cost: number; forest: boolean } | null = null;
-      for (const [i, cost] of s.reach.cost as Map<number, number>) {
-        if (cost === 0) continue;
-        const x = i % j.map.width;
-        const y = Math.floor(i / j.map.width);
-        const forest = j.map.terrain.get(x, y) === 1 && j.map.stock.get(x, y) > 0;
-        const score = (forest ? 100 : 0) + cost;
-        if (!best || score > (best.forest ? 100 : 0) + best.cost) best = { x, y, cost, forest };
-      }
-      return best ? { ...best, screen: s.tileOnScreen(best.x, best.y), stamina: j.stamina } : null;
-    });
-  const target = await pick();
-  if (!target) throw new Error('no reachable tile on day 1');
-  await hoverGame(page, target.screen.x, target.screen.y);
-  await page.waitForTimeout(700);
-  await shot(page, '03-board-path-preview');
-  await clickGame(page, target.screen.x, target.screen.y);
-  await page.waitForTimeout(1500);
-  const after = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).journey.stamina as number);
-  if (after !== target.stamina - target.cost) problems.push(`[rules] stamina ${after}, expected ${target.stamina - target.cost}`);
+  const journey = <T,>(fn: string) => page.evaluate((src) => new Function('s', 'j', src)(window.__game!.engine.scenes.top, (window.__game!.engine.scenes.top as AnyScene).journey), fn) as Promise<T>;
 
-  console.log('Board: first action (gather), then end the day');
-  await clickGame(page, 550, 52);
+  console.log('Board: walk with the keyboard');
+  const x0 = await journey<number>('return j.at.x');
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(900);
+  await page.keyboard.up('KeyD');
+  const x1 = await journey<number>('return j.at.x');
+  if (!(x1 > x0 + 0.5)) problems.push(`[input] holding D moved the apprentice from x ${x0} to ${x1}`);
+
+  console.log('Board: click a forest to walk there');
+  const forest = await journey<{ x: number; y: number; screen: { x: number; y: number } } | null>(`
+    let best = null;
+    for (let y = 0; y < j.map.height; y++) for (let x = 0; x < j.map.width; x++) {
+      if (j.map.terrain.get(x, y) !== 1 || j.map.stock.get(x, y) <= 0 || !j.fog.isKnown(x, y)) continue;
+      const d = Math.abs(x - j.pos.x) + Math.abs(y - j.pos.y);
+      if (d >= 2 && (!best || d < best.d)) best = { x, y, d };
+    }
+    return best && { x: best.x, y: best.y, screen: s.tileOnScreen(best.x, best.y) };`);
+  if (!forest) throw new Error('no forest in sight on day 1');
+  await hoverGame(page, forest.screen.x, forest.screen.y);
+  await page.waitForTimeout(500);
+  await clickGame(page, forest.screen.x, forest.screen.y);
   await page.waitForTimeout(400);
-  await hoverGame(page, 300, 200);
+  await shot(page, '03-board-click-route');
+  await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).journey.route === null, null, { timeout: 15000 });
+  const reached = await journey<{ x: number; y: number }>('return j.pos');
+  if (reached.x !== forest.x || reached.y !== forest.y) problems.push(`[rules] click route ended at ${reached.x},${reached.y}, not ${forest.x},${forest.y}`);
+
+  console.log('Board: gather with E');
+  await hoverGame(page, 300, 330);
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(1500);
+  await shot(page, '04-board-gathering');
+  await page.waitForTimeout(2000);
+  if ((await journey<number>('return j.pack.wood')) <= 0) problems.push('[rules] gathering with E put no wood in the pack');
+
+  console.log('Board: a will-o-wisp, a sauna, and the cold');
+  const posed = async (where: string, name: string) => {
+    await journey(`
+      const p = ${where};
+      if (!p) return;
+      j.at = { x: p.x + 0.5, y: p.y + 0.5 }; j.pos = { x: p.x, y: p.y }; j.route = null; j.busy = null;
+      j.fog.reveal(p.x, p.y, 3);`);
+    await page.waitForTimeout(700);
+    await shot(page, name);
+  };
+  await posed("(() => { const w = j.threats.find((t) => t.kind === 'wisp'); return w && { x: Math.floor(w.home.x) + 4, y: Math.floor(w.home.y) }; })()", '05-board-wisp');
+  await posed("j.map.sites.find((s) => s.kind === 'sauna')?.pos", '06-board-sauna');
+  await journey('j.warmth = 14');
   await page.waitForTimeout(300);
-  await shot(page, '04-board-after-gather');
-  await page.keyboard.press('KeyE'); // camp if there is wood
-  await page.waitForTimeout(300);
-  await page.evaluate(() => {
-    const s = window.__game!.engine.scenes.top as AnyScene;
-    if (s.journey.day === 1) s.skipDay();
-  });
-  await page.waitForTimeout(1900);
   await page.keyboard.press('F3');
   await page.waitForTimeout(200);
-  await shot(page, '05-board-day2-debug');
+  await shot(page, '07-board-cold-debug');
   await page.keyboard.press('F3');
+
+  console.log('Board: sleep with R');
+  await page.keyboard.press('KeyR');
+  await page.waitForTimeout(300);
+  if ((await journey<number>('return j.day')) !== 2) problems.push('[rules] R did not end the day');
+  if ((await journey<number>('return j.warmth')) < 95) problems.push('[rules] did not wake warm');
 
   console.log('Board: skip to the end of the moon (with a test haul at home)');
   await page.evaluate(() => {
@@ -141,12 +159,12 @@ try {
     while (!j.moonOver) s.skipDay();
   });
   await page.waitForTimeout(500);
-  await shot(page, '06-moon-end');
+  await shot(page, '08-moon-end');
   await page.keyboard.press('Enter');
   await waitScene(page, 'Forge');
   await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).autoCraft());
   await page.waitForTimeout(300);
-  await shot(page, '07-workshop');
+  await shot(page, '09-workshop');
 
   console.log('Duel');
   await page.keyboard.press('Enter');
@@ -156,7 +174,7 @@ try {
   await page.waitForTimeout(300);
   await hoverGame(page, 150, 300);
   await page.waitForTimeout(200);
-  await shot(page, '08-duel-start');
+  await shot(page, '10-duel-start');
   // Play the leftmost card with the mouse, then end the round with E.
   const hand0 = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).duel.hand.length as number);
   await clickGame(page, 60, 300);
@@ -166,7 +184,7 @@ try {
   await page.waitForTimeout(400);
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(450);
-  await shot(page, '09-duel-foe-acts');
+  await shot(page, '11-duel-foe-acts');
   for (let i = 0; i < 30; i++) {
     await idle();
     const done = await page.evaluate(() => {
@@ -179,18 +197,21 @@ try {
   }
   await idle();
   await page.waitForTimeout(300);
-  await shot(page, '10-duel-result');
+  await shot(page, '12-duel-result');
   await page.keyboard.press('Enter');
   await waitScene(page, 'Title');
   if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the duel');
-  const session = await closePage(page);
+  const { session, types: logged } = await closePage(page);
 
   // The play log of that moon should be on disk, from the start of the journey to the end of the duel.
   const logFile = join(process.cwd(), 'playtests', 'auto', `${session}.jsonl`);
   const types = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).type as string) : [];
-  for (const t of ['session', 'journey.start', 'move', 'night', 'moon.end', 'forge.done', 'duel.start', 'duel.step', 'duel.end'])
+  for (const t of ['session', 'journey.start', 'tile', 'route', 'action', 'night', 'moon.end', 'forge.done', 'duel.start', 'duel.step', 'duel.end'])
     if (!types.includes(t)) problems.push(`[playlog] ${logFile} has no "${t}" event`);
   console.log(`Play log: ${logFile} (${types.length} events)`);
+  if (types.length !== logged.length) problems.push(`[playlog] the page logged ${logged.length} events but ${types.length} reached disk`);
+  const missing = [...new Set(logged)].filter((t) => !types.includes(t));
+  if (missing.length) problems.push(`[playlog] never reached disk: ${missing.join(', ')}`);
 
   for (const id of ['pakkanen', 'hiisi-elk']) {
     console.log(`Duel against ${id}`);
@@ -198,7 +219,7 @@ try {
     await page.waitForTimeout(1500);
     await hoverGame(page, 300, 300);
     await page.waitForTimeout(200);
-    await shot(page, `11-duel-${id}`);
+    await shot(page, `13-duel-${id}`);
     await closePage(page);
   }
 } catch (err) {

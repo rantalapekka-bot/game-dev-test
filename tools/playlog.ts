@@ -97,14 +97,31 @@ function report(file: string): void {
     phaseStart = t;
   };
 
-  // Journey state.
+  // Journey state. Tiles walked are folded into one "walk" line until something else happens.
   let dayStart = 0;
   let dayLines: string[] = [];
-  let walked = 0;
-  let acted = 0;
-  let leftOver = 0;
+  let walk: { tiles: number; keys: number; click: number; to: number[]; terrain: string; warmth: number } | null = null;
+  let minWarmth = 100;
+  const totals = { tiles: 0, keys: 0, click: 0, routes: 0, bites: 0, wisps: 0, chases: 0, collapses: 0, cancelled: 0 };
   const actionCount: Record<string, number> = {};
   const nights: Record<string, number> = {};
+  const flushWalk = () => {
+    if (walk) dayLines.push(`walk ${walk.tiles} tiles (${walk.keys ? `keys ${walk.keys}` : ''}${walk.keys && walk.click ? ', ' : ''}${walk.click ? `click ${walk.click}` : ''}) to ${at(walk.to)} ${walk.terrain}, warmth ${walk.warmth}`);
+    walk = null;
+  };
+  const line = (text: string) => {
+    flushWalk();
+    dayLines.push(text);
+  };
+  const endOfDay = (title: string, t: number, close: string) => {
+    flushWalk();
+    p(`${title} [${dur(t - dayStart)}], lowest warmth ${Math.round(minWarmth)}`);
+    for (const l of dayLines) p(`  ${l}`);
+    p(`  ${close}`);
+    dayStart = t;
+    dayLines = [];
+    minWarmth = 100;
+  };
 
   // Duel state.
   type CardTotals = { plays: number; dealt: number; blockedByFoe: number; block: number; heal: number };
@@ -118,44 +135,72 @@ function report(file: string): void {
   };
 
   for (const e of es) {
+    if (typeof e.warmth === 'number') minWarmth = Math.min(minWarmth, e.warmth);
     switch (e.type) {
       case 'journey.start':
         enterPhase('board', e.t);
         p();
         p(`JOURNEY vs ${e.challenger}: village at ${at(e.village)}, cairns at ${(e.cairns as number[][]).map(at).join(' ')}`);
+        if (e.fires) p(`  campfires at ${(e.fires as number[][]).map(at).join(' ')}; saunas at ${(e.saunas as number[][]).map(at).join(' ')}`);
         dayStart = e.t;
         dayLines = [];
-        walked = acted = leftOver = 0;
         break;
-      case 'move':
-        walked += e.cost;
-        dayLines.push(`walk ${at(e.from)} -> ${at(e.pos)} ${e.terrain}, ${e.cost} stamina${e.msgs?.length ? ` (${e.msgs.join(' ')})` : ''}`);
+      case 'tile':
+        walk ??= { tiles: 0, keys: 0, click: 0, to: e.pos, terrain: e.terrain, warmth: e.warmth };
+        walk.tiles++;
+        if (e.how === 'click') walk.click++;
+        else walk.keys++;
+        Object.assign(walk, { to: e.pos, terrain: e.terrain, warmth: e.warmth });
+        totals.tiles++;
+        if (e.how === 'click') totals.click++;
+        else totals.keys++;
+        break;
+      case 'route':
+        totals.routes++;
         break;
       case 'action':
-        acted += e.cost;
         actionCount[e.id] = (actionCount[e.id] ?? 0) + 1;
-        dayLines.push(`${e.id} at ${at(e.pos)} ${e.terrain}, ${e.cost} stamina: ${e.msgs.join(' ')}`);
+        line(`${e.id} at ${at(e.pos)} ${e.terrain}, warmth ${e.warmth}: ${e.msgs.join(' ')}`);
+        break;
+      case 'action.cancel':
+        totals.cancelled++;
+        line(`${e.id} cancelled by moving`);
+        break;
+      case 'chased':
+        totals.chases++;
+        line(`chased by a wolf at ${at(e.pos)}, warmth ${e.warmth}`);
+        break;
+      case 'bite':
+        totals.bites++;
+        line(`BITTEN at ${at(e.pos)}, warmth ${e.warmth}`);
+        break;
+      case 'wisp':
+        totals.wisps++;
+        line(`touched a wisp at ${at(e.pos)}, warmth ${e.warmth}`);
+        break;
+      case 'warm':
+        line(`warming up (${e.source}) at ${at(e.pos)}, warmth ${e.warmth}`);
+        break;
+      case 'pause':
+        line('paused');
         break;
       case 'night':
-        leftOver += e.staminaLeft;
         nights[e.kind] = (nights[e.kind] ?? 0) + 1;
-        p(`Day ${e.day} [${dur(e.t - dayStart)}]`);
-        for (const l of dayLines) p(`  ${l}`);
-        p(`  night: ${e.kind} at ${at(e.pos)} ${e.terrain}, ${e.staminaLeft} stamina unused, wakes with ${e.nextStamina}`);
-        dayStart = e.t;
-        dayLines = [];
+        minWarmth = Math.min(minWarmth, e.warmthLeft);
+        endOfDay(`Day ${e.day}`, e.t, `night: ${e.kind} at ${at(e.pos)} ${e.terrain}, ${e.warmthLeft} warmth left`);
+        break;
+      case 'collapse':
+        totals.collapses++;
+        nights.collapse = (nights.collapse ?? 0) + 1;
+        endOfDay(`Day ${e.day}`, e.t, `COLLAPSED from cold: ${e.msgs.join(' ')}`);
         break;
       case 'moon.end':
-        p(`Moon ends. Home: ${stock(e.home)}. Pack: ${stock(e.pack)}. Words: ${e.words.join(', ') || 'none'}. Fragments: ${e.fragments}. Camps: ${e.camps}.`);
-        p(`  Stamina: ${walked} walking, ${acted} on actions, ${leftOver} unused at nightfall.`);
+        p(`Moon ends. Home: ${stock(e.home)}. Pack: ${stock(e.pack)}. Words: ${e.words.join(', ') || 'none'}. Fragments: ${e.fragments}.`);
+        p(`  Walked ${totals.tiles} tiles (keys ${totals.keys}, click ${totals.click} over ${totals.routes} routes). Wolves: chased ${totals.chases}, bitten ${totals.bites}. Wisps touched ${totals.wisps}. Actions cancelled ${totals.cancelled}.`);
         p(`  Actions: ${Object.entries(actionCount).map(([k, n]) => `${k} x${n}`).join(', ') || 'none'}. Nights: ${Object.entries(nights).map(([k, n]) => `${k} x${n}`).join(', ')}.`);
         break;
       case 'journey.abandon':
-        if (dayLines.length) {
-          p(`Day ${e.day} (unfinished) [${dur(e.t - dayStart)}]`);
-          for (const l of dayLines) p(`  ${l}`);
-        }
-        p('Journey abandoned (Escape to the title).');
+        endOfDay(`Day ${e.day} (unfinished)`, e.t, 'Journey abandoned (left from the pause menu).');
         enterPhase(null, e.t);
         break;
       case 'forge.start':

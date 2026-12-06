@@ -100,9 +100,20 @@ See `docs/devlog/2026-12-06-first-playtest.md` and `docs/devlog/2026-12-06-phase
 - [x] Torch balance: 3 Torches (3 wood) lifted the win rate against the Wolves from 2% to 76%. The human chose "burns out" and asked
       for 6, 5 and 4 damage to be simulated; 4 was the only one where all-in Torches don't beat all-in shields. The balance
       tool now includes all-in loadouts.
-- [ ] **Real-time exploring outside the village** (the human's proposal). Design questions pending: what limits a day,
-      how movement works, and whether there are threats outside.
-- [ ] Village improvement didn't come up in play. It's planned for Phase 4; decide whether to bring a first version forward.
+- [x] **Real-time exploring outside the village** (the human's proposal). Decided: cold limits the day, sleeping ends it,
+      collapsing costs half the pack, WASD and click-to-move, wolves and will-o'-wisps to avoid. Built in Phase 2d.
+- [x] Village improvement didn't come up in play. Decided: it comes **after** real-time exploring (Phase 4 as planned).
+
+## Phase 2d: real-time exploring
+- [x] Design written into `docs/design/mechanics.md` v5 (journey section)
+- [x] Warmth instead of stamina: drain by ground, warm at home, campfires, saunas and groves; collapse loses half the pack
+- [x] Pure real-time rules in `systems/explore.ts` (movement with collision, click routes, timed actions, threats), unit tested
+- [x] Wolves (chase, bite for warmth, fear fire) and will-o'-wisps (lure, chill, go out on touch)
+- [x] Board scene rebuilt for real time: warmth bar, frost when cold, pause menu, glowing warmth sources and wisps
+- [x] Play log and `npm run playlog` record tiles walked (keys or click), actions, threats, warm-ups and collapses
+- [ ] **Prologue** (the human's idea): the night falls for good, and the apprentice gathers 3 wood for the village's
+      bonfire. Teaches walking, gathering and the cold before the first moon.
+- [ ] Human playtest of real-time exploring; tune `DRAIN`, `SPEED`, `ACTION_TIME` and `THREATS` from the play logs
 
 ## Phase 3: Assets
 - [ ] Choose the asset sources that match the style guide (see the `asset-sourcing` skill)

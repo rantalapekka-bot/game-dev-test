@@ -1,6 +1,7 @@
-# Mechanics (draft v4)
+# Mechanics (draft v5)
 
-**Status:** draft v4 (2026-12-06), after the first playtest. The human decided on a **stamina pool** for the day and a
+**Status:** draft v5 (2026-12-06): after the second playtest the journey became **real-time**, with warmth as the
+day's limit (see the Journey section). Draft v4 came after the first playtest. The human decided on a **stamina pool** for the day and a
 **round-based card duel** for the contest (see the Phase 2b section of PLAN.md). Both are built in the Phase 2b prototype.
 v3 added longer, richer days with a bigger map, the old heroes met on the map, and village development.
 All numbers are **placeholders** to be tuned in playtests. The values the prototype uses live in
@@ -33,35 +34,62 @@ How the game enforces this:
 - **Rumours** give hints of where the old heroes have been seen on the map, if anywhere.
 
 ### 2. Journey: the main part of the game
-The apprentice leaves Väinölä onto a **board map**: a square grid of 32×32-pixel cells with fog of war and a camera you can pan.
+**v5 (2026-12-06): real-time exploring.** The human proposed replacing the turn-based board with real-time exploring after
+the second playtest, and made these decisions:
+- **cold** limits a day
+- **sleeping** ends it
+- **collapsing** from cold costs half the pack
+- movement by **both** keyboard and mouse
+- two kinds of **light threats to avoid**
+- village building comes **after** this change
+The stamina pool of v4 is gone. All numbers below are first guesses to be tuned from the play logs; the values live in
+`src/game/systems/journey.ts` (`JOURNEY`, `DRAIN`, `SPEED`, `ACTION_TIME`) and `src/game/systems/explore.ts` (threats).
 
-**Days and stamina.** A moon has **12 days** in the prototype. Each day starts with a pool of **8 stamina**:
-- **Walking** costs the terrain's cost per tile: **1** for snow, field and the village; **2** for forest, bog and hills.
-  Lakes can't be crossed. You can't plan a route through tiles you haven't seen yet.
-- **Actions** on the tile you stand on cost stamina too, and you can do as many as you can afford:
+The apprentice leaves Väinölä onto the map: a grid of 32×32-pixel cells with fog of war. The camera follows the apprentice.
 
-| Action | Cost | Effect |
+**Moving.** Walk with **WASD or the arrow keys**, or **click** a spot to walk there along a path. Pressing a key takes over
+from a click route. Speed depends on the ground: fastest on snow, fields and the village paths; slower in forest, on hills
+and slowest in bogs. Lakes and the Long Night can't be entered. The fog lifts around you as you go.
+
+**Warmth.** Outside the village, **warmth** drains every second. How fast depends on the ground:
+- **Forest:** slowest. The trees break the wind.
+- **Bogs and hills:** fastest. Wet feet, and the wind.
+
+Warmth is the day's budget, and the day lasts as long as you can stay warm. You get warmer at:
+- **Väinölä:** standing in the village warms you up fast. Walking in also stores your pack, as before.
+- **Old campfires** on the map: stand next to one to warm up.
+- **Saunas** by the lakes: bathe (a short action) for full warmth.
+- **Sacred groves:** an offering gives honey and some warmth back, once per grove.
+
+**Actions take time, not stamina.** Stand on a tile and press **E or Space** (or click the button in the side panel). The apprentice
+works for a few seconds while warmth keeps draining, and moving cancels the action.
+
+| Action | Time | Effect |
 |--------|------|--------|
-| **Gather** | 2 | Take **everything** the tile holds in one go: forest 3 wood, bog 2 iron, field 2 food. The tile is then empty. |
-| **Fish** | 2 | Next to a lake: 2 food, once per tile. |
-| **Search** | 3 | At a lore site. **Runestone:** learn a lost word. **Sacred grove:** wild honey, and you get 3 stamina back. **Cairn:** a fragment of the challenger's origin. |
-| **Scout** | 1 | On a hill: reveal the fog in a wide radius. |
-| **Interact** | – | *(not in the prototype yet)* Talk, trade, quests, encounter cards, wandering heroes. |
+| **Gather** | 3 s | Take everything the tile holds: forest 3 wood, bog 2 iron, field 2 food. |
+| **Fish** | 3 s | Next to a lake: 2 food, once per tile. |
+| **Search** | 4 s | At a lore site. **Runestone:** a lost word. **Grove:** honey and warmth. **Cairn:** an origin fragment. |
+| **Scout** | 2 s | On a hill: reveal the fog in a wide radius. |
+| **Bathe** | 3 s | At a sauna: full warmth. |
 
-**Ending the day** is a choice, and it decides tomorrow's stamina:
-- **Rest at home** in Väinölä: full stamina.
-- **Make camp:** burn 1 wood from the pack for full stamina. The camp stays on the map, and sleeping there again is free.
-- **Sleep in the cold:** no cost now, but tomorrow starts with only **5 stamina**.
+**Ending the day: sleep.** Press **R** or use the side panel:
+- **Rest at home** in Väinölä.
+- **Make camp** anywhere else. It's **free** and **always** warms you through the night.
+Either way you wake with full warmth where you slept, and the day count goes up. The moon still has **12 days**.
 
-This replaces the old warmth meter: wood is what lets you stay out, and a bad night costs part of tomorrow.
+**Collapse.** If warmth reaches zero, the apprentice collapses and is carried home. You wake in Väinölä the next morning,
+and **half the pack is lost** in the snow. It's the same rule as the moon ending away from home, so "one more tree" is a real gamble.
 
-**What the board shows** (from the playtest feedback "I didn't know what uses turns, what moves cost or where things are"):
-- Hovering a tile previews the path, its stamina cost and how much is left on arrival. The stamina pips that the walk
-  would spend blink, and the tooltip warns if there won't be enough left to act there.
-- Tiles you can reach today are outlined. On those tiles (and the hovered one) a badge shows what can be gathered and how much.
-- An always-visible side panel lists the actions possible here with their costs, the ways to end the day, the pack,
-  what's safe at home, and the words known.
-- **Goals:** the omen marks the challenger's three **cairns** on the map; their markers shine through the fog.
+**Threats to avoid** (no fighting; real-time combat may come after a playtest):
+- **Wolves** roam the forests. They chase you if you come close, but won't come near fire or the village. A bite costs
+  a chunk of warmth and knocks you back, and the wolf then slinks off for a while. You're faster than a wolf on open snow,
+  but not in the forest.
+- **Will-o'-wisps** float over the bogs: glowing lights in the dark. Near one, you feel a pull towards it and the cold bites
+  harder. Touching one costs warmth, and the wisp goes out until morning.
+- Both reset each morning.
+
+**What the screen shows:** a warmth bar in the HUD, which blinks when low; the actions here, with their times; how to end
+the day; the pack, home and words; and badges for what can be gathered on nearby tiles. Warmth sources glow in the dark.
 
 **Pack:** up to **10** resources. **What's in the pack is at risk until you bring it home** (walking into the village stores it).
 

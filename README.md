@@ -7,7 +7,8 @@ the creative direction: premise, plot and style. The AI proposes and builds the 
 custom engine and the game code. Both of them find and integrate free-to-use assets. We document how
 it goes along the way, including what worked, what didn't and where the AI needed help.
 
-> Status: **Phase 2b: playtest fixes.** One prototype moon on a random map with a daily stamina pool, a workshop that
+> Status: **Phase 2d: real-time exploring.** One prototype moon on a random map, explored in real time with warmth as the
+> day's limit, a workshop that
 > turns your haul into cards, and a card duel against the moon's challenger. 640×360, with art and sound from the
 > Ninja Adventure pack (CC0) plus our own generated pieces. See [docs/PLAN.md](docs/PLAN.md) and
 > [the screenshots by version](docs/screenshots/).
@@ -60,8 +61,9 @@ npm install
 npm run dev          # open http://localhost:5173
 ```
 
-Controls: **mouse** to walk, act and play cards. **E** makes camp or rests at home on the board, and ends the round in a duel.
-**WASD or the arrow keys** pan the map, **C** re-centres it, **F3** shows the debug overlay, and **Esc** goes back to the title.
+Controls on the map: **WASD or the arrow keys** walk, or **click** where to go. **E or Space** does the first action
+where you stand, **R** sleeps (ends the day), and **Esc** pauses. In a duel: **click** cards, and **E** ends the round.
+**F3** shows the debug overlay.
 
 | Command | Purpose |
 |---------|---------|

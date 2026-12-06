@@ -2,30 +2,30 @@ import type { LoopHandle } from '../../engine/audio';
 import { Camera } from '../../engine/camera';
 import { FogState } from '../../engine/fog';
 import type { Gfx } from '../../engine/gfx';
-import { pathTo, reachable, type GridPos, type Reachable } from '../../engine/grid';
+import type { GridPos } from '../../engine/grid';
 import { LightLayer, type Light } from '../../engine/light';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
-import { bakeBoard, CELL, Dir, drawCampfire, drawCharacter, drawIcon, drawSite, type IconKey } from '../art';
+import { bakeBoard, CELL, Dir, drawCharacter, drawIcon, drawSite, type IconKey } from '../art';
 import { CARDS, RESOURCES, versesFromWords } from '../data/cards';
 import { startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
+import { THREATS, tick, type ExploreEvent } from '../systems/explore';
 import {
-  ACTION_COST,
   actions,
   canFish,
-  doAction,
+  DRAIN,
   endDay,
   JOURNEY,
   landmarks,
-  moveTo,
   newJourney,
   nightOptions,
-  reach,
+  passable,
+  routeTo,
   siteAt,
-  stepCost,
+  startAction,
   stockTotal,
   terrainAt,
   tileResource,
@@ -38,15 +38,15 @@ import { CAIRNS, Terrain, TERRAIN_INFO } from '../world/mapgen';
 import { ForgeScene } from './ForgeScene';
 import { TitleScene } from './TitleScene';
 
-/** Screen layout (640x360): top bar, map on the left, the "today" panel on the right. */
+/** Screen layout (640x360): top bar, map on the left, the "here and now" panel on the right. */
 const TOP = 24;
 const SIDE_W = 180;
 const SIDE_X = 640 - SIDE_W;
 const MAP_W = SIDE_X;
 const MAP_H = 360 - TOP;
-const STEP_TIME = 0.13;
-/** Opacity of the night overlay (docs/design/style.md: white snow needs more than v0.1's 0.62). */
+/** Opacity of the night overlay. The second playtest asked for a real night. */
 const NIGHT = 0.92;
+const STEP_SOUND = 0.32;
 
 const TONE_COLOR: Record<Tone, string> = { info: PAL.dim, good: PAL.green, gold: PAL.gold, bad: PAL.red, omen: PAL.copper };
 
@@ -54,17 +54,10 @@ interface Message extends JourneyMsg {
   age: number;
 }
 
-/** The cheapest useful action on a tile, if any (for the "not enough stamina left" warning). */
-function actionCostAt(j: Journey, p: GridPos): number | null {
-  const costs: number[] = [];
-  if (tileResource(j, p)) costs.push(ACTION_COST.gather);
-  if (canFish(j, p)) costs.push(ACTION_COST.fish);
-  const site = siteAt(j, p);
-  if (site && !site.searched) costs.push(ACTION_COST.search);
-  return costs.length ? Math.min(...costs) : null;
-}
-
-/** One moon's journey on the board. The rules are in systems/journey.ts; this scene shows them and takes clicks. */
+/**
+ * One moon's journey, explored in real time. The rules are in systems/journey.ts and systems/explore.ts; this scene
+ * reads the keys and the mouse, steps the rules, and shows the result.
+ */
 export class BoardScene extends Scene {
   readonly name = 'Board';
   private j!: Journey;
@@ -74,21 +67,19 @@ export class BoardScene extends Scene {
   private sfx!: Sfx;
   private wind: LoopHandle | null = null;
 
-  private reach: Reachable = { cost: new Map(), prev: new Map() };
-  private tokenX = 0;
-  private tokenY = 0;
   private facing: Dir = Dir.Down;
-  private walking: GridPos[] = [];
-  private walkTimer = 0;
+  private moving = false;
+  private stepTimer = 0;
   private messages: Message[] = [];
   private time = 0;
-  private freeCam = false;
   private hover: GridPos | null = null;
-  private hoverPath: GridPos[] | null = null;
-  private hoverCost: number | null = null;
-  private hoverReachable = false;
-  private hoverKey = '';
   private banner = { text: '', age: 99 };
+  private paused = false;
+  private hurt = 0;
+  /** How the apprentice is being moved, for the play log: keys, a click route, or standing. */
+  private how: 'keys' | 'click' | 'still' = 'still';
+  private warmingFrom: 'home' | 'fire' | null = null;
+  private chasedToday = false;
 
   constructor(
     private readonly seed: string,
@@ -105,31 +96,33 @@ export class BoardScene extends Scene {
     this.board = bakeBoard(m, this.engine.assets);
     this.light = new LightLayer(this.engine.width, this.engine.height);
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
-    this.tokenX = journey.pos.x * CELL;
-    this.tokenY = journey.pos.y * CELL;
-    this.cam.centerOn(this.tokenX + CELL / 2, this.tokenY + CELL / 2);
+    this.cam.centerOn(journey.at.x * CELL, journey.at.y * CELL);
     this.say(messages);
+    const sites = (k: string) => m.sites.filter((s) => s.kind === k).map((s) => [s.pos.x, s.pos.y]);
     playLog.event('journey.start', {
       seed: this.seed,
       challenger: journey.challenger.id,
       village: [m.village.x, m.village.y],
-      cairns: m.sites.filter((s) => s.kind === 'cairn').map((s) => [s.pos.x, s.pos.y]),
+      cairns: sites('cairn'),
+      fires: sites('fire'),
+      saunas: sites('sauna'),
+      threats: journey.threats.map((t) => ({ kind: t.kind, home: [Math.floor(t.home.x), Math.floor(t.home.y)] })),
       ...journeySnap(journey),
     });
-    this.say([{ text: 'Click a tile to walk there. Steps and actions cost stamina; end the day when you are done.', tone: 'info' }]);
-    this.refresh();
+    this.say([{ text: 'Walk with WASD or the arrows, or click where to go. E: act here. R: sleep. Stay warm.', tone: 'info' }]);
     this.showBanner(`Day 1 of ${JOURNEY.days}`);
     this.engine.audio.playMusic(this.engine.assets.sound('musicBoard'), 2);
     this.wind = startWind(this.engine.audio);
     const d = this.engine.debug;
     d.watch('seed', () => this.seed);
-    d.watch('day', () => `${this.j.day}/${JOURNEY.days} stamina ${this.j.stamina} pos ${this.j.pos.x},${this.j.pos.y}`);
+    d.watch('day', () => `${this.j.day}/${JOURNEY.days} warmth ${this.j.warmth.toFixed(1)} at ${this.j.at.x.toFixed(2)},${this.j.at.y.toFixed(2)}`);
     d.watch('challenger', () => `${this.j.challenger.id} (origin ${this.j.fragments}/${CAIRNS})`);
+    d.watch('threats', () => this.j.threats.map((t) => `${t.kind[1]}:${t.state[0]}`).join(' '));
   }
 
   override exit(): void {
     this.wind?.stop(1);
-    for (const k of ['seed', 'day', 'challenger']) this.engine.debug.unwatch(k);
+    for (const k of ['seed', 'day', 'challenger', 'threats']) this.engine.debug.unwatch(k);
   }
 
   /** For the automated playtest. */
@@ -137,10 +130,9 @@ export class BoardScene extends Scene {
     return this.j;
   }
 
-  /** For the automated playtest: end the day the best available way. */
+  /** For the automated playtest: sleep where you stand. */
   skipDay(): void {
-    const opt = nightOptions(this.j).find((o) => o.enabled)!;
-    this.endDayAs(opt.kind);
+    this.sleep(nightOptions(this.j)[0]!.kind);
   }
 
   /** For the automated playtest: where a tile is on screen. */
@@ -164,117 +156,155 @@ export class BoardScene extends Scene {
     this.banner = { text, age: 0 };
   }
 
-  private refresh(): void {
-    this.reach = reach(this.j);
-    this.hoverKey = '';
-  }
-
-  private get busy(): boolean {
-    return this.walking.length > 0;
-  }
-
   // ---------------------------------------------------------------- update
 
   update(dt: number): void {
-    const { input, scenes } = this.engine;
+    const { input } = this.engine;
     const j = this.j;
     this.time += dt;
     this.banner.age += dt;
+    this.hurt = Math.max(0, this.hurt - dt);
     for (const m of this.messages) m.age += dt;
 
-    // Walk the chosen path one tile at a time.
-    if (this.walking.length > 0) {
-      this.walkTimer += dt;
-      if (this.walkTimer >= STEP_TIME) {
-        this.walkTimer -= STEP_TIME;
-        this.walking.shift();
-        this.sfx.step();
-      }
+    if (input.pressed('cancel') && !j.moonOver) {
+      this.paused = !this.paused;
+      playLog.event(this.paused ? 'pause' : 'resume');
     }
-    const target = this.walking[0] ?? j.pos;
-    const tx = target.x * CELL;
-    const ty = target.y * CELL;
-    const dx = tx - this.tokenX;
-    const dy = ty - this.tokenY;
-    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) this.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? Dir.Right : Dir.Left) : dy > 0 ? Dir.Down : Dir.Up;
-    const k = 1 - Math.exp(-22 * dt);
-    this.tokenX = Math.abs(dx) < 0.5 ? tx : this.tokenX + dx * k;
-    this.tokenY = Math.abs(dy) < 0.5 ? ty : this.tokenY + dy * k;
-
-    // Camera: WASD or arrows look around; C or walking re-centres.
-    const px = (input.down('right') ? 1 : 0) - (input.down('left') ? 1 : 0);
-    const py = (input.down('down') ? 1 : 0) - (input.down('up') ? 1 : 0);
-    if (px !== 0 || py !== 0) {
-      this.cam.x += px * 260 * dt;
-      this.cam.y += py * 260 * dt;
-      this.cam.clampToWorld();
-      this.freeCam = true;
-    }
-    if (input.pressed('center') || this.walking.length > 0) this.freeCam = false;
-    if (!this.freeCam) this.cam.follow(this.tokenX + CELL / 2, this.tokenY + CELL / 2, dt, 6);
-
     this.updateTopBar();
-    if (j.moonOver) {
-      this.updateMoonEnd();
-      return;
-    }
+    if (this.paused) return this.updatePause();
+    if (j.moonOver) return this.updateMoonEnd();
+
     this.updateSidePanel();
     this.updateMap();
-    if (input.pressed('cancel')) {
-      playLog.event('journey.abandon', journeySnap(this.j));
-      scenes.reset(new TitleScene(this.seed));
+    if (input.pressed('interact')) {
+      const a = actions(j).find((x) => x.enabled);
+      if (a) this.begin(a.id);
     }
+    if (input.pressed('rest')) this.sleep(nightOptions(j)[0]!.kind);
+
+    // Move and step the world.
+    const kx = (input.down('right') ? 1 : 0) - (input.down('left') ? 1 : 0);
+    const ky = (input.down('down') ? 1 : 0) - (input.down('up') ? 1 : 0);
+    const before = { ...j.at };
+    if (kx || ky) this.how = 'keys';
+    else if (!j.route) this.how = 'still';
+    this.handle(tick(j, { x: kx, y: ky }, dt));
+    const dx = j.at.x - before.x;
+    const dy = j.at.y - before.y;
+    this.moving = Math.hypot(dx, dy) > 0.2 * dt && !j.moonOver;
+    if (this.moving && Math.hypot(dx, dy) > 0.4 * dt) this.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? Dir.Right : Dir.Left) : dy > 0 ? Dir.Down : Dir.Up;
+    if (this.moving) {
+      this.stepTimer -= dt;
+      if (this.stepTimer <= 0) {
+        this.sfx.step();
+        this.stepTimer = STEP_SOUND;
+      }
+    }
+    this.cam.follow(j.at.x * CELL, j.at.y * CELL, dt, 6);
+  }
+
+  private begin(id: Parameters<typeof startAction>[1]): void {
+    if (startAction(this.j, id)) {
+      this.sfx.click();
+      playLog.event('action.start', { id, ...journeySnap(this.j) });
+    }
+  }
+
+  /** React to what the rules say happened this step. */
+  private handle(events: ExploreEvent[]): void {
+    const j = this.j;
+    let warming: 'home' | 'fire' | null = null;
+    for (const e of events) {
+      switch (e.type) {
+        case 'msgs':
+          this.say(e.msgs);
+          this.sfx.gather();
+          break;
+        case 'tile':
+          playLog.event('tile', { pos: [e.pos.x, e.pos.y], terrain: TERRAIN_INFO[terrainAt(j, e.pos)].name, warmth: Math.round(j.warmth), how: this.how });
+          break;
+        case 'actionDone':
+          this.say(e.msgs);
+          if (e.id === 'gather' || e.id === 'fish') this.sfx.gather();
+          else if (e.id === 'bathe') this.sfx.camp();
+          playLog.event('action', { id: e.id, msgs: texts(e.msgs), ...journeySnap(j) });
+          break;
+        case 'actionCancelled':
+          playLog.event('action.cancel', { id: e.id, ...journeySnap(j) });
+          break;
+        case 'chased':
+          if (!this.chasedToday) this.say([{ text: 'Wolves! They fear fire. On open snow you can outrun them.', tone: 'bad' }]);
+          this.chasedToday = true;
+          playLog.event('chased', journeySnap(j));
+          break;
+        case 'bite':
+          this.hurt = 0.5;
+          this.sfx.hit();
+          this.say([{ text: `A wolf bites! The cold rushes in (-${THREATS.wolf.bite} warmth).`, tone: 'bad' }]);
+          playLog.event('bite', journeySnap(j));
+          break;
+        case 'wispTouch':
+          this.hurt = 0.5;
+          this.sfx.verse();
+          this.say([{ text: `The wisp's light goes out in your hands, and its cold goes into you (-${THREATS.wisp.touch} warmth).`, tone: 'bad' }]);
+          playLog.event('wisp', journeySnap(j));
+          break;
+        case 'warming':
+          warming = e.source;
+          break;
+        case 'collapse':
+          this.sfx.lose();
+          this.say(e.msgs);
+          playLog.event('collapse', { day: j.day - 1, msgs: texts(e.msgs), pack: { ...j.pack }, home: { ...j.home } });
+          this.newDay();
+          break;
+      }
+    }
+    if (warming && warming !== this.warmingFrom) playLog.event('warm', { source: warming, ...journeySnap(j) });
+    this.warmingFrom = warming;
+  }
+
+  private sleep(kind: NightKind): void {
+    const j = this.j;
+    if (j.moonOver) return;
+    const day = j.day;
+    const where = journeySnap(j);
+    const msgs = endDay(j, kind);
+    if (kind === 'camp') this.sfx.camp();
+    else this.sfx.click();
+    playLog.event('night', { kind, day, pos: where.pos, terrain: where.terrain, warmthLeft: where.warmth, msgs: texts(msgs) });
+    this.say(msgs);
+    this.newDay();
+  }
+
+  private newDay(): void {
+    const j = this.j;
+    this.chasedToday = false;
+    this.cam.centerOn(j.at.x * CELL, j.at.y * CELL);
+    if (j.moonOver) {
+      playLog.event('moon.end', { home: { ...j.home }, pack: { ...j.pack }, words: [...j.words], fragments: j.fragments });
+      this.showBanner('The moon ends');
+    } else this.showBanner(`Day ${j.day} of ${JOURNEY.days}`);
   }
 
   private updateMap(): void {
     const { input, ui } = this.engine;
     const j = this.j;
     this.hover = null;
-    this.hoverPath = null;
-    this.hoverReachable = false;
     if (!input.mouseInside || ui.mouseOverUi || input.mouseX >= MAP_W || input.mouseY < TOP) return;
     const w = this.cam.screenToWorld(input.mouseX, input.mouseY - TOP);
     const p = { x: Math.floor(w.x / CELL), y: Math.floor(w.y / CELL) };
     if (!j.map.terrain.inBounds(p.x, p.y)) return;
     this.hover = p;
-    const i = p.y * j.map.width + p.x;
-    const key = `${p.x},${p.y}:${j.stamina}:${j.pos.x},${j.pos.y}`;
-    if (key !== this.hoverKey) {
-      this.hoverKey = key;
-      const cost = this.reach.cost.get(i);
-      // Out of reach today: how much would it take?
-      this.hoverCost =
-        cost ?? reachable(j.map.width, j.map.height, j.pos, Infinity, (x, y) => stepCost(j, x, y)).cost.get(i) ?? null;
-    }
-    this.hoverReachable = this.reach.cost.has(i) && (this.hoverCost ?? 0) > 0;
-    if (this.hoverReachable && !this.busy) this.hoverPath = pathTo(this.reach, j.map.width, p);
     ui.tooltip(this.describeTile(p), `tile:${p.x},${p.y}`, 0.35);
-    if (!this.busy && input.mousePressed(0) && this.hoverReachable) {
-      const from = [j.pos.x, j.pos.y];
-      const before = j.stamina;
-      const moved = moveTo(j, p, this.reach);
-      if (moved) {
-        playLog.event('move', { from, cost: before - j.stamina, steps: moved.path.length, msgs: texts(moved.messages), ...journeySnap(j) });
-        this.walking = moved.path;
-        this.walkTimer = STEP_TIME * 0.6;
-        this.say(moved.messages);
-        if (moved.messages.length) this.sfx.gather();
-        this.refresh();
-      }
+    if (input.mousePressed(0)) {
+      const route = routeTo(j, p);
+      if (route && route.length > 0) {
+        j.route = route;
+        this.how = 'click';
+        playLog.event('route', { from: [j.pos.x, j.pos.y], to: [p.x, p.y], tiles: route.length });
+      } else if (route) j.route = null;
     }
-  }
-
-  private endDayAs(kind: NightKind): void {
-    const j = this.j;
-    const day = j.day;
-    const where = journeySnap(j);
-    const msgs = endDay(j, kind);
-    playLog.event('night', { kind, day, pos: where.pos, terrain: where.terrain, staminaLeft: where.stamina, msgs: texts(msgs), nextStamina: j.stamina });
-    if (j.moonOver)
-      playLog.event('moon.end', { home: { ...j.home }, pack: { ...j.pack }, words: [...j.words], fragments: j.fragments, camps: j.camps.size });
-    this.say(msgs);
-    this.showBanner(j.moonOver ? 'The moon ends' : `Day ${j.day} of ${JOURNEY.days}`);
-    this.refresh();
   }
 
   private describeTile(p: GridPos): string {
@@ -284,25 +314,26 @@ export class BoardScene extends Scene {
       return mark ? 'A cairn the omen showed you. The origin lies here.' : 'Unknown. The dark hides it.';
     }
     const t = terrainAt(j, p);
-    const info = TERRAIN_INFO[t];
-    const parts = [`${info.name}.`];
-    if (!Number.isFinite(info.moveCost)) parts.push("Can't be crossed.");
-    else if (this.hoverCost !== null && (p.x !== j.pos.x || p.y !== j.pos.y)) {
-      const left = j.stamina - this.hoverCost;
-      parts.push(this.hoverReachable ? `Walk here: ${this.hoverCost} stamina, ${left} left.` : `Too far today: ${this.hoverCost} stamina (you have ${j.stamina}).`);
-      const need = actionCostAt(j, p);
-      if (this.hoverReachable && need !== null && left < need) parts.push(`Not enough left to act there today (needs ${need}).`);
-    }
+    const parts = [`${TERRAIN_INFO[t].name}.`];
+    if (!passable(j, p.x, p.y)) parts.push("Can't be crossed.");
+    else if (t === Terrain.Forest) parts.push('Slow going, but the trees break the wind.');
+    else if (t === Terrain.Bog) parts.push('Slow and wet: the cold bites harder.');
+    else if (t === Terrain.Hill) parts.push('Slow, and windy: the cold bites harder.');
     const res = tileResource(j, p);
     if (res) parts.push(`Gather ${res.amount} ${res.resource}.`);
     if (canFish(j, p)) parts.push('Beside a lake: you can fish.');
     const site = siteAt(j, p);
     if (site) {
-      const what = { runestone: 'A runestone: lost words.', grove: 'A sacred grove: honey and rest.', cairn: 'A cairn: a fragment of the origin.' }[site.kind];
+      const what = {
+        runestone: 'A runestone: lost words.',
+        grove: 'A sacred grove: honey and warmth.',
+        cairn: 'A cairn: a fragment of the origin.',
+        fire: 'An old campfire, still burning. Stand by it to warm up.',
+        sauna: 'A sauna by the lake. Bathe for full warmth.',
+      }[site.kind];
       parts.push(site.searched ? `${what} (searched)` : what);
     }
-    if (j.camps.has(p.y * j.map.width + p.x)) parts.push('Your camp.');
-    if (t === Terrain.Village) parts.push('Home: your pack is safe here.');
+    if (t === Terrain.Village) parts.push('Home: warm, and your pack is safe here.');
     return parts.join(' ');
   }
 
@@ -310,7 +341,6 @@ export class BoardScene extends Scene {
     const { ui, input, assets } = this.engine;
     const j = this.j;
     ui.block(rect(0, 0, 640, TOP));
-    const preview = this.hoverReachable ? (this.hoverCost ?? 0) : 0;
     ui.draw((g) => {
       g.fillRect(0, 0, 640, TOP, PAL.night1);
       g.fillRect(0, TOP - 1, 640, 1, '#4a5590');
@@ -320,22 +350,26 @@ export class BoardScene extends Scene {
         const c = d < j.day ? PAL.night3 : d === j.day ? PAL.amber : '#3a4270';
         g.fillRect(104 + (d - 1) * 7, 9, 5, 7, c);
       }
-      g.text('Stamina', 200, 7, { color: PAL.dim, shadow: PAL.void });
-      for (let s = 0; s < JOURNEY.stamina; s++) {
-        const filled = s < j.stamina;
-        const spending = filled && s >= j.stamina - preview;
-        const blink = Math.floor(this.time * 4) % 2 === 0;
-        const fill = !filled ? PAL.night0 : spending ? (blink ? PAL.red : PAL.ember) : PAL.amber;
-        g.rect({ x: 246 + s * 13, y: 6, w: 11, h: 11 }, fill, filled ? PAL.fire : '#3a4270');
-      }
-      g.text(`${j.stamina}`, 352, 7, { color: j.stamina > 0 ? PAL.white : PAL.red, shadow: PAL.void });
+      // Warmth: amber when warm, ember, then red and blinking when the cold is close.
+      const frac = Math.max(0, j.warmth / JOURNEY.warmth);
+      const low = frac < 0.25;
+      const blink = low && Math.floor(this.time * 4) % 2 === 0;
+      g.text('Warmth', 200, 7, { color: low ? PAL.red : PAL.dim, shadow: PAL.void });
+      g.rect({ x: 246, y: 6, w: 122, h: 11 }, PAL.night0, low ? PAL.red : PAL.fire);
+      const fill = frac > 0.5 ? PAL.amber : frac > 0.25 ? PAL.ember : blink ? PAL.white : PAL.red;
+      g.fillRect(247, 7, Math.round(120 * frac), 9, fill);
+      if (this.warmingFrom) g.text('+', 372, 7, { color: PAL.amber, shadow: PAL.void });
       g.text(j.challenger.name, 634, 2, { color: PAL.copper, align: 'right', shadow: PAL.void });
       g.text(`origin ${j.fragments}/${CAIRNS}`, 634, 12, { color: j.fragments ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
     });
     const at = (r: ReturnType<typeof rect>) => pointInRect(input.mouseX, input.mouseY, r);
     if (at(rect(0, 0, 190, TOP))) ui.tooltip(`The moon has ${JOURNEY.days} days. When it ends, ${j.challenger.name} comes, and Hiillos duels it with what you bring home.`, 'hud:day', 0.2);
-    if (at(rect(196, 0, 170, TOP)))
-      ui.tooltip(`Stamina for today. Walking costs 1 (snow, field) or 2 (forest, bog, hill) per tile; actions cost 1-3. A night in the cold leaves only ${JOURNEY.coldStamina} for tomorrow.`, 'hud:stamina', 0.2);
+    if (at(rect(196, 0, 190, TOP)))
+      ui.tooltip(
+        `Warmth drains outside the village (${DRAIN[Terrain.Forest]}/s in forest, ${DRAIN[Terrain.Snow]}/s on snow, ${DRAIN[Terrain.Bog]}/s on bogs and hills). Warm up at home, by campfires, in saunas and at groves. If it runs out you collapse: carried home, half your pack lost.`,
+        'hud:warmth',
+        0.2,
+      );
     if (at(rect(440, 0, 200, TOP)))
       ui.tooltip(
         `${j.challenger.description} Weak to ${j.challenger.weaknesses.join(' and ')}.${j.challenger.resists.length ? ` Resists ${j.challenger.resists.join(' and ')}.` : ''} Origin fragments from the marked cairns power the Song of Origin.`,
@@ -363,14 +397,15 @@ export class BoardScene extends Scene {
     y += 2;
     const acts = actions(j);
     if (acts.length === 0) label('Nothing to do here.', PAL.dim);
+    let first = true;
     for (const a of acts) {
-      if (ui.button(`act:${a.id}`, rect(x + 8, y, SIDE_W - 16, 18), `${a.label} (${a.cost})`, { disabled: !a.enabled || this.busy, tooltip: a.tip })) {
-        const msgs = doAction(j, a.id);
-        playLog.event('action', { id: a.id, cost: a.cost, msgs: texts(msgs), ...journeySnap(j) });
-        this.say(msgs);
-        if (a.id === 'gather' || a.id === 'fish') this.sfx.gather();
-        else if (a.id !== 'search') this.sfx.click();
-        this.refresh();
+      const key = first && a.enabled ? ' [E]' : '';
+      if (a.enabled) first = false;
+      const r = rect(x + 8, y, SIDE_W - 16, 18);
+      if (ui.button(`act:${a.id}`, r, `${a.label} (${a.time}s)${key}`, { disabled: !a.enabled || j.busy !== null, tooltip: `${a.tip} Takes ${a.time} seconds; moving stops it.` })) this.begin(a.id);
+      if (j.busy?.id === a.id) {
+        const b = j.busy;
+        ui.draw((g) => g.fillRect(r.x + 1, r.y + r.h - 3, Math.round((r.w - 2) * (1 - b.left / b.total)), 2, PAL.amber));
       }
       y += 21;
     }
@@ -379,12 +414,7 @@ export class BoardScene extends Scene {
     y += 4;
     label('End the day', PAL.dim);
     for (const o of nightOptions(j)) {
-      const hotkey = o.kind === 'home' || o.kind === 'camp' ? 'endDay' : undefined;
-      if (ui.button(`night:${o.kind}`, rect(x + 8, y, SIDE_W - 16, 18), o.label, { disabled: !o.enabled || this.busy, tooltip: o.tip, hotkey })) {
-        if (o.kind === 'camp') this.sfx.camp();
-        else this.sfx.click();
-        this.endDayAs(o.kind);
-      }
+      if (ui.button(`night:${o.kind}`, rect(x + 8, y, SIDE_W - 16, 18), `${o.label} [R]`, { disabled: !o.enabled, tooltip: o.tip })) this.sleep(o.kind);
       y += 21;
     }
 
@@ -407,7 +437,7 @@ export class BoardScene extends Scene {
     resRow(j.home, y);
     y += 22;
     if (pointInRect(input.mouseX, input.mouseY, rect(x, packTop, SIDE_W, y - packTop)))
-      ui.tooltip("At the end of the moon the village crafts Hiillos's cards from what is home. Walk home to store your pack; if the moon ends while you're away, half the pack is lost.", 'side:pack', 0.3);
+      ui.tooltip("At the end of the moon the village crafts Hiillos's cards from what is home. Walk home to store your pack. If you collapse from the cold, or the moon ends while you're away, half the pack is lost.", 'side:pack', 0.3);
 
     // Words and verses.
     label(`Words ${j.words.length}`);
@@ -415,6 +445,20 @@ export class BoardScene extends Scene {
     const text = j.words.length ? j.words.join(', ') + (verses.length ? `. Verses: ${verses.join(', ')}.` : '.') : 'Read runestones to learn lost words. Two words make a verse.';
     const yy = y;
     ui.draw((g) => g.text(text, x + 8, yy, { color: j.words.length ? PAL.white : PAL.dim, maxWidth: SIDE_W - 16, shadow: PAL.void }));
+  }
+
+  private updatePause(): void {
+    const { ui, scenes } = this.engine;
+    const r = rect(220, 120, 200, 100);
+    ui.panel(r, { title: 'Paused' });
+    if (ui.button('resume', rect(r.x + 30, r.y + 30, 140, 20), 'Resume (Esc)', { hotkey: 'confirm' })) {
+      this.paused = false;
+      playLog.event('resume');
+    }
+    if (ui.button('quit', rect(r.x + 30, r.y + 60, 140, 20), 'Leave this moon')) {
+      playLog.event('journey.abandon', journeySnap(this.j));
+      scenes.reset(new TitleScene(this.seed));
+    }
   }
 
   private updateMoonEnd(): void {
@@ -456,15 +500,13 @@ export class BoardScene extends Scene {
     const sw = Math.min(MAP_W + CELL, this.board.width - sx);
     const sh = Math.min(MAP_H + CELL, this.board.height - sy);
     if (sw > 0 && sh > 0) g.image(this.board, sx, sy, sw, sh, sx, sy);
-    for (const s of m.sites) if (j.fog.isKnown(s.pos.x, s.pos.y)) drawSite(g, assets, s.kind, s.pos.x * CELL, s.pos.y * CELL, s.searched);
-    for (const i of j.camps) drawCampfire(g, (i % m.width) * CELL, Math.floor(i / m.width) * CELL, this.time);
+    for (const s of m.sites) if (j.fog.isKnown(s.pos.x, s.pos.y)) drawSite(g, assets, s.kind, s.pos.x * CELL, s.pos.y * CELL, s.searched, this.time);
 
-    // What can be gathered where (today's reach and the hovered tile; the tooltip covers the rest).
+    // What can be gathered where: on the tiles in sight, and the hovered one.
     for (let y = vis.y0; y <= vis.y1; y++)
       for (let x = vis.x0; x <= vis.x1; x++) {
-        if (!j.fog.isKnown(x, y)) continue;
         const hovered = this.hover?.x === x && this.hover.y === y;
-        if (!hovered && !this.reach.cost.has(y * m.width + x)) continue;
+        if (!hovered && j.fog.get(x, y) !== FogState.Visible) continue;
         const res = tileResource(j, { x, y });
         if (!res) continue;
         const bx = x * CELL + 14;
@@ -474,22 +516,32 @@ export class BoardScene extends Scene {
         g.text(`${res.amount}`, bx + 11, by + 1, { color: PAL.white });
       }
 
-    // Today's reach and the hovered path.
-    if (!this.busy && !j.moonOver) {
-      for (const [i, cost] of this.reach.cost) {
-        if (cost === 0) continue;
-        g.withAlpha(0.3 + 0.12 * Math.sin(this.time * 3), () => g.strokeRect((i % m.width) * CELL + 1, Math.floor(i / m.width) * CELL + 1, CELL - 2, CELL - 2, PAL.amber));
-      }
-      if (this.hoverPath) for (const p of this.hoverPath) {
-        g.fillRect(p.x * CELL + 13, p.y * CELL + 13, 6, 6, PAL.void);
-        g.fillRect(p.x * CELL + 14, p.y * CELL + 14, 4, 4, PAL.fire);
-      }
+    // The click route.
+    if (j.route) for (const p of j.route) {
+      g.fillRect(p.x * CELL + 14, p.y * CELL + 14, 4, 4, PAL.void);
+      g.fillRect(p.x * CELL + 15, p.y * CELL + 15, 2, 2, PAL.fire);
     }
-    if (this.hover && j.fog.isKnown(this.hover.x, this.hover.y)) g.strokeRect(this.hover.x * CELL, this.hover.y * CELL, CELL, CELL, this.hoverReachable ? PAL.white : PAL.dim);
+    if (this.hover && j.fog.isKnown(this.hover.x, this.hover.y)) g.strokeRect(this.hover.x * CELL, this.hover.y * CELL, CELL, CELL, passable(j, this.hover.x, this.hover.y) ? PAL.white : PAL.dim);
 
-    // The apprentice.
-    const moving = this.busy || this.tokenX !== j.pos.x * CELL || this.tokenY !== j.pos.y * CELL;
-    drawCharacter(g, assets.image('apprentice'), this.tokenX + 8, this.tokenY + 8, this.facing, { walkFrame: moving ? Math.floor(this.time * 8) : 0 });
+    // Wolves (only when in sight).
+    const wolfImg = assets.image('wolves');
+    for (const t of j.threats) {
+      if (t.kind !== 'wolf' || j.fog.get(Math.floor(t.x), Math.floor(t.y)) !== FogState.Visible) continue;
+      const frame = t.state === 'roam' ? Math.floor(this.time * 3) % 2 : Math.floor(this.time * 8) % 2;
+      const left = t.state === 'chase' ? j.at.x < t.x : t.tx < t.x;
+      g.image(wolfImg, frame * 14, 0, 14, 13, Math.round(t.x * CELL - 14), Math.round(t.y * CELL - 18), { scale: 2, flipX: left });
+    }
+
+    // The apprentice, flashing when hurt, with a progress bar over the head while working.
+    const ax = Math.round(j.at.x * CELL - 8);
+    const ay = Math.round(j.at.y * CELL - 13);
+    const flash = this.hurt > 0 && Math.floor(this.time * 20) % 2 === 0;
+    drawCharacter(g, assets.image('apprentice'), ax, ay, this.facing, { walkFrame: this.moving ? Math.floor(this.time * 8) : 0 }, { alpha: flash ? 0.4 : 1 });
+    if (j.busy) {
+      const done = 1 - j.busy.left / j.busy.total;
+      g.fillRect(ax - 2, ay - 6, 20, 4, PAL.void);
+      g.fillRect(ax - 1, ay - 5, Math.round(18 * done), 2, PAL.amber);
+    }
 
     // Fog: unknown is black, remembered-but-not-seen is dimmed.
     for (let y = vis.y0; y <= vis.y1; y++)
@@ -500,23 +552,30 @@ export class BoardScene extends Scene {
       }
     g.popOffset();
 
-    // Night: dark except near fire and the apprentice's torch.
+    // Night: dark except near fire, the wisps and the apprentice's torch.
     const scr = (wx: number, wy: number) => {
       const s = cam.worldToScreen(wx, wy);
       return { x: s.x, y: s.y + TOP };
     };
     const lights: Light[] = [];
-    const tok = scr(this.tokenX + 16, this.tokenY + 14);
+    const tok = scr(j.at.x * CELL, j.at.y * CELL - 4);
     lights.push({ x: tok.x, y: tok.y, radius: 62 + (Math.floor(this.time * 7) % 2) * 2, intensity: 0.95 });
     const v = scr(m.village.x * CELL + 16, m.village.y * CELL + 12);
     lights.push({ x: v.x, y: v.y, radius: 72, intensity: 0.9 });
-    for (const i of j.camps) {
-      const c = scr((i % m.width) * CELL + 16, Math.floor(i / m.width) * CELL + 20);
-      lights.push({ x: c.x, y: c.y, radius: 50, intensity: 0.85 });
+    for (const s of m.sites) {
+      if ((s.kind !== 'fire' && s.kind !== 'sauna') || !j.fog.isKnown(s.pos.x, s.pos.y)) continue;
+      const c = scr(s.pos.x * CELL + 16, s.pos.y * CELL + 18);
+      const flicker = (Math.floor(this.time * 6 + s.pos.x) % 2) * 2;
+      lights.push({ x: c.x, y: c.y, radius: (s.kind === 'fire' ? JOURNEY.fireRadius * CELL : 40) + flicker, intensity: 0.85 });
+    }
+    for (const t of j.threats) {
+      if (t.kind !== 'wisp' || t.state === 'out' || !j.fog.isKnown(Math.floor(t.x), Math.floor(t.y))) continue;
+      const c = scr(t.x * CELL, t.y * CELL);
+      lights.push({ x: c.x, y: c.y, radius: 26 + Math.round(Math.sin(this.time * 5 + t.home.x) * 3), intensity: 0.6 });
     }
     this.light.render(g, PAL.night, NIGHT, lights);
 
-    // Landmarks shine through the dark: the cairns the omen showed.
+    // Over the dark: the cairns the omen showed, and the wisps' own glow.
     g.pushOffset(cam.renderX, cam.renderY - TOP);
     for (const s of m.sites) {
       if (s.kind !== 'cairn' || s.searched) continue;
@@ -527,7 +586,29 @@ export class BoardScene extends Scene {
       g.fillRect(cx - 2, cy - 2, 5, 5, PAL.gold);
       g.pixel(cx, cy, PAL.white);
     }
+    for (const t of j.threats) {
+      if (t.kind !== 'wisp' || t.state === 'out' || !j.fog.isKnown(Math.floor(t.x), Math.floor(t.y))) continue;
+      const wx = Math.round(t.x * CELL);
+      const wy = Math.round(t.y * CELL + Math.sin(this.time * 4 + t.home.y) * 3);
+      g.withAlpha(0.35, () => g.fillRect(wx - 4, wy - 4, 9, 9, PAL.ice));
+      g.fillRect(wx - 2, wy - 2, 5, 5, PAL.ice);
+      g.fillRect(wx - 1, wy - 1, 3, 3, PAL.white);
+    }
     g.popOffset();
+
+    // Low warmth: frost creeps in from the edges.
+    const cold = 1 - j.warmth / (JOURNEY.warmth * 0.3);
+    if (cold > 0 && !j.moonOver)
+      g.withAlpha(Math.min(0.5, cold * 0.5), () => {
+        for (let i = 0; i < 4; i++) {
+          const k = 10 - i * 2;
+          g.fillRect(0, TOP + i * k, MAP_W, k, PAL.ice);
+          g.fillRect(0, 360 - (i + 1) * k, MAP_W, k, PAL.ice);
+          g.fillRect(i * k, TOP, k, MAP_H, PAL.ice);
+          g.fillRect(MAP_W - (i + 1) * k, TOP, k, MAP_H, PAL.ice);
+        }
+      });
+    if (this.hurt > 0) g.withAlpha(this.hurt * 0.5, () => g.fillRect(0, TOP, MAP_W, MAP_H, PAL.ice));
 
     // Messages over the bottom of the map.
     const shown = this.messages.filter((msg) => msg.age < 10);
