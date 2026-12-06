@@ -55,7 +55,7 @@ export class TitleScene extends Scene {
     this.light = new LightLayer(width, height);
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     this.music = new Kantele(this.seed);
-    this.engine.audio.playMusic(null);
+    this.engine.music.play(null);
     this.engine.debug.watch('seed', () => this.seed);
     this.saved = loadCampaign();
   }
@@ -65,7 +65,7 @@ export class TitleScene extends Scene {
   }
 
   override resume(): void {
-    this.engine.audio.playMusic(null);
+    this.engine.music.play(null);
     this.engine.debug.watch('seed', () => this.seed);
   }
 
@@ -133,23 +133,32 @@ export class TitleScene extends Scene {
   private updateCredits(): void {
     const { ui, gfx, width } = this.engine;
     const font = gfx.font;
-    const w = 520;
-    const textW = w - 32;
+    // Two columns (the credits outgrew one screen with the v0.8 audio): sections fill the left one until it holds
+    // about half.
+    const w = 620;
+    const textW = (w - 48) / 2;
     const height = (s: string) => font.metrics.blockHeight(font.wrap(s, textW).length);
-    const h = CREDITS.reduce((sum, s) => sum + 14 + s.lines.reduce((a, l) => a + height(l) + 3, 0) + 6, 0) + 64;
+    const sectionH = CREDITS.map((s) => 14 + s.lines.reduce((a, l) => a + height(l) + 3, 0) + 6);
+    const total = sectionH.reduce((a, b) => a + b, 0);
+    let split = 0;
+    for (let acc = 0; split < CREDITS.length && acc + sectionH[split]! / 2 < total / 2; split++) acc += sectionH[split]!;
+    const colH = (from: number, to: number) => sectionH.slice(from, to).reduce((a, b) => a + b, 0);
+    const h = Math.max(colH(0, split), colH(split, CREDITS.length)) + 64;
     const r = rect(Math.round((width - w) / 2), Math.max(8, Math.round((360 - h) / 2)), w, h);
     ui.panel(r, { title: 'Credits' });
     ui.draw((g) => {
       let y = r.y + 26;
-      for (const s of CREDITS) {
-        g.text(s.heading, r.x + 16, y, { color: PAL.gold, shadow: PAL.void });
+      CREDITS.forEach((s, i) => {
+        if (i === 0 || i === split) y = r.y + 26;
+        const x = r.x + 16 + (i < split ? 0 : textW + 16);
+        g.text(s.heading, x, y, { color: PAL.gold, shadow: PAL.void });
         y += 14;
         for (const l of s.lines) {
-          g.text(l, r.x + 16, y, { color: PAL.white, maxWidth: textW, shadow: PAL.void });
+          g.text(l, x, y, { color: PAL.white, maxWidth: textW, shadow: PAL.void });
           y += height(l) + 3;
         }
         y += 6;
-      }
+      });
     });
     if (ui.button('credits:close', rect(r.x + w / 2 - 60, r.y + h - 28, 120, 20), 'Close', { hotkey: 'cancel' })) {
       this.sfx.back();

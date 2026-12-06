@@ -57,6 +57,34 @@ describe('Assets', () => {
     const a = new Assets(fetchers('bad'));
     await expect(a.load({ images: { broken: 'bad.png' } })).rejects.toThrow(/"broken"/);
   });
+
+  it('streams music on first use, keeps only the most recently used, and retries a failure', async () => {
+    const fetched: string[] = [];
+    let fail = true;
+    const a = new Assets({
+      ...fetchers(null),
+      audio: async (url) => {
+        fetched.push(url);
+        if (url.includes('bad') && fail) throw new Error('404');
+        return { url } as unknown as AudioBuffer;
+      },
+    });
+    a.maxStreams = 2;
+    await a.load({ streams: { one: '1.ogg', two: '2.ogg', three: '3.ogg', bad: 'bad.ogg' } });
+    expect(fetched).toEqual([]);
+    await a.stream('one');
+    await a.stream('two');
+    await a.stream('one');
+    expect(fetched).toEqual(['1.ogg', '2.ogg']);
+    await a.stream('three');
+    expect(a.streams).toEqual(['one', 'three']);
+    await a.stream('two');
+    expect(fetched).toEqual(['1.ogg', '2.ogg', '3.ogg', '2.ogg']);
+    await expect(a.stream('bad')).rejects.toThrow(/"bad"/);
+    fail = false;
+    await expect(a.stream('bad')).resolves.toEqual({ url: 'bad.ogg' });
+    expect(() => a.stream('nope')).toThrow(/not in the manifest/);
+  });
 });
 
 describe('animationFrame', () => {

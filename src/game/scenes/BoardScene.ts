@@ -9,7 +9,7 @@ import { Scene } from '../../engine/scene';
 import { bakeBoard, CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawSite, drawVillageBuildings, type IconKey } from '../art';
 import { CARDS, RESOURCES, VERSES, versesFromWords } from '../data/cards';
 import { PROLOGUE_END, SPEAKERS } from '../data/story';
-import { startWind } from '../music';
+import { boardTrack, startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
@@ -188,7 +188,7 @@ export class BoardScene extends Scene {
         ]);
       this.showBanner(journey.moon === 1 ? `Day 1 of ${JOURNEY.days}` : journey.moon === 4 ? "Act II: Words of the Deep" : `Moon ${journey.moon}`);
     }
-    this.engine.audio.playMusic(this.engine.assets.sound('musicBoard'), 2);
+    this.engine.music.play(this.prologue ? 'mystical' : boardTrack(this.j.moon), 2);
     this.wind = startWind(this.engine.audio);
     const d = this.engine.debug;
     d.watch('seed', () => this.seed);
@@ -461,6 +461,7 @@ export class BoardScene extends Scene {
           playLog.event('action.cancel', { id: e.id, ...journeySnap(j) });
           break;
         case 'chased':
+          this.sfx.howl();
           // The full advice once per campaign (the fourth playtest saw it every day); after that, a line in the log.
           if (firstTime(this.campaign, 'wolf'))
             this.say([{ text: 'A wolf has your scent! Wave your torch (F) to drive it off for the night. It costs warmth and stops what you are doing. On open snow you can also outrun them.', tone: 'story' }]);

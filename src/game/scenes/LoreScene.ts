@@ -39,6 +39,7 @@ export class LoreScene extends Scene {
 
   override enter(): void {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
+    this.sfx.bookOpen();
     playLog.event('lore.open', { ...loreProgress(lore), tale: [...lore.tale] });
     // Open at the first chapter with something new in it (the v0.8 playtest asked to see what is new).
     this.chapter = Math.max(0, this.chapters.findIndex((ch) => this.isNew(ch)));
@@ -124,7 +125,7 @@ export class LoreScene extends Scene {
     }
 
     if (ui.button('close', rect(r.x + r.w / 2 - 60, r.y + r.h - 26, 120, 18), 'Close (Esc)', { hotkey: 'cancel' }) || (input.pressed('confirm') && !pointInRect(input.mouseX, input.mouseY, r))) {
-      this.sfx.click();
+      this.sfx.bookClose();
       playLog.event('lore.close');
       this.close();
     }
@@ -142,12 +143,12 @@ export class LoreScene extends Scene {
     this.chapter = i;
     markRead(this.keys(this.chapters[i]!));
     this.page = 0;
-    this.sfx.click();
+    this.sfx.page();
   }
 
   private turn(by: number): void {
     this.page += by;
-    this.sfx.click();
+    this.sfx.page();
   }
 
   render(g: Gfx): void {

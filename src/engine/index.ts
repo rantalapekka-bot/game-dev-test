@@ -14,6 +14,7 @@ export * from './scene';
 export * from './ui';
 export * from './assets';
 export * from './audio';
+export * from './jukebox';
 export * from './save';
 export * from './debug';
 export * from './engine';

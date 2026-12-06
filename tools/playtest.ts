@@ -650,6 +650,16 @@ try {
     await page.keyboard.press('Enter');
   }
   await page.waitForTimeout(300);
+  // The music streams: the fall's lament is asked for, and loads (a failed fetch fails the playtest anyway).
+  const music = await page.evaluate(async () => {
+    const e = window.__game!.engine;
+    const buffer = e.music.current ? await e.assets.stream(e.music.current) : null;
+    return { current: e.music.current, kept: e.assets.streams, decoded: buffer !== null };
+  });
+  if (music.current !== 'lament') problems.push(`[music] the fall plays ${music.current}, not the lament`);
+  if (!music.decoded) problems.push('[music] the lament did not decode');
+  if (music.kept.length > 3) problems.push(`[music] ${music.kept.length} tracks kept decoded: ${music.kept.join(', ')}`);
+  console.log(`  music: ${music.current}; decoded: ${music.kept.join(', ')}`);
   await shot(page, '26b-fall');
   await page.keyboard.press('Enter');
   await waitScene(page, 'Title').catch(() => problems.push('[fall] the fall did not end at the title'));

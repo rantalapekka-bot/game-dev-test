@@ -1,5 +1,15 @@
 import type { AudioSystem, LoopHandle } from '../engine/audio';
 import { Rng } from '../engine/rng';
+import type { MusicKey } from './assets';
+
+/**
+ * Which recorded track plays where (the v0.8 audio round). The board changes with the moon, the duel with the act;
+ * the village has its own tune, an act ends to candlelight and a fall to a lament. The title and the workshop keep
+ * the kantele generated below.
+ */
+export const BOARD_MUSIC: readonly MusicKey[] = ['mystical', 'darkForest', 'mystical', 'boat', 'darkForest', 'boat'];
+export const boardTrack = (moon: number): MusicKey => BOARD_MUSIC[(Math.max(1, moon) - 1) % BOARD_MUSIC.length]!;
+export const duelTrack = (act: number): MusicKey => (act >= 2 ? 'fight2' : 'fight');
 
 /**
  * Music and ambience generated in code (ours, no third-party files).
@@ -112,4 +122,27 @@ export function startWind(audio: AudioSystem, volume = 0.12): LoopHandle {
   if (!ctx) return { stop: () => {} };
   windBuffer ??= audio.makeBuffer(windSamples(ctx.sampleRate));
   return audio.loop(windBuffer, { volume, fade: 2 });
+}
+
+/**
+ * A distant wolf's howl, generated (no recorded howl long enough was found under a free license): a voice that rises,
+ * holds with a slow waver, and falls away, with two overtones and a little breath. Pure, so it can be tested.
+ */
+export function howlSamples(sampleRate: number, seconds = 2.4, seed = 3): Float32Array {
+  const out = new Float32Array(Math.floor(sampleRate * seconds));
+  let x = seed >>> 0 || 1;
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sampleRate;
+    // Pitch: up from 280 Hz to 560 in half a second, waver, then down to 380 Hz.
+    const rise = Math.min(1, t / 0.5);
+    const fall = Math.max(0, (t - 1.5) / (seconds - 1.5));
+    const freq = 280 + 280 * (1 - (1 - rise) ** 2) - 180 * fall ** 1.5 + 8 * Math.sin(2 * Math.PI * 5.5 * t) * rise;
+    phase += (2 * Math.PI * freq) / sampleRate;
+    const amp = Math.min(1, t / 0.25) * Math.min(1, (seconds - t) / 0.7);
+    x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+    const breath = ((x / 0xffffffff) * 2 - 1) * 0.04;
+    out[i] = amp * (0.6 * Math.sin(phase) + 0.18 * Math.sin(2 * phase) + 0.07 * Math.sin(3 * phase) + breath);
+  }
+  return out;
 }

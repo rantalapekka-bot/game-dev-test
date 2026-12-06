@@ -29,6 +29,7 @@ export class GrowScene extends Scene {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     this.panel = new HiillosPanel(this.c, this.sfx);
     this.panel.flashLevel = 2;
+    this.sfx.levelUp();
     playLog.event('grow.start', { level: levelOf(this.c.hiillos.xp), points: talentPoints(this.c.hiillos), talents: [...this.c.hiillos.talents] });
   }
 

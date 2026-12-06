@@ -5,7 +5,8 @@ import { CREDITS } from '../src/game/data/credits';
 describe('the credits', () => {
   it('credit every third-party pack in ASSETS.md, with its authors and license', () => {
     const register = readFileSync('ASSETS.md', 'utf8');
-    const table = register.split('## Original third-party files')[1]!.split('\n## ')[0]!;
+    const section = (heading: string) => register.split(heading)[1]!.split('\n## ')[0]!;
+    const table = section('## Original third-party files') + section('## Third-party files we changed');
     const rows = table
       .split('\n')
       .filter((l) => l.startsWith('|') && !l.startsWith('| Asset') && !l.startsWith('|---'))

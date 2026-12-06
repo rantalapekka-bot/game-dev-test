@@ -6,6 +6,11 @@ export interface AssetManifest {
   images?: Record<string, string>;
   audio?: Record<string, string>;
   json?: Record<string, string>;
+  /**
+   * Long audio (music) that is not loaded up front: each is fetched and decoded the first time it is asked for
+   * (`stream`), and only the few most recently used stay decoded. A decoded minute of stereo music is about 20 MB.
+   */
+  streams?: Record<string, string>;
 }
 
 /** How each kind of file is fetched. Injectable so the loader can be tested without a browser. */
@@ -30,6 +35,11 @@ export class Assets {
   private images = new Map<string, HTMLImageElement>();
   private sounds = new Map<string, AudioBuffer | null>();
   private data = new Map<string, unknown>();
+  private streamUrls = new Map<string, string>();
+  /** Decoded (or decoding) streams, the most recently used last. */
+  private streamed = new Map<string, Promise<AudioBuffer | null>>();
+  /** How many streams stay decoded at once. */
+  maxStreams = 3;
   loaded = 0;
   total = 0;
 
@@ -66,7 +76,32 @@ export class Assets {
     add(manifest.images, (u) => this.fetchers.image(u), this.images);
     add(manifest.audio, (u) => this.fetchers.audio(u), this.sounds);
     add(manifest.json, (u) => this.fetchers.json(u), this.data);
+    for (const [key, path] of Object.entries(manifest.streams ?? {})) this.streamUrls.set(key, this.baseUrl + encodeURI(path));
     await Promise.all(jobs);
+  }
+
+  /**
+   * A streamed sound, fetched and decoded on first use. Forgets the least recently used once more than
+   * `maxStreams` are kept. A failed load rejects with an AssetError and is tried again next time.
+   */
+  stream(key: string): Promise<AudioBuffer | null> {
+    const url = this.streamUrls.get(key);
+    if (!url) throw new Error(`Stream not in the manifest: ${key}`);
+    let p = this.streamed.get(key);
+    if (p) this.streamed.delete(key);
+    else
+      p = this.fetchers.audio(url).catch((err: unknown) => {
+        this.streamed.delete(key);
+        throw new AssetError(key, url, err);
+      });
+    this.streamed.set(key, p);
+    while (this.streamed.size > this.maxStreams) this.streamed.delete(this.streamed.keys().next().value!);
+    return p;
+  }
+
+  /** The streams decoded or decoding now, least recently used first (for tests and the debug overlay). */
+  get streams(): string[] {
+    return [...this.streamed.keys()];
   }
 
   image(key: string): HTMLImageElement {

@@ -8,6 +8,7 @@ import { cardById, HERO, type CardDef, type FoeMove, type Tag } from '../data/ca
 import { lore } from '../lore';
 import { CHALLENGER_TALK } from '../data/talk';
 import { PAL } from '../palette';
+import { duelTrack } from '../music';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
 import {
@@ -128,7 +129,8 @@ export class DuelScene extends Scene {
     this.enqueue('start', events);
     this.light = new LightLayer(this.engine.width, this.engine.height);
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
-    this.engine.audio.playMusic(this.engine.assets.sound('musicDuel'), 1.5);
+    this.engine.music.play(duelTrack(this.input.challenger.act), 1.5);
+    this.sfx.shuffle();
     this.engine.debug.watch('duel', () => `round ${this.state.round} hero ${this.state.hero.hp} foe ${this.state.foe.hp} ${this.state.outcome}`);
   }
 
@@ -179,6 +181,7 @@ export class DuelScene extends Scene {
         this.say(c.name);
         if (c.source === 'verse') this.sfx.verse();
         else if (c.source === 'origin') this.sfx.origin();
+        else this.sfx.cardPlay();
         if (c.effects.some((x) => x.kind === 'damage' || x.kind === 'origin')) this.heroLunge = 1;
         break;
       }
@@ -223,10 +226,8 @@ export class DuelScene extends Scene {
       case 'foeMove':
         s.foeBlock = 0;
         this.say(`${this.state.challenger.name}: ${e.move.name}`);
-        if (e.move.effects.some((x) => x.kind === 'attack' || x.kind === 'echo')) {
-          this.foeLunge = 1;
-          this.sfx.foeAttack();
-        }
+        if (e.move.effects.some((x) => x.kind === 'attack' || x.kind === 'echo')) this.foeLunge = 1;
+        this.sfx.foeMove(this.state.challenger.id, e.move);
         break;
       case 'stunned':
         s.foeBlock = 0;
@@ -236,6 +237,7 @@ export class DuelScene extends Scene {
         this.intent = e.move;
         break;
       case 'draw':
+        if (e.cards.length) this.sfx.cardDraw();
         break;
       case 'end':
         if (e.outcome === 'won') this.sfx.win();

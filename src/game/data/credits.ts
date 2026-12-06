@@ -21,10 +21,21 @@ export const CREDITS: readonly CreditSection[] = [
     lines: ['Ninja Adventure Asset Pack by Pixel-boy and AAA (CC0), pixel-boy.itch.io/ninja-adventure-asset-pack'],
   },
   {
+    heading: 'Music',
+    lines: [
+      '"Iced Village" by TAD (CC-BY 4.0), opengameart.org/content/iced-village, re-encoded',
+      '"And the Candles Burned Low Deep into the Night" by Elyvilon, from Full Moon Over Yuletide Eve (CC-BY 4.0), on opengameart.org, re-encoded',
+    ],
+  },
+  {
+    heading: 'Sound effects',
+    lines: ['Casino Audio and RPG Audio by Kenney (CC0), kenney.nl', '"4 dry snow steps" by Iwan "qubodup" Gabovitch (CC0), opengameart.org/content/4-dry-snow-steps, made louder'],
+  },
+  {
     heading: 'Made for this game',
     lines: [
       "Hiisi's elk (from the pack's horse), Old Hilja's hut (from the pack's house), the Swan of Tuonela, the Pike's Mother, the singing stone and the map pieces: drawn in code",
-      'The kantele music, wind, footsteps and chimes: synthesised in the browser',
+      "The kantele music, wind, chimes and the wolf's howl: synthesised in the browser",
       'The pixel font: made by hand',
     ],
   },

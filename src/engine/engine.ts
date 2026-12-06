@@ -1,5 +1,6 @@
 import { Assets, browserFetchers } from './assets';
 import { AudioSystem } from './audio';
+import { Jukebox } from './jukebox';
 import { DebugOverlay } from './debug';
 import { BitmapFont } from './font';
 import { Gfx } from './gfx';
@@ -35,6 +36,8 @@ export class Engine {
   readonly ui: Ui;
   readonly audio = new AudioSystem();
   readonly assets: Assets;
+  /** Streamed music by key (see Assets.stream). */
+  readonly music: Jukebox;
   readonly scenes: SceneStack;
   readonly debug = new DebugOverlay();
   readonly loop: GameLoop;
@@ -69,6 +72,7 @@ export class Engine {
       browserFetchers(() => this.audio.context()),
       cfg.assetBase ?? (import.meta.env?.BASE_URL || './'),
     );
+    this.music = new Jukebox(this.audio, this.assets);
     this.scenes = new SceneStack(this);
     this.loop = new GameLoop(
       {

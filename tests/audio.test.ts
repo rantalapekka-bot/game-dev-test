@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { Assets } from '../src/engine/assets';
 import { pluckSamples } from '../src/engine/audio';
 import type { AudioSystem } from '../src/engine/audio';
-import { Kantele, windSamples } from '../src/game/music';
+import { boardTrack, duelTrack, howlSamples, Kantele, windSamples } from '../src/game/music';
+import { MUSIC, SOUNDS } from '../src/game/assets';
+import { existsSync } from 'fs';
 
 /** Rough pitch estimate: the lag with the strongest self-similarity. */
 function period(s: Float32Array, min: number, max: number): number {
@@ -58,5 +60,27 @@ describe('asset urls', () => {
     const a = new Assets({ image: async (u) => (urls.push(u), {} as HTMLImageElement), audio: async () => null, json: async () => ({}) }, './');
     await a.load({ images: { x: 'a b/Hit & Impact.png' } });
     expect(urls).toEqual(['./a%20b/Hit%20&%20Impact.png']);
+  });
+});
+
+describe('the recorded music and sounds', () => {
+  it('every file in the manifest is on disk', () => {
+    for (const path of [...Object.values(MUSIC), ...Object.values(SOUNDS)]) expect(existsSync(`public/${path}`), path).toBe(true);
+  });
+  it('the board changes tune with the moon, and the duel with the act', () => {
+    expect([1, 2, 3, 4, 5, 6].map(boardTrack)).toEqual(['mystical', 'darkForest', 'mystical', 'boat', 'darkForest', 'boat']);
+    expect(boardTrack(0)).toBe('mystical');
+    expect(boardTrack(7)).toBe('mystical');
+    expect([duelTrack(1), duelTrack(2), duelTrack(3)]).toEqual(['fight', 'fight2', 'fight2']);
+  });
+  it('the howl rises and falls, stays in range, and is the same every time', () => {
+    const h = howlSamples(8000);
+    expect(h.length).toBe(Math.floor(8000 * 2.4));
+    expect(Math.max(...h.map(Math.abs))).toBeLessThanOrEqual(1);
+    expect(howlSamples(8000)).toEqual(h);
+    // Quiet at both ends, loud in the middle.
+    const rms = (a: Float32Array) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+    expect(rms(h.slice(0, 400))).toBeLessThan(rms(h.slice(8000, 8400)));
+    expect(rms(h.slice(-400))).toBeLessThan(rms(h.slice(8000, 8400)));
   });
 });

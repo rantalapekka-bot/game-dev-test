@@ -1,13 +1,23 @@
 import type { Assets } from '../engine/assets';
 import type { AudioSystem } from '../engine/audio';
+import type { FoeMove } from './data/cards';
 import type { SoundKey } from './assets';
-import { kanteleFlourish } from './music';
+import { howlSamples, kanteleFlourish } from './music';
+
+const SNOW: SoundKey[] = ['snow1', 'snow2', 'snow3', 'snow4'];
+const CARDS: SoundKey[] = ['cardPlace1', 'cardPlace2', 'cardPlace3'];
+const PAGES: SoundKey[] = ['bookFlip1', 'bookFlip2', 'bookFlip3'];
+
+let howlBuffer: AudioBuffer | null = null;
 
 /**
- * Sound effects: recorded sounds from the Ninja Adventure pack (CC0) where they fit, and generated ones
- * (synth and plucked kantele) where they don't.
+ * Sound effects: recorded sounds from the Ninja Adventure pack, Kenney's packs and qubodup's snow steps (all CC0)
+ * where they fit, and generated ones (synth, plucked kantele, the wolf's howl) where they don't.
  */
 export class Sfx {
+  /** Turns through the variants of a sound, so a step or a card never repeats the same sample twice running. */
+  private turn = 0;
+
   constructor(
     private readonly audio: AudioSystem,
     private readonly assets: Assets,
@@ -17,15 +27,21 @@ export class Sfx {
     this.audio.play(this.assets.sound(key), { volume, rate });
   }
 
+  /** One of a set of variants, a little detuned each time. */
+  private vary(keys: SoundKey[], volume: number): void {
+    this.turn++;
+    this.play(keys[this.turn % keys.length]!, volume, 0.94 + 0.04 * (this.turn % 4));
+  }
+
   click(): void {
     this.play('accept', 0.6);
   }
   back(): void {
     this.play('cancel', 0.6);
   }
-  /** Footstep in snow (generated). */
+  /** A footstep in dry snow. */
   step(): void {
-    this.audio.synth({ wave: 'noise', freq: 1400, freqEnd: 700, duration: 0.08, volume: 0.2 });
+    this.vary(SNOW, 0.35);
   }
   gather(): void {
     this.play('coin', 0.5);
@@ -39,6 +55,31 @@ export class Sfx {
   }
   camp(): void {
     this.play('fire', 0.25);
+  }
+  /** Stepping into a building. */
+  door(): void {
+    this.play('door', 0.5);
+  }
+  levelUp(): void {
+    this.play('levelUp', 0.7);
+  }
+  bookOpen(): void {
+    this.play('bookOpen', 0.6);
+  }
+  bookClose(): void {
+    this.play('bookClose', 0.6);
+  }
+  page(): void {
+    this.vary(PAGES, 0.55);
+  }
+  shuffle(): void {
+    this.play('cardShuffle', 0.6);
+  }
+  cardPlay(): void {
+    this.vary(CARDS, 0.6);
+  }
+  cardDraw(): void {
+    this.play('cardSlide', 0.45);
   }
   hit(heavy = false): void {
     this.play(heavy ? 'impact' : 'hit', 0.7);
@@ -55,8 +96,21 @@ export class Sfx {
   origin(): void {
     this.play('spirit', 0.8);
   }
-  foeAttack(): void {
-    this.play('slash', 0.6);
+  /** A wolf's howl, far off. */
+  howl(volume = 0.35): void {
+    const ctx = this.audio.context();
+    if (!ctx) return;
+    howlBuffer ??= this.audio.makeBuffer(howlSamples(ctx.sampleRate));
+    this.audio.play(howlBuffer, { volume, rate: 0.96 + 0.04 * (this.turn++ % 3) });
+  }
+  /** The challenger's move, in its own voice where it has one. */
+  foeMove(foe: string, move: FoeMove): void {
+    const attacks = move.effects.some((x) => x.kind === 'attack' || x.kind === 'echo');
+    if (move.effects.some((x) => x.kind === 'fever')) this.play('strange', 0.6);
+    else if ((foe === 'wolves' || foe === 'hounds') && move.effects.some((x) => x.kind === 'strength')) this.howl(0.5);
+    else if (foe === 'swan' && attacks) this.play('wings', 0.6);
+    else if ((foe === 'pike-mother' || foe === 'iku-turso') && attacks) this.play('water', 0.6);
+    else if (attacks) this.play('slash', 0.6);
   }
   win(): void {
     this.play('success', 0.8);

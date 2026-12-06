@@ -55,6 +55,7 @@ export class VisitScene extends Scene {
 
   override enter(): void {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
+    this.engine.music.play(this.ending === 'fall' ? 'lament' : 'candles', 2);
     if (this.ending !== 'fall') recordTale(this.ending === 'act1' ? 'vipunen' : 'sampo');
     playLog.event('visit', { who: this.ending === 'act1' ? 'vainamoinen' : 'fire', ending: this.ending, results: [...this.c.results], origin: [...this.c.origin] });
   }

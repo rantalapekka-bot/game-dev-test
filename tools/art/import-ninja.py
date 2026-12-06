@@ -116,6 +116,10 @@ FILES = [
     # Music (the generated kantele music is in src/game/music.ts).
     'Audio/Musics/13 - Mystical.ogg',
     'Audio/Musics/17 - Fight.ogg',
+    'Audio/Musics/37 - Dark Forest.ogg',
+    'Audio/Musics/39 - Boat.ogg',
+    'Audio/Musics/34  - Fight.ogg',
+    'Audio/Musics/29 - Lament.ogg',
     # Sound effects.
     'Audio/Sounds/Menu/Accept.wav',
     'Audio/Sounds/Menu/Cancel.wav',
@@ -131,6 +135,10 @@ FILES = [
     'Audio/Jingles/Success1.wav',
     'Audio/Jingles/GameOver.wav',
     'Audio/Jingles/Secret1.wav',
+    'Audio/Jingles/LevelUp1.wav',
+    'Audio/Sounds/Creature/Wings.wav',
+    'Audio/Sounds/Elemental/Water2.wav',
+    'Audio/Sounds/Magic & Skill/Strange.wav',
 ]
 
 

@@ -9,8 +9,8 @@ it goes along the way, including what worked, what didn't and where the AI neede
 
 > Status: **prototype v0.8, Acts I and II.** Six moons: explore a random map in real time, build up the village of
 > Väinölä, craft cards in the workshop, and duel each moon's challenger. A lost duel ends the run; what you learned stays
-> in the lore book. Act III, the last, comes later. 640×360, with art and sound from the Ninja Adventure pack (CC0) plus
-> our own generated pieces. See [docs/PLAN.md](docs/PLAN.md) and [the screenshots by version](docs/screenshots/).
+> in the lore book. Act III, the last, comes later. 640×360, with art and sound from the Ninja Adventure pack (CC0),
+> music by TAD and Elyvilon (CC-BY 4.0), sounds by Kenney and qubodup (CC0), plus our own generated pieces. See [docs/PLAN.md](docs/PLAN.md) and [the screenshots by version](docs/screenshots/).
 
 **The game:** *Songs of Origin*. Louhi has stolen the sun and moon. As a nameless apprentice you explore a dark,
 randomly generated land in the world of the Kalevala, gathering materials and lost words. When each moon ends, your
@@ -125,9 +125,16 @@ Also in the game, under **Credits** on the title screen ([src/game/data/credits.
   (1835, 1849).
 - **Art, music and sound effects:** [Ninja Adventure Asset Pack](https://pixel-boy.itch.io/ninja-adventure-asset-pack)
   by Pixel-boy and AAA (CC0).
+- **Music:** ["Iced Village"](https://opengameart.org/content/iced-village) by TAD (CC-BY 4.0), and
+  ["And the Candles Burned Low Deep into the Night"](https://opengameart.org/content/frosty-winter-holiday-comfy-storybook-theme-music-full-moon-over-yuletide-eve)
+  by Elyvilon, from *Full Moon Over Yuletide Eve* (CC-BY 4.0). Both re-encoded to Ogg Vorbis, otherwise unchanged.
+  License: [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **Sound effects:** [Casino Audio](https://kenney.nl/assets/casino-audio) and [RPG Audio](https://kenney.nl/assets/rpg-audio)
+  by Kenney (CC0), and ["4 dry snow steps"](https://opengameart.org/content/4-dry-snow-steps) by Iwan "qubodup"
+  Gabovitch (CC0), made louder.
 - **Made for this game:** Hiisi's elk (from the pack's horse), Old Hilja's hut (from the pack's house), the Swan of
-  Tuonela, the Pike's Mother, the singing stone and the map pieces are drawn in code. The kantele music, wind, footsteps and chimes are
-  synthesised in the browser. The pixel font was made by hand.
+  Tuonela, the Pike's Mother, the singing stone and the map pieces are drawn in code. The kantele music, wind, chimes and the wolf's howl
+  are synthesised in the browser. The pixel font was made by hand.
 - **Built with** TypeScript, Vite, Vitest and Playwright.
 
 ## Assets and licenses

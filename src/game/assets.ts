@@ -3,7 +3,8 @@ import type { AssetManifest } from '../engine/assets';
 /**
  * Every file the game loads. `ninja-adventure/` holds untouched originals from the Ninja Adventure pack (CC0,
  * Pixel-boy and AAA), copied by tools/art/import-ninja.py. `generated/` holds art made in this repo by
- * tools/art/generate.py. See ASSETS.md.
+ * tools/art/generate.py. The other audio comes from Kenney (CC0), qubodup (CC0), TAD and Elyvilon (CC-BY 4.0),
+ * brought in by tools/audio/import-audio.py. See ASSETS.md.
  */
 const N = 'assets/ninja-adventure/';
 const G = 'assets/generated/';
@@ -111,10 +112,26 @@ export const IMAGES = {
 } as const;
 export type ImageKey = keyof typeof IMAGES;
 
+/**
+ * Music, streamed: each track is loaded when first played, not up front (decoded, they would take some 300 MB).
+ * Which plays where is in music.ts.
+ */
+export const MUSIC = {
+  mystical: `${N}Audio/Musics/13 - Mystical.ogg`,
+  darkForest: `${N}Audio/Musics/37 - Dark Forest.ogg`,
+  boat: `${N}Audio/Musics/39 - Boat.ogg`,
+  fight: `${N}Audio/Musics/17 - Fight.ogg`,
+  fight2: `${N}Audio/Musics/34  - Fight.ogg`,
+  lament: `${N}Audio/Musics/29 - Lament.ogg`,
+  icedVillage: 'assets/music/iced-village.ogg',
+  candles: 'assets/music/candles-burned-low.ogg',
+} as const;
+export type MusicKey = keyof typeof MUSIC;
+
 const S = `${N}Audio/Sounds/`;
+const KC = 'assets/kenney-casino/';
+const KR = 'assets/kenney-rpg/';
 export const SOUNDS = {
-  musicBoard: `${N}Audio/Musics/13 - Mystical.ogg`,
-  musicDuel: `${N}Audio/Musics/17 - Fight.ogg`,
   accept: `${S}Menu/Accept.wav`,
   cancel: `${S}Menu/Cancel.wav`,
   coin: `${S}Bonus/Coin.wav`,
@@ -129,7 +146,26 @@ export const SOUNDS = {
   success: `${N}Audio/Jingles/Success1.wav`,
   gameOver: `${N}Audio/Jingles/GameOver.wav`,
   secret: `${N}Audio/Jingles/Secret1.wav`,
+  levelUp: `${N}Audio/Jingles/LevelUp1.wav`,
+  wings: `${S}Creature/Wings.wav`,
+  water: `${S}Elemental/Water2.wav`,
+  strange: `${S}Magic & Skill/Strange.wav`,
+  cardPlace1: `${KC}card-place-1.ogg`,
+  cardPlace2: `${KC}card-place-2.ogg`,
+  cardPlace3: `${KC}card-place-3.ogg`,
+  cardShuffle: `${KC}card-shuffle.ogg`,
+  cardSlide: `${KC}card-slide-1.ogg`,
+  bookOpen: `${KR}bookOpen.ogg`,
+  bookClose: `${KR}bookClose.ogg`,
+  bookFlip1: `${KR}bookFlip1.ogg`,
+  bookFlip2: `${KR}bookFlip2.ogg`,
+  bookFlip3: `${KR}bookFlip3.ogg`,
+  door: `${KR}doorOpen_1.ogg`,
+  snow1: 'assets/snow-steps/snow-step-1.ogg',
+  snow2: 'assets/snow-steps/snow-step-2.ogg',
+  snow3: 'assets/snow-steps/snow-step-3.ogg',
+  snow4: 'assets/snow-steps/snow-step-4.ogg',
 } as const;
 export type SoundKey = keyof typeof SOUNDS;
 
-export const MANIFEST: AssetManifest = { images: { ...IMAGES }, audio: { ...SOUNDS } };
+export const MANIFEST: AssetManifest = { images: { ...IMAGES }, audio: { ...SOUNDS }, streams: { ...MUSIC } };

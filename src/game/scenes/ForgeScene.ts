@@ -42,7 +42,7 @@ export class ForgeScene extends Scene {
   override enter(): void {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     this.music = new Kantele(`${this.c.seed}:forge`, 0.5, 0.4);
-    this.engine.audio.playMusic(null, 2);
+    this.engine.music.play(null, 2);
     playLog.event('forge.start', { home: { ...this.c.home }, words: [...this.c.words], fragments: this.j.fragments, smithy: this.c.buildings.smithy });
   }
 

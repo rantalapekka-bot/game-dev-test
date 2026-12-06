@@ -8,7 +8,6 @@ import { BRANCHES, BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId } f
 import { SPEAKERS } from '../data/story';
 import { VILLAGER_IDS, hasNews, talk, type VillagerId } from '../data/talk';
 import { lore, unread } from '../lore';
-import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
 import { Sfx } from '../sfx';
@@ -65,7 +64,7 @@ type Panel = Exclude<PlaceId, 'elder' | 'hilja' | 'stone' | VillagerId>;
 export class VillageScene extends Scene {
   readonly name = 'Village';
   private sfx!: Sfx;
-  private music!: Kantele;
+  private stepTimer = 0;
   private time = 0;
   private hiillos!: HiillosPanel;
   private view!: VillageView;
@@ -100,8 +99,7 @@ export class VillageScene extends Scene {
       this.you.x = p.x;
       this.you.y = p.y;
     } else this.you.walkTo(this.view.map, ARRIVE);
-    this.music = new Kantele(`${this.c.seed}:village:${this.c.moon}`, 0.5, 0.4);
-    this.engine.audio.playMusic(null, 2);
+    this.engine.music.play('icedVillage', 2);
     playLog.event('village.start', this.snap());
   }
 
@@ -139,7 +137,6 @@ export class VillageScene extends Scene {
     const { ui, assets, input } = this.engine;
     const c = this.c;
     this.time += dt;
-    this.music.update(this.engine.audio);
     this.view.update(dt, c.buildings);
 
     // Whether someone was speaking as the frame began: the key that ends a talk must not also leave the village.
@@ -192,6 +189,12 @@ export class VillageScene extends Scene {
     const dy = (input.down('down') ? 1 : 0) - (input.down('up') ? 1 : 0);
     if (dx || dy) this.target = null;
     this.you.update(map, dt, dx, dy);
+    // Footsteps in the snow, as out on the map.
+    this.stepTimer = this.you.moving ? this.stepTimer - dt : 0;
+    if (this.you.moving && this.stepTimer <= 0) {
+      this.sfx.step();
+      this.stepTimer = 0.34;
+    }
 
     // People can be talked to from anywhere beside them, not only from their spot (the v0.8 playtest: E didn't talk).
     const beside = (p: (typeof PLACES)[number]) => {
@@ -235,6 +238,7 @@ export class VillageScene extends Scene {
       scenes.push(new LoreScene(() => scenes.pop()));
       return;
     }
+    this.sfx.door();
     this.open = id;
   }
 
