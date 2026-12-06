@@ -8,7 +8,7 @@ Not accepted without explicit agreement: NC, ND, "personal use only", or an unkn
 
 | Asset / pack | Author | Source URL | License | Path in repo | Notes |
 |--------------|--------|------------|---------|--------------|-------|
-| _none yet_   |        |            |         |              |       |
+| _none yet_   |        |            |         |              | The pixel font (`src/engine/font-default.ts`), placeholder art (`src/game/art.ts`) and synth SFX (`src/game/sfx.ts`) were made in this repo, so they need no entry. |
 
 ## Attribution text
 Credits shown in-game and required by the CC-BY licenses go here, then get copied into the game's credits screen.

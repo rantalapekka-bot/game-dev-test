@@ -45,19 +45,20 @@ Small, focused libraries are fine where it makes sense (for example audio or bun
 **TypeScript + Vite + Canvas 2D**, with a custom engine. See [TECH.md](TECH.md) (approved 2026-12-06).
 
 - [x] Tech stack signed off
-- [ ] Project scaffold (Vite, TS strict, Vitest, Playwright, lint)
-- [ ] Game loop (fixed timestep) and scene stack
-- [ ] Input (mouse-first, plus keyboard shortcuts)
-- [ ] Asset loader and manifest, loading screen
-- [ ] Renderer: sprites, animation, tilemap with fog of war, camera, integer scaling
-- [ ] Bitmap font and UI kit (panels, buttons, tooltips, cards), with ä and ö support
-- [ ] Tweens and timelines (for cutscenes, card flips and dice)
-- [ ] Audio (music and SFX buses)
-- [ ] Seeded RNG, save/load, debug overlay
-- [ ] Battle simulation as a pure, tested function that takes a **loadout** (auto-picked in v1, player-picked in v2), with a headless balance simulator
+- [x] Project scaffold (Vite, TS strict, Vitest, Playwright, ESLint with an engine→game import ban)
+- [x] Game loop (fixed timestep) and scene stack
+- [x] Input (mouse-first, plus keyboard shortcuts mapped to actions)
+- [x] Asset loader and manifest (fails loudly). *A loading screen waits until we have real assets (Phase 3).*
+- [x] Renderer: sprites, animation, tilemap culling, fog of war, camera, integer scaling, stepped light layer
+- [x] Bitmap font (our own, with ä and ö) and an immediate-mode UI kit (panels, buttons, bars, tooltips). *Cards come with the event system.*
+- [x] Tweens and timelines (used by the contest replay)
+- [x] Audio (master, music and SFX buses, unlocked on first input, a placeholder synth)
+- [x] Seeded RNG, save/load slot (versioned), debug overlay (F3)
+- [x] Battle simulation as a pure, tested function that takes a **loadout**, with a headless balance simulator (`npm run balance`)
+- [x] Automated headless playtest with screenshots (`npm run playtest`)
 
 **Exit criteria:** a test scene where a token moves on a fog-of-war board and a placeholder autobattle
-replays from a simulated log, using a bitmap font UI and sound.
+replays from a simulated log, using a bitmap font UI and sound. ✅ *Met on 2026-12-06; the human hasn't playtested it yet.*
 
 ## Phase 3: Assets
 - [ ] Choose the asset sources that match the style guide (see the `asset-sourcing` skill)

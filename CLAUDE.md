@@ -30,11 +30,34 @@ Be honest: a logged failure is useful data, while a hidden one ruins the experim
 - `.claude/skills/`: project skills. Use them when their topic comes up.
 
 ## Tech stack
-**Approved: TypeScript + Vite + Canvas 2D, with a small custom engine.** See [docs/TECH.md](docs/TECH.md) for the reasons
-and the architecture (a pure battle simulation, seeded RNG, game state kept separate from rendering). Once the scaffold exists, update this section with:
-- the commands to install, run, test and build
-- the code layout (engine code vs. game code)
-- the coding conventions
+**TypeScript (strict) + Vite + Canvas 2D, with a small custom engine.** See [docs/TECH.md](docs/TECH.md) for the reasons
+and the architecture (a pure battle simulation, seeded RNG, game state kept separate from rendering).
+
+### Commands
+| Command | What it does |
+|---------|--------------|
+| `npm install` | Install dependencies (then `npx playwright install chromium` once, for playtests) |
+| `npm run dev` | Dev server at http://localhost:5173. URL params: `?seed=abc&scene=board\|contest\|title&challenger=wolves&origin=2&debug` |
+| `npm run check` | Typecheck + lint + unit tests. **Run it before every commit.** |
+| `npm test` | Unit tests (Vitest, through `tools/vitest.mjs`, which works around a Windows drive-letter bug) |
+| `npm run playtest` | Headless browser smoke test with screenshots to `screenshots/tmp/`. Fails on any console error. **Look at the screenshots.** |
+| `npm run balance` | Headless contest simulator: win rates per challenger and loadout |
+| `npm run build` | Production build to `dist/` (relative base, works on GitHub Pages) |
+
+### Code layout
+- `src/engine/`: generic engine. It **must not import from `src/game/`** (ESLint enforces this).
+  The modules are loop, scene, input, ui, gfx, font (a built-in pixel font with ä and ö), light, camera, grid (pathfinding),
+  fog, tween/timeline, rng, assets, audio, save and debug.
+- `src/game/`: Songs of Origin. `systems/` holds pure rules (the battle simulation), `world/` holds map generation, `data/` holds
+  content, and `scenes/` holds screens. `art.ts` and `sfx.ts` are **placeholders drawn in code**, replaced in Phase 3.
+- `tests/`: Vitest unit tests for pure logic. `tools/`: playtest, balance and the Vitest launcher.
+
+### Conventions
+- **All randomness goes through `Rng`**, seeded from the campaign seed with named `fork()`s. Never use `Math.random`
+  (the only exception is `game/seed.ts`, which makes the seed).
+- Game rules are pure functions or plain data, which can be tested without a browser. Scenes only present and collect input.
+- UI is immediate mode: declare widgets in `update()`. They queue draw commands, which the engine renders after the scenes.
+- Use whole pixels everywhere. Text uses the bitmap font through `Gfx.text`, never `ctx.fillText`.
 
 ## Engine principles (draft)
 - Keep the engine (`engine/`) separate from the game (`game/`). Engine code knows nothing about this game.

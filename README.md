@@ -7,7 +7,12 @@ the creative direction: premise, plot and style. The AI proposes and builds the 
 custom engine and the game code. Both of them find and integrate free-to-use assets. We document how
 it goes along the way, including what worked, what didn't and where the AI needed help.
 
-> Status: **Phase 0: project setup.** No game yet. See [docs/PLAN.md](docs/PLAN.md).
+> Status: **Phase 2: engine.** A playable engine test build exists: one prototype moon on a random map
+> and an autobattle contest, with placeholder art drawn in code. See [docs/PLAN.md](docs/PLAN.md).
+
+**The game:** *Songs of Origin*. Louhi has stolen the sun and moon. As a nameless apprentice you explore a dark,
+randomly generated land in the world of the Kalevala, gathering materials and lost words. When each moon ends, your
+champion Hiillos fights Pohjola's challenger in an autobattle. See [docs/design/](docs/design/).
 
 ## How the project works
 
@@ -32,18 +37,36 @@ The phases are in [docs/PLAN.md](docs/PLAN.md):
 ```
 docs/
   PLAN.md            project plan and phase checklist
+  TECH.md            tech stack and architecture
   design/            premise, plot, style and mechanics (written together)
   devlog/            dated notes on the experiment, kept honestly
 .claude/skills/      project-specific skills for the AI agent
 CLAUDE.md            instructions and conventions for the AI agent
 ASSETS.md            every third-party asset, with its source and license
+src/engine/          the custom engine (TypeScript, Canvas 2D)
+src/game/            the game: scenes, rules, data
+tests/               unit tests (Vitest)
+tools/               headless playtest, balance simulator
 ```
-
-Source code, the engine and the build setup will be added in Phase 2.
 
 ## Running the game
 
-Not available yet. Instructions will be added once the tech stack is chosen in Phase 2.
+You need Node.js 22 or newer.
+
+```bash
+npm install
+npm run dev          # open http://localhost:5173
+```
+
+Controls in the engine test build: **mouse** to move and choose actions, **E** to end the day, **WASD or the arrow keys** to pan,
+**C** to re-centre the camera, **F3** for the debug overlay, and **Esc** to go back to the title.
+
+| Command | Purpose |
+|---------|---------|
+| `npm run check` | Typecheck, lint and unit tests |
+| `npm run playtest` | Drives the game in headless Chromium and saves screenshots to `screenshots/tmp/` |
+| `npm run balance` | Simulates thousands of contests and prints win rates |
+| `npm run build` | Static production build in `dist/` |
 
 ## Assets and licenses
 
