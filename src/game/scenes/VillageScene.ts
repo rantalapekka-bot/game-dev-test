@@ -40,7 +40,7 @@ const VY = 26;
 const GEAR_GRID = { x: 84, y: 72, w: 176, h: 78, dx: 182, dy: 82 };
 
 /** Places that open a panel in this scene (Hilja and her hut open the lore book instead). */
-type Panel = Exclude<PlaceId, 'elder' | 'hilja'>;
+type Panel = Exclude<PlaceId, 'elder' | 'hilja' | 'stone'>;
 
 /**
  * Väinölä at the end of the moon, before the workshop. The village is the menu (the human, after the tabbed screen of
@@ -112,7 +112,7 @@ export class VillageScene extends Scene {
   }
 
   update(dt: number): void {
-    const { ui, scenes, assets, input } = this.engine;
+    const { ui, assets, input } = this.engine;
     const c = this.c;
     this.time += dt;
     this.music.update(this.engine.audio);
@@ -137,11 +137,16 @@ export class VillageScene extends Scene {
       return;
     }
     // Enter only (not Space, which goes into buildings): on to the workshop.
-    if (ui.button('workshop', rect(470, 330, 158, 22), 'To the workshop', { hotkey: 'next', tooltip: "Craft this moon's cards, then face the challenger." })) {
+    if (ui.button('workshop', rect(470, 330, 158, 22), 'To the workshop', { hotkey: 'next', tooltip: "Craft this moon's cards, then go to the singing stone to face the challenger." })) {
       this.sfx.click();
-      playLog.event('village.done', this.snap());
-      scenes.replace(new ForgeScene(c, this.j));
+      this.toWorkshop();
     }
+  }
+
+  /** On to the workshop, then the duel at the singing stone. */
+  private toWorkshop(): void {
+    playLog.event('village.done', this.snap());
+    this.engine.scenes.replace(new ForgeScene(this.c, this.j));
   }
 
   /** Walking about: the mouse picks a place or a spot, the keys walk, E or Space goes in. */
@@ -167,7 +172,8 @@ export class VillageScene extends Scene {
       if (this.you.near(placeById(t).stand)) this.visit(t);
     } else if (near && input.pressed('interact')) this.visit(near.id);
 
-    const hint = near ? `${near.name}: press E to ${near.id === 'hiillos' || near.id === 'hilja' ? 'talk' : 'go in'}.` : 'Walk with WASD, or click a building or a person to go there.';
+    const verb = near?.id === 'hiillos' || near?.id === 'hilja' ? 'talk' : near?.id === 'stone' ? "craft this moon's cards and face the challenger" : 'go in';
+    const hint = near ? `${near.name}: press E to ${verb}.` : 'Walk with WASD, or click a building or a person to go there.';
     ui.draw((g) => g.text(hint, 16, 336, { color: near ? PAL.gold : PAL.dim, shadow: PAL.void }));
   }
 
@@ -189,6 +195,7 @@ export class VillageScene extends Scene {
     this.hover = null;
     this.sfx.click();
     playLog.event('village.visit', { place: id });
+    if (id === 'stone') return this.toWorkshop();
     if (id === 'elder' || id === 'hilja') {
       const { scenes } = this.engine;
       scenes.push(new LoreScene(() => scenes.pop()));

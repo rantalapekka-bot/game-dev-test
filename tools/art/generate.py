@@ -7,6 +7,7 @@ Writes public/assets/generated/:
   elk.png         Hiisi's elk: the pack's brown horse (side view), recoloured and given antlers
   elk-face.png    portrait made the same way from the pack's horse faceset
   elder-hut.png   Old Hilja's hut: the pack's thatched house, its roof joined straight to its door gable (a smaller hut)
+  singing-stone.png  the village's singing stone, where the challengers come: drawn from scratch
 and PROVENANCE.md, which says what each file is made from. Everything is deterministic (fixed seeds), so running
 the script again gives identical files. Inputs are read from public/assets/ninja-adventure/ (see import-ninja.py).
 """
@@ -266,6 +267,29 @@ def elder_hut() -> Image.Image:
     return out
 
 
+def singing_stone() -> Canvas:
+    """The singing stone at the edge of Väinölä, where each moon's challenger comes: a broad boulder, worn smooth,
+    with old rings carved into it, glowing faintly, on a circle trodden in the snow."""
+    c = Canvas(48, 40)
+    c.ellipse(24, 34, 22, 5, 'snowShade')              # the trodden circle
+    c.ellipse(24, 22, 17, 13, 'stone2')                # the boulder
+    c.ellipse(29, 25, 12, 10, 'stone1')                # its shaded side
+    c.ellipse(19, 18, 9, 8, 'stone2')
+    c.ellipse(16, 15, 5, 4, 'stone3')                  # the lit edge
+    c.ellipse(22, 11, 11, 3, 'white')                  # snow on top
+    c.ellipse(23, 12, 8, 2, 'snow')
+    for (x, y) in ((20, 19), (21, 18), (22, 18), (23, 18), (24, 19), (25, 20), (25, 21), (24, 22),   # a carved spiral
+                   (23, 23), (22, 23), (21, 22), (20, 21), (22, 20), (23, 21),
+                   (29, 25), (30, 24), (31, 25), (30, 26),                                           # and a small ring
+                   (15, 25), (16, 26), (15, 27)):
+        c.put(x, y, 'gold')
+    for x, y in ((4, 33), (43, 32), (9, 37), (39, 37)):  # small stones around the circle
+        c.rect(x, y, 3, 2, 'stone1')
+        c.put(x, y, 'stone3')
+    c.outline()
+    return c
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     pieces = [('bog-a', bog(1)), ('bog-b', bog(2)), ('field-a', field(3, False)), ('field-b', field(4, True)),
@@ -277,6 +301,7 @@ def main() -> None:
     elk_sheet().save(OUT / 'elk.png')
     elk_face().save(OUT / 'elk-face.png')
     elder_hut().save(OUT / 'elder-hut.png')
+    singing_stone().im.save(OUT / 'singing-stone.png')
     order = ', '.join(f'{i}: {n}' for i, (n, _) in enumerate(pieces))
     (OUT / 'PROVENANCE.md').write_text(f"""# Generated art
 
@@ -288,6 +313,7 @@ Re-run the script to rebuild these files; it is deterministic.
 | board-gen.png | 32x32 board pieces, left to right ({order}) | Drawn from scratch by the script, using colours from the pack's Palette.png |
 | elk.png | Hiisi's elk, 2 frames side view | Derived from `ninja-adventure/Actor/Animal/Horse/SpriteSheetBrownSide.png` (CC0): recoloured, antlers added |
 | elk-face.png | Elk portrait | Derived from `ninja-adventure/Actor/Animal/Horse/FacesetBrown.png` (CC0): recoloured, antlers added |
+| singing-stone.png | The village's singing stone | Drawn from scratch by the script, using colours from the pack's Palette.png |
 | elder-hut.png | Old Hilja's hut in the village | Derived from `ninja-adventure/Backgrounds/Tilesets/TilesetHouse.png` (CC0): the thatched house's roof joined to its door gable, without the window gable between |
 """, encoding='utf-8')
     print('Wrote', ', '.join(p.name for p in sorted(OUT.iterdir())))

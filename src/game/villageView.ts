@@ -22,6 +22,7 @@ type Src = { x: number; y: number; w: number; h: number; sheet?: ImageKey };
 // Pieces of the pack's house and camp tilesets, and of our generated art.
 const LONGHOUSE: Src = { x: 400, y: 224, w: 64, h: 80 };
 const ELDER_HUT: Src = { x: 0, y: 0, w: 64, h: 80, sheet: 'elderHut' };
+const SINGING_STONE: Src = { x: 0, y: 0, w: 48, h: 40, sheet: 'singingStone' };
 const OVEN: Src = { x: 464, y: 64, w: 48, h: 64 };
 const KILN: Src = { x: 496, y: 200, w: 32, h: 40 };
 const TOOL_RACK: Src = { x: 224, y: 200, w: 32, h: 24 };
@@ -95,6 +96,8 @@ const SLOTS: Record<BuildingId, Slot> = {
 const BONFIRE = { x: 308, y: 184 };
 const HALL = place(LONGHOUSE, 276, 34);
 const ELDER = place(ELDER_HUT, 124, 28);
+/** The singing stone, at the village's edge by the way out: where each moon's challenger comes. */
+const STONE = place(SINGING_STONE, 62, 222);
 /** Old Hilja and Hiillos stand at the fire (their sprites' top-left corners). */
 const HILJA = { x: 270, y: 168 };
 const HIILLOS = { x: 330, y: 168 };
@@ -109,7 +112,7 @@ const RISE = 0.7;
 const WALKERS: ImageKey[] = ['hunter', 'child', 'oldMan', 'hunter'];
 
 /** A place in Väinölä the apprentice can go to: a building, or someone to talk to. */
-export type PlaceId = BuildingId | 'hall' | 'elder' | 'hiillos' | 'hilja';
+export type PlaceId = BuildingId | 'hall' | 'elder' | 'hiillos' | 'hilja' | 'stone';
 
 export interface Place {
   id: PlaceId;
@@ -137,6 +140,7 @@ export const PLACES: readonly Place[] = [
   { id: 'elder', name: "Old Hilja's hut", hit: rect(ELDER.x, ELDER.y, ELDER.w, ELDER.h), stand: { x: 150, y: 116 } },
   { id: 'hiillos', name: 'Hiillos', hit: rect(HIILLOS.x - 2, HIILLOS.y - 4, 20, 24), stand: { x: 340, y: 200 } },
   { id: 'hilja', name: 'Old Hilja', hit: rect(HILJA.x - 2, HILJA.y - 4, 20, 24), stand: { x: 276, y: 200 } },
+  { id: 'stone', name: 'The singing stone', hit: rect(STONE.x, STONE.y, STONE.w, STONE.h), stand: { x: 112, y: 254 } },
   ...(Object.entries(SLOTS) as [BuildingId, Slot][]).map(([id, s]) => ({ id, name: BUILDING_NAMES[id], hit: slotBounds(s), stand: s.door })),
 ];
 
@@ -163,6 +167,7 @@ export function blocks(levels: Levels): Rect[] {
     rect(HIILLOS.x + 3, HIILLOS.y + 10, 10, 6),
     footprint(HALL),
     footprint(ELDER),
+    rect(STONE.x + 6, STONE.y + 12, STONE.w - 12, 22),
   ];
   for (const [id, s] of Object.entries(SLOTS) as [BuildingId, Slot][])
     s.levels.forEach((pieces, i) => {
@@ -316,6 +321,7 @@ export class VillageView {
     }
     draws.push({ base: HALL.y + HALL.h, draw: () => this.drawPiece(g, assets, HALL, 1) });
     draws.push({ base: ELDER.y + ELDER.h, draw: () => this.drawPiece(g, assets, ELDER, 1) });
+    draws.push({ base: STONE.y + 34, draw: () => this.drawPiece(g, assets, STONE, 1) });
     draws.push({ base: BONFIRE.y, draw: () => drawBonfire(g, BONFIRE.x, BONFIRE.y, this.time, true) });
     draws.push({ base: HILJA.y + 16, draw: () => drawCharacter(g, assets.image('elder'), HILJA.x, HILJA.y, Dir.Right) });
     draws.push({ base: HIILLOS.y + 16, draw: () => drawCharacter(g, assets.image('hiillos'), HIILLOS.x, HIILLOS.y, Dir.Left) });
@@ -341,6 +347,8 @@ export class VillageView {
       { x: ox + BONFIRE.x, y: oy + BONFIRE.y - 12, radius: 130 + flick, intensity: 0.95 },
       { x: ox + HALL.x + 32, y: oy + HALL.y + 62, radius: 22, intensity: 0.7 },
       { x: ox + ELDER.x + 26, y: oy + ELDER.y + 62, radius: 20, intensity: 0.7 },
+      // The stone's carvings glow a little.
+      { x: ox + STONE.x + 22, y: oy + STONE.y + 20, radius: 18 + (Math.floor(this.time * 2) % 2), intensity: 0.45 },
       { x: ox + you.x, y: oy + you.y - 8, radius: 26, intensity: 0.6 },
     ];
     for (const [id, s] of Object.entries(SLOTS) as [BuildingId, Slot][])
@@ -424,6 +432,7 @@ export class VillageView {
     };
     path(placeById('hall').stand);
     path(placeById('elder').stand);
+    path(placeById('stone').stand);
     path({ x: ENTRANCE.x, y: VIEW.h });
     for (const [id, s] of Object.entries(SLOTS) as [BuildingId, Slot][]) if (levels[id] > 0) path(s.door);
   }

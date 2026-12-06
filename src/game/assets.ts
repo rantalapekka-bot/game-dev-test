@@ -14,6 +14,7 @@ export const IMAGES = {
   house: `${N}Backgrounds/Tilesets/TilesetHouse.png`,
   camp: `${N}Backgrounds/Tilesets/tileset_camp.png`,
   elderHut: `${G}elder-hut.png`,
+  singingStone: `${G}singing-stone.png`,
   boardGen: `${G}board-gen.png`,
   apprentice: `${N}Actor/Character/Eskimo/SpriteSheet.png`,
   apprenticeFace: `${N}Actor/Character/Eskimo/Faceset.png`,

@@ -463,7 +463,8 @@ try {
   await page.waitForTimeout(400);
   await page.keyboard.press('Enter');
   await waitScene(page, 'Village');
-  await page.keyboard.press('Enter');
+  // Moon 3 leaves by the singing stone, walked to with a click, rather than by Enter.
+  await clickGame(page, 12 + 62 + 24, 26 + 222 + 20);
   await waitScene(page, 'Forge');
   await page.keyboard.press('Enter');
   await waitScene(page, 'Duel');
