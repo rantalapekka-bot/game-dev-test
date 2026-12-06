@@ -109,6 +109,26 @@ describe('journey', () => {
     expect(word!.text).toContain('make a verse');
   });
 
+  it('after the first word, a runestone holds a new word or an old song, about half and half', () => {
+    // The human's call after the v0.7 playtest: each campaign unlocks different words, and seldom all of them.
+    let words = 0;
+    let songs = 0;
+    for (let i = 0; i < 40; i++) {
+      const { journey: j } = newJourney(`runes-${i}`);
+      j.words.push('Fire');
+      for (const stone of j.map.sites.filter((s) => s.kind === 'runestone')) {
+        j.pos = { ...stone.pos };
+        const before = j.words.length;
+        doAction(j, 'search');
+        if (j.words.length > before) words++;
+      }
+      songs += j.songs;
+    }
+    expect(words + songs).toBeGreaterThan(100);
+    expect(words / (words + songs)).toBeGreaterThan(0.35);
+    expect(words / (words + songs)).toBeLessThan(0.65);
+  });
+
   it('camping is free anywhere and you wake warm where you slept', () => {
     const { journey: j } = newJourney('camp');
     standOn(j, Terrain.Snow);

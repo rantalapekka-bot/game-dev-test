@@ -170,7 +170,8 @@ Fixes the human hit in v0.6, the tuning they asked for, and the roadmap's Act I.
   - Story boxes set the story itself (speech, origins, verses) apart from the advice, in a gold inset.
   - No more "marked on your map": the cairns' stones show through the dark.
   - The bigger forge (smithy 2) makes fire cards deal 2 more. Dawn Song costs 2 breath (was 3) and deals 18.
-  - Runestones teach an old song (+4 XP for Hiillos) once every word is known.
+  - Runestones hold a new word or an old song (+4 XP for Hiillos), about half and half (the human's call: each campaign
+    unlocks different words). The first stone always holds a word.
   - Finds are worth a detour: about two gathers, often of two kinds, and they say what they gave.
   - Wisps: the torch puts them out until morning (the human chose this over slowing them down).
   - Challengers grow a little more each moon (+30% vitality and +5% attack per moon, were +25% and 0).

@@ -57,9 +57,12 @@ export const JOURNEY = {
   torchReach: 2.2,
   /** Wood the prologue's bonfire needs. */
   bonfireWood: 3,
-  /** XP for Hiillos from a runestone read once every word is known (the v0.7 playtest: the last word came on day 3 of a
-   * moon, and the stones were worthless after that). */
+  /** XP for Hiillos from an old song read at a runestone (the v0.7 playtest: the last word came on day 3 of a moon, and
+   * the stones were worthless after that). */
   runeXp: 4,
+  /** A runestone holds a new word this often, and an old song otherwise (the human's call after the v0.7 playtest, so
+   * that each campaign unlocks different words, and seldom all of them). The first stone always holds a word. */
+  runeWordChance: 0.5,
 };
 
 /** Warmth lost per second on each kind of ground. */
@@ -450,10 +453,10 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       return [{ text: `The grove's spirits accept your offering. Warmth returns${got ? ', and you find wild honey' : ''}.`, tone: 'good' }];
     }
     case 'runestone': {
-      const word = pickWord(j);
+      const word = j.words.length === 0 || j.rng.chance(JOURNEY.runeWordChance) ? pickWord(j) : undefined;
       if (!word) {
         j.songs++;
-        return [{ text: `Every word here is one you know. But read aloud, the runes hold an old song between them, and you learn it to sing to Hiillos: +${JOURNEY.runeXp} XP when the moon ends.`, tone: 'gold' }];
+        return [{ text: `These runes hold no lost word, but read aloud they keep an old song, and you learn it to sing to Hiillos: +${JOURNEY.runeXp} XP when the moon ends.`, tone: 'gold' }];
       }
       j.words.push(word);
       // Say what a word is for every time (the v0.7 playtest: "what I don't understand are the words").

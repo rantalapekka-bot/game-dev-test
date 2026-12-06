@@ -44,7 +44,7 @@ describe('campaign', () => {
     expect(effectAmount(st, spear, spear.effects[0]!)).toBe(10);
   });
 
-  it('runestones teach old songs once every word is known, for XP at the moon end', () => {
+  it('runestones teach old songs when they hold no new word, for XP at the moon end', () => {
     // The v0.7 playtest: the last word came on day 3, and the stones were worthless after that.
     const c = newCampaign('songs');
     c.words.push(...WORDS);

@@ -63,7 +63,9 @@ Design round (the human's calls):
 - "Marked on your map" became "their stones show through the dark".
 - **Fire:** the bigger forge (smithy 2) gives fire cards +2, and its text says so. **Dawn Song** costs 2 breath and
   deals 18 (it was 3 breath for 22, about 7 per breath, barely more than Ember Strike's 6).
-- **Runestones after the last word** teach an old song: +4 XP for Hiillos at the moon's end.
+- **Runestones** hold a new word or an old song (+4 XP for Hiillos at the moon's end). The AI first gave songs only once
+  every word was known. The human changed it to about half and half, so that each campaign unlocks different words and
+  seldom all of them. The first stone always holds a word, so the verse teaching still comes early.
 - **Finds** give about two gathers' worth, often of two kinds, or full warmth, and say what they gave.
 - **Wisps:** the torch puts them out until morning, and the first wisp touch teaches it. The AI first also slowed the
   wisps and weakened their pull (in a bog, the walk minus the pull was slower than a wisp). The human said the torch was
