@@ -63,6 +63,15 @@ export const CHALLENGER_OMENS: Record<string, string> = {
   wolves: 'I hear howling in the fire. The Wolves of Pohjola are running south on the north wind.',
   pakkanen: 'The flames burn small and blue. Pakkanen, the Frost, is walking towards us over the lake.',
   'hiisi-elk': "The fire smells of rot and bog water. Hiisi's Elk is coming out of the forest.",
+  'pike-mother': 'The fire hisses as if water were thrown on it. Something old is coming up through the lake ice: the mother of the great pike.',
+  serpent: "A green flame coils around the logs. Syöjätär's Serpent is crawling out of the bog towards us.",
+  hounds: "I hear baying in the fire, far off and coming closer. Hiisi has let his hounds off the leash.",
+  joukahainen: 'The fire crackles like a voice that will not stop talking. Joukahainen is coming, the young singer who once dared Väinämöinen.',
+  fevers: 'The flames burn hot and sick, and I count nine sparks. Loviatar has sent her fevers.',
+  'iku-turso': 'The fire smells of salt, and it rises higher every time I look. Iku-Turso has broken its oath and come up from the sea.',
+  kalma: 'The smoke smells of the grave. Kalma is walking out of the burial ground.',
+  swan: 'There is a song in the fire, slow and black. The Swan of Tuonela has come up the river of the dead.',
+  tytti: "I see a boat in the embers, and a small woman at the oar. Tuoni's daughter has come to ferry someone across.",
 };
 
 /** How the elder greets a new moon, after the last duel. */
@@ -108,6 +117,8 @@ export const FINDS: readonly FindDef[] = [
  */
 export interface OriginVerse {
   id: string;
+  /** The act whose embers hold it (found in order, one a moon). */
+  act: number;
   lines: string[];
   /** What it gives Hiillos for good, in words for the player. */
   bonus: string;
@@ -118,21 +129,47 @@ export interface OriginVerse {
 export const HIILLOS_VERSES: readonly OriginVerse[] = [
   {
     id: 'fall',
+    act: 1,
     lines: ['Before the night, a spark was falling,', 'fell from high and fell in silence;', 'where it struck, the snow was melting', 'as if spring had touched one hollow.'],
     bonus: 'Hiillos remembers the warmth: +5 vitality for good.',
     vitality: 5,
   },
   {
     id: 'stranger',
+    act: 1,
     lines: ['From the hollow rose a stranger,', 'with no name and with no mother,', 'walked the shore towards Väinölä,', 'leaving thawed prints on the ice-crust.'],
     bonus: 'Hiillos remembers the walk: +1 breath in the first round of every duel.',
     mods: { firstBreath: 1 },
   },
   {
     id: 'dropped',
+    act: 1,
     lines: ['Something stolen, something carried', 'north across the sky in talons;', 'and the dark that took the daylight', 'let one ember slip its grasp.'],
     bonus: 'Hiillos remembers the fall: +1 damage on every Strike.',
     mods: { strikeBonus: 1 },
+  },
+  // Act II's (the AI's drafts): the ember drifted over Tuoni's river, was carried in an eagle's talons (Louhi flies as an
+  // eagle in the Kalevala), and once had a mother and a name, and climbed the sky every noon.
+  {
+    id: 'river',
+    act: 2,
+    lines: ["Over Tuoni's river drifting", 'went the ember, never sinking;', 'the black swan turned its head to watch it,', 'and the dead along the shore grew warmer.'],
+    bonus: 'Hiillos remembers the river: +5 vitality for good.',
+    vitality: 5,
+  },
+  {
+    id: 'talons',
+    act: 2,
+    lines: ['In the talons of an eagle,', 'iron-feathered, from the northland,', 'rode the light of all the summers,', "and the eagle's mistress laughing."],
+    bonus: 'Hiillos remembers the talons, and holds on: healing cards heal 2 more.',
+    mods: { healBonus: 2 },
+  },
+  {
+    id: 'name',
+    act: 2,
+    lines: ['Once the ember had a mother,', 'once the ember had a name;', 'every noon it climbed the sky-arch,', 'every evening it came home.'],
+    bonus: 'Hiillos almost remembers their name: the Song of Origin deals 2 more per fragment.',
+    mods: { originBonus: 2 },
   },
 ];
 
@@ -151,6 +188,48 @@ export interface TaleChapter {
   pages: readonly StoryPage[];
 }
 
+/**
+ * Act II: inside Antero Vipunen (plot.md, beat 6). He gives the oldest words, and the first fragment of the Origin of
+ * the Long Night, which is not what Väinölä has been telling everyone. The AI's draft.
+ */
+export const VIPUNEN_BELLY: readonly StoryPage[] = [
+  {
+    title: "In Vipunen's Belly",
+    text: 'The barrow is a hill with a mouth. Trees grow on the giant, and their roots go down into him. You climb down past them, calling his name, and Antero Vipunen wakes and swallows you whole.',
+    quote: '"Who is singing in my belly?" the giant rumbles all around you. "The oldest words? Take them, and let me sleep: the word of the Deep, which was before the sea, and the word of the Bear, which was before the forest."',
+    note: 'You learned the words Deep and Bear. The verses they make are on the plans (P).',
+  },
+  {
+    title: 'The Origin of the Long Night',
+    text: 'You stay, and keep asking, until he sings one more song, slowly, half asleep.',
+    quote: '"Every thing has an origin, little singer, even the dark. The Long Night was not made. It was taken, as payment, by the Mistress of Pohjola, for something stolen from her. Ask the ones who rowed south..."',
+    note: 'He is asleep before the song ends, and spits you out into the snow. This is the first fragment of the Origin of the Long Night.',
+  },
+];
+
+/** Act II ends: the bonfire shows Old Hilja the Sampo breaking (the AI's draft). Kept in the lore book as told. */
+const SAMPO_VISION =
+  '"I see a boat," Old Hilja says slowly. "Three men rowing south, fast, with something bright in the stern: a mill with a lid of many colours. A storm, and a great bird over the sea, and the bright thing breaking."';
+const SAMPO_TURN = '"Those were our men in that boat," she says at last. "Väinämöinen was at the oar." Nobody at the fire says anything for a long time.';
+
+export function fireSpeaks(wins: number, heardVipunen: boolean): string[] {
+  const tally = [
+    'Three challengers came up the river of the dead, and none was beaten.',
+    'Three challengers came up the river of the dead, and one went home beaten.',
+    'Three challengers came up the river of the dead, and two went home beaten.',
+    'Three challengers came up the river of the dead, and all three went home beaten.',
+  ][Math.max(0, Math.min(3, wins))]!;
+  const vipunen = heardVipunen
+    ? 'You think of what Vipunen sang in the dark: the night was taken as payment, for something stolen. Ask the ones who rowed south.'
+    : 'Nobody has asked Vipunen yet what the dark is made of. Maybe nobody wants to.';
+  return [
+    `Six moons have passed in the dark. ${tally} That night the bonfire burns strangely: green at the roots, and loud, as if it had something to say.`,
+    SAMPO_VISION,
+    vipunen,
+    SAMPO_TURN,
+  ];
+}
+
 export const TALE: readonly TaleChapter[] = [
   { id: 'long-night', title: 'The Long Night', pages: PROLOGUE_END },
   {
@@ -162,6 +241,19 @@ export const TALE: readonly TaleChapter[] = [
         text: 'When three moons had passed in the dark, Väinämöinen came back to Väinölä on his skis, sat down by the fire, and listened to the tale of the three challengers.',
         quote: VIPUNEN_WORD,
         note: 'Before anyone could ask why he would not go himself, his tracks were already filling with snow.',
+      },
+    ],
+  },
+  { id: 'belly', title: "Vipunen's Belly", pages: VIPUNEN_BELLY },
+  {
+    id: 'sampo',
+    title: 'The Bright Mill',
+    pages: [
+      {
+        speaker: 'elder',
+        text: 'When six moons had passed in the dark, the bonfire burned green at the roots, and Old Hilja read in it what nobody had asked her to.',
+        quote: SAMPO_VISION,
+        note: SAMPO_TURN,
       },
     ],
   },
@@ -210,5 +302,57 @@ export const CHALLENGER_ORIGINS: Record<string, [string, string, string]> = {
     'Hiisi built the elk from rotten wood: its head a stump, its antlers a willow\'s crooked branches.',
     'Its legs were fence stakes from the bog, its veins dry reeds, its eyes two seeds of the water lily.',
     'Its hide was pine bark, its flesh soft rot. Say what it is made of, and it remembers it is only wood.',
+  ],
+  // The great pike's jawbone became Väinämöinen's first kantele (runo 40); its mother is our own (planned with the human).
+  'pike-mother': [
+    'The great pike of the rapids had a mother, older than the lake, who lay in the mud and dreamed.',
+    "She woke when the water tasted of her child's blood, and swam the dark lakes looking for its bones.",
+    'She is grief with teeth. Sing her that her child became a song, and she sinks back to dream.',
+  ],
+  // Runo 26: the serpent grown from Syöjätär's spittle, given life by Hiisi.
+  serpent: [
+    'Syöjätär the ogress spat into the waves, and the foam carried the spittle to the shore.',
+    'The sun stretched it long, the wind rocked it, and it lay in the reeds like a dead thing.',
+    'Hiisi gave it a life, and Lempo gave it eyes of fire. Sing it the spittle, and it remembers it is only spit.',
+  ],
+  hounds: [
+    "Hiisi's hounds were whelped on his hill, in a den lined with the bones of lost travellers.",
+    'He named each one for a sound in the night forest: the creak, the crack, the cry with no throat.',
+    'They are only sounds that learned to bite. Name the sounds, and the hounds go quiet.',
+  ],
+  // Runo 3: Joukahainen challenged Väinämöinen and was sung into a bog up to his mouth.
+  joukahainen: [
+    'Joukahainen of Pohjola thought he knew the beginning of everything, and drove south to prove it.',
+    'He sang against Väinämöinen, and was sung into the bog: to his belt, to his chest, to his mouth.',
+    'He bought his way out by promising his sister, and has never forgiven it. Sing him the bog.',
+  ],
+  // Runo 45: Loviatar, Tuoni's blind daughter, bore nine sicknesses, and Louhi sent them against Kalevala.
+  fevers: [
+    "Loviatar, Tuoni's blind daughter, the worst of the daughters of Death, lay down on a bare hill.",
+    'The east wind blew her full, and she bore nine sons in the sauna of Pohjola, one each night.',
+    'She named them for nine sicknesses and sent them south. Name each one, and it has nowhere to hide.',
+  ],
+  // Runo 42: Väinämöinen lifted Iku-Turso out of the sea by the ears, and it swore never to rise again.
+  'iku-turso': [
+    'Iku-Turso, son of the Old One, lies at the bottom of the sea where no light has ever reached.',
+    'When the heroes rowed home with the Sampo, it rose to stop them, and Väinämöinen caught it by the ears.',
+    '"I will never rise again," it swore, and sank. It has broken its oath: sing it back to it.',
+  ],
+  kalma: [
+    'Kalma was born in the first grave ever dug, out of the smell of the earth closing.',
+    'It lives where the dead are, in the cold under the stones, and grows on what is forgotten.',
+    'It hates to be remembered: sing it the names of the dead, and it has nothing left to eat.',
+  ],
+  // Runo 14: Louhi sent Lemminkäinen to shoot the swan of Tuonela, and he died on the river.
+  swan: [
+    'The swan of Tuonela was never hatched: it is the song the black river sings to itself.',
+    'Lemminkäinen was sent to shoot it, for the price of a bride, and died on the river before he could draw.',
+    'It has sung over every dead man since. Sing it its own song first, and it has no song left.',
+  ],
+  // Runo 16: Tuoni's daughter, washing clothes at the river, ferried Väinämöinen to Tuonela.
+  tytti: [
+    "Tuoni's daughter is small and low, and she washes the clothes of the dead at the river.",
+    'Väinämöinen once came for words, and she rowed him across, and her father would not let him go.',
+    'He swam out as a snake through her own iron net. Sing her that, and she lets you pass.',
   ],
 };

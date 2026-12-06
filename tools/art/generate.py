@@ -8,6 +8,8 @@ Writes public/assets/generated/:
   elk-face.png    portrait made the same way from the pack's horse faceset
   elder-hut.png   Old Hilja's hut: the pack's thatched house, its roof joined straight to its door gable (a smaller hut)
   singing-stone.png  the village's singing stone, where the challengers come: drawn from scratch
+  swan.png        the Swan of Tuonela, a black swan on the river of the dead, 2 frames side view: drawn from scratch
+  swan-face.png   its portrait, framed like the pack's facesets: drawn from scratch
 and PROVENANCE.md, which says what each file is made from. Everything is deterministic (fixed seeds), so running
 the script again gives identical files. Inputs are read from public/assets/ninja-adventure/ (see import-ninja.py).
 """
@@ -32,6 +34,7 @@ P = {
     'gold': '#ffe18d', 'amber': '#f1c471', 'red': '#d14b34', 'redDark': '#965340',
     'elk0': '#3b3643', 'elk1': '#4e484a', 'elk2': '#695953', 'elk3': '#816855', 'antler': '#d2b37d', 'antlerDark': '#90775e',
     'eye': '#71ddee',
+    'swan0': '#1d1c27', 'swan1': '#2c2a3b', 'swan2': '#45425a', 'swan3': '#625e7c',
 }
 
 
@@ -189,6 +192,26 @@ def cairn() -> Canvas:
     return c
 
 
+def barrow() -> Canvas:
+    """Antero Vipunen's barrow: a snowy mound with young trees growing on the sleeping giant, and a dark mouth."""
+    c = Canvas(CELL, CELL)
+    c.ellipse(16, 22, 15, 9, 'rock1')                  # the mound
+    c.ellipse(13, 19, 10, 6, 'rock2')
+    c.ellipse(15, 15, 9, 3, 'white')                   # snow on top
+    c.ellipse(15, 16, 7, 2, 'snow')
+    c.ellipse(16, 25, 5, 5, 'outline')                 # the mouth
+    c.rect(11, 25, 11, 6, 'outline')
+    for x, y in ((10, 24), (10, 27), (21, 24), (21, 27), (13, 21), (16, 20), (19, 21)):  # stones framing it
+        c.rect(x, y, 2, 2, 'stone2')
+        c.put(x, y, 'stone3')
+    for x, top in ((8, 7), (22, 9), (26, 12)):          # birches growing on the giant
+        c.rect(x, top, 1, 16 - top, 'snow')
+        c.put(x, top + 3, 'outline')
+        c.ellipse(x + 0.5, top + 1.5, 2.5, 2.5, 'moss2')
+    c.outline()
+    return c
+
+
 # ---------------------------------------------------------------- derived: the elk
 
 ELK_RECOLOUR = {  # the horse's colours -> a dark, smoky elk
@@ -290,10 +313,56 @@ def singing_stone() -> Canvas:
     return c
 
 
+def swan_frame(wings_up: bool) -> Canvas:
+    """The Swan of Tuonela (runo 14): black, gliding on the river of the dead, facing left. 26x22."""
+    c = Canvas(26, 22)
+    c.ellipse(15.5, 15.5, 8.5, 4, 'swan1')             # the body on the water
+    c.ellipse(13, 16.5, 6, 2.5, 'swan0')               # its shaded underside
+    for x, y in ((22, 12), (23, 11), (23, 12), (24, 10)):  # the raised tail
+        c.put(x, y, 'swan1')
+    if wings_up:                                        # wings half raised, as it sings
+        c.ellipse(17, 10.5, 6, 4, 'swan2')
+        for x, y in ((13, 7), (14, 6), (15, 6), (19, 7), (20, 6), (21, 6), (22, 7)):
+            c.put(x, y, 'swan2')
+        c.ellipse(16, 10, 3, 1.5, 'swan3')
+    else:
+        c.ellipse(17, 13, 6, 2.5, 'swan2')
+        c.ellipse(16, 12.5, 3, 1, 'swan3')
+    for y, x in ((14, 8), (13, 7), (12, 7), (11, 6), (10, 6), (9, 6), (8, 6), (7, 6), (6, 7), (5, 7)):  # the long neck
+        c.rect(x, y, 2, 1, 'swan1')
+    c.ellipse(7, 3.5, 2.5, 2, 'swan1')                 # the head
+    c.put(6, 2, 'swan3')
+    c.put(7, 3, 'red')                                 # a red eye
+    for x, y in ((4, 3), (3, 4), (4, 4), (2, 5)):      # the red beak
+        c.put(x, y, 'red')
+    c.put(5, 3, 'redDark')
+    c.outline()
+    for x in (3, 4, 9, 10, 11, 19, 20, 21, 24):        # ripples on the black water
+        c.put(x, 21, 'waterLight')
+    return c
+
+
+def swan_sheet() -> Image.Image:
+    out = Canvas(52, 22)
+    out.paste(swan_frame(False), 0, 0)
+    out.paste(swan_frame(True), 26, 0)
+    return out.im
+
+
+def swan_face() -> Image.Image:
+    """The head and neck at twice the size, on the dark ground the pack's facesets use."""
+    head = swan_frame(False).im.crop((0, 0, 13, 19)).resize((26, 38), Image.NEAREST)
+    c = Canvas(38, 38)
+    c.rect(0, 0, 38, 38, 'outline')
+    c.im.alpha_composite(head, (8, 2))
+    return c.im
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     pieces = [('bog-a', bog(1)), ('bog-b', bog(2)), ('field-a', field(3, False)), ('field-b', field(4, True)),
-              ('hill-a', hill(5)), ('hill-b', hill(6)), ('runestone', runestone()), ('grove', grove()), ('cairn', cairn())]
+              ('hill-a', hill(5)), ('hill-b', hill(6)), ('runestone', runestone()), ('grove', grove()), ('cairn', cairn()),
+              ('barrow', barrow())]
     sheet = Canvas(CELL * len(pieces), CELL)
     for i, (_, p) in enumerate(pieces):
         sheet.paste(p, i * CELL, 0)
@@ -302,6 +371,8 @@ def main() -> None:
     elk_face().save(OUT / 'elk-face.png')
     elder_hut().save(OUT / 'elder-hut.png')
     singing_stone().im.save(OUT / 'singing-stone.png')
+    swan_sheet().save(OUT / 'swan.png')
+    swan_face().save(OUT / 'swan-face.png')
     order = ', '.join(f'{i}: {n}' for i, (n, _) in enumerate(pieces))
     (OUT / 'PROVENANCE.md').write_text(f"""# Generated art
 
@@ -314,6 +385,8 @@ Re-run the script to rebuild these files; it is deterministic.
 | elk.png | Hiisi's elk, 2 frames side view | Derived from `ninja-adventure/Actor/Animal/Horse/SpriteSheetBrownSide.png` (CC0): recoloured, antlers added |
 | elk-face.png | Elk portrait | Derived from `ninja-adventure/Actor/Animal/Horse/FacesetBrown.png` (CC0): recoloured, antlers added |
 | singing-stone.png | The village's singing stone | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| swan.png | The Swan of Tuonela, 2 frames side view | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| swan-face.png | Swan portrait | Drawn from scratch by the script, framed like the pack's facesets |
 | elder-hut.png | Old Hilja's hut in the village | Derived from `ninja-adventure/Backgrounds/Tilesets/TilesetHouse.png` (CC0): the thatched house's roof joined to its door gable, without the window gable between |
 """, encoding='utf-8')
     print('Wrote', ', '.join(p.name for p in sorted(OUT.iterdir())))

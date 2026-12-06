@@ -11,9 +11,12 @@ import { playLog } from '../playlog';
 import {
   autoPlayRound,
   canPlay,
+  cardCost,
   cardDamage,
+  echoAmount,
   effectAmount,
   endRound,
+  feverBurn,
   foeAttackAmount,
   playCard,
   startDuel,
@@ -64,7 +67,7 @@ function flash(g: Gfx, amount: number, draw: () => void): void {
   g.ctx.globalCompositeOperation = prev;
 }
 
-const SOURCE_COLOR: Record<CardDef['source'], string> = { base: '#7d8fd0', craft: PAL.green, verse: PAL.gold, origin: PAL.copper };
+const SOURCE_COLOR: Record<CardDef['source'], string> = { base: '#7d8fd0', craft: PAL.green, verse: PAL.gold, origin: PAL.copper, curse: PAL.red };
 
 /**
  * The contest as a card duel (rules in systems/duel.ts). The rules resolve instantly; this scene replays their
@@ -210,7 +213,7 @@ export class DuelScene extends Scene {
       case 'foeMove':
         s.foeBlock = 0;
         this.say(`${this.state.challenger.name}: ${e.move.name}`);
-        if (e.move.effects.some((x) => x.kind === 'attack')) {
+        if (e.move.effects.some((x) => x.kind === 'attack' || x.kind === 'echo')) {
           this.foeLunge = 1;
           this.sfx.foeAttack();
         }
@@ -301,7 +304,9 @@ export class DuelScene extends Scene {
         this.enqueue('play', playCard(st, play), hand[play]);
         this.beat = 0;
       }
-      if (ui.button('end-round', rect(548, 320, 84, 24), 'End round', { hotkey: 'endDay', tooltip: `Discard your hand. ${st.challenger.name} acts, then you draw ${HERO.handSize} new cards. (E)` })) {
+      const burn = feverBurn(st);
+      const endTip = `Discard your hand. ${st.challenger.name} acts, then you draw ${HERO.handSize} new cards. (E)${burn ? ` The fevers left in your hand burn you for ${burn}.` : ''}`;
+      if (ui.button('end-round', rect(548, 320, 84, 24), 'End round', { hotkey: 'endDay', tooltip: endTip })) {
         this.sfx.click();
         this.enqueue('endRound', endRound(st));
         this.beat = 0;
@@ -330,8 +335,11 @@ export class DuelScene extends Scene {
       if (e.kind === 'draw') out.push({ text: `Draw ${e.amount}`, color: PAL.white });
       if (e.kind === 'weaken') out.push({ text: `Foe -${Math.round(e.pct * 100)}% x${e.rounds}`, color: PAL.amber });
       if (e.kind === 'stun') out.push({ text: 'Foe loses turn', color: PAL.amber });
+      if (e.kind === 'cleanse') out.push({ text: 'Cleanse', color: PAL.green });
+      if (e.kind === 'sap') out.push({ text: `Foe -${e.amount} atk`, color: PAL.amber });
     }
-    if (c.exhaust) out.push({ text: 'Once', color: PAL.dim });
+    if (c.burn) out.push({ text: `Burns ${c.burn}`, color: PAL.red });
+    else if (c.exhaust) out.push({ text: 'Once', color: PAL.dim });
     return out;
   }
 
@@ -346,7 +354,8 @@ export class DuelScene extends Scene {
       // Breath cost.
       g.fillCircle(r.x + 10, r.y + 10, 7, PAL.void);
       g.fillCircle(r.x + 10, r.y + 10, 6, playable ? PAL.dusk : PAL.night3);
-      g.text(`${c.cost}`, r.x + 10, r.y + 5, { color: PAL.white, align: 'center' });
+      const cost = cardCost(this.state, c);
+      g.text(`${cost}`, r.x + 10, r.y + 5, { color: cost > c.cost ? PAL.red : PAL.white, align: 'center' });
       const nameH = g.text(c.name, r.x + r.w / 2, r.y + 59, { color: SOURCE_COLOR[c.source], align: 'center', maxWidth: r.w - 8, shadow: PAL.void });
       let y = r.y + 61 + nameH;
       for (const l of this.cardLines(c)) {
@@ -367,6 +376,8 @@ export class DuelScene extends Scene {
       g.image(assets.image('hiillosFace'), 0, 0, 38, 38, 14, 14);
       g.text('Hiillos', 56, 13, { color: PAL.amber, shadow: PAL.void });
       if (s.heroBlock > 0) g.text(`Block ${s.heroBlock}`, 226, 13, { color: PAL.ice, align: 'right', shadow: PAL.void });
+      const ails = [st.hero.venom ? `Venom ${st.hero.venom}` : '', st.hero.muted ? 'Mocked' : ''].filter(Boolean).join(' ');
+      if (ails) g.text(ails, 226, 45, { color: PAL.red, align: 'right', shadow: PAL.void });
       g.text('Breath', 56, 45, { color: PAL.dim, shadow: PAL.void });
       const max = Math.max(HERO.breath, st.hero.breath);
       for (let i = 0; i < max; i++) {
@@ -400,10 +411,17 @@ export class DuelScene extends Scene {
         if (e.kind === 'block') parts.push(`block ${e.amount}`);
         if (e.kind === 'strength') parts.push(`+${e.amount} attack`);
         if (e.kind === 'chill') parts.push(`chill (-${e.amount} breath)`);
+        if (e.kind === 'echo') parts.push(`echo your last verse ${foeAttackAmount(st, echoAmount(st, e))}`);
+        if (e.kind === 'fever') parts.push(`${e.count} fever${e.count > 1 ? 's' : ''} into your deck`);
+        if (e.kind === 'mute') parts.push('verses cost +1');
+        if (e.kind === 'rot') parts.push(`rot (-${e.amount} max vitality)`);
+        if (e.kind === 'drowse') parts.push(`draw ${e.amount} fewer`);
+        if (e.kind === 'toll') parts.push('takes your dearest card');
+        if (e.kind === 'venom') parts.push(`venom +${e.amount}`);
       }
       const next = this.intent.next ? ` Then: ${foe.moves.find((m) => m.id === this.intent.next)?.name}!` : '';
       const text = st.foe.stunned ? 'Bound: loses its next action' : `Next: ${this.intent.name}: ${parts.join(', ')}.${next}`;
-      const danger = this.intent.effects.some((e) => e.kind === 'attack') && !st.foe.stunned;
+      const danger = this.intent.effects.some((e) => e.kind === 'attack' || e.kind === 'echo') && !st.foe.stunned;
       ui.panel(rect(406, 74, 226, 30));
       ui.draw((g) => g.text(text, 414, 79, { color: danger ? PAL.red : PAL.amber, maxWidth: 212, shadow: PAL.void }));
     }
@@ -461,9 +479,11 @@ export class DuelScene extends Scene {
     const fw = sp.frameW * sp.scale;
     const fh = sp.frameH * sp.scale;
     const fx = FOE_X - Math.round(Math.sin(this.foeLunge * Math.PI) * 40);
-    const copies = st.challenger.id === 'wolves' ? [[-30, -8], [26, -4], [0, 4]] : [[0, 0]];
+    const copies = sp.pack ? [[-30, -8], [26, -4], [0, 4]] : [[0, 0]];
+    // Pack sheets run their frames along a row; character and monster sheets down a column (one per facing).
+    const [srcX, srcY] = sp.col === undefined ? [frame * sp.frameW, 0] : [sp.col * sp.frameW, frame * sp.frameH];
     const drawFoe = () => {
-      for (const [ox, oy] of copies) g.image(img, frame * sp.frameW, 0, sp.frameW, sp.frameH, fx - fw / 2 + ox!, GROUND - fh + 4 + oy!, { scale: sp.scale, flipX: sp.flip });
+      for (const [ox, oy] of copies) g.image(img, srcX, srcY, sp.frameW, sp.frameH, fx - fw / 2 + ox!, GROUND - fh + 4 + oy!, { scale: sp.scale, flipX: sp.flip });
     };
     g.withAlpha(foeDead ? 0.25 : 1, drawFoe);
     if (this.foeFlash > 0) flash(g, this.foeFlash, drawFoe);

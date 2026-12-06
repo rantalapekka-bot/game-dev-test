@@ -2,6 +2,7 @@ import { FogGrid } from '../../engine/fog';
 import { pathTo, reachable, type GridPos } from '../../engine/grid';
 import { Rng } from '../../engine/rng';
 import {
+  actPool,
   CARDS,
   CHALLENGERS,
   RECIPES,
@@ -9,13 +10,14 @@ import {
   STARTING_DECK,
   VERSES,
   versesFromWords,
+  OLD_WORDS,
   WORDS,
   type ChallengerDef,
   type Recipe,
   type Resource,
 } from '../data/cards';
-import { CAIRNS, generateBoard, Terrain, type BoardMap, type Site } from '../world/mapgen';
-import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, elderGreeting, FINDS, HIILLOS_VERSES, type Speaker } from '../data/story';
+import { CAIRNS, generateBoard, openWidth, Terrain, type BoardMap, type Site } from '../world/mapgen';
+import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, elderGreeting, FINDS, HIILLOS_VERSES, VIPUNEN_BELLY, type Speaker } from '../data/story';
 import { GEAR_SLOTS, gearById } from '../data/gear';
 import { awayFromCamp, spawnThreats, type Threat } from './explore';
 import { takeGear, unfoundGear, type OwnedGear, type WornGear } from './gear';
@@ -116,6 +118,8 @@ export interface JourneyMsg {
   quote?: string;
   /** For a box: advice after the quote, in a quieter colour. */
   note?: string;
+  /** Writes this chapter of the tale into the lore book when shown (data/story.ts TALE). */
+  tale?: string;
 }
 
 export type ActionId = keyof typeof ACTION_TIME;
@@ -138,6 +142,8 @@ export interface MoonSetup {
   /** Gear found and worn, shared with the campaign. */
   gear?: OwnedGear;
   worn?: WornGear;
+  /** Duels won so far: each pushes the dark back (world/mapgen.ts openWidth). */
+  wins?: number;
 }
 
 export interface Journey {
@@ -195,10 +201,16 @@ export interface Journey {
 
 export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
   const moon = setup?.moon ?? 1;
-  const map = generateBoard(seed, { moon, embers: (setup?.origin.length ?? 0) < HIILLOS_VERSES.length ? 1 : 0 });
+  const wins = setup?.wins ?? 0;
+  const map = generateBoard(seed, {
+    moon,
+    openWidth: openWidth(wins),
+    embers: (setup?.origin.length ?? 0) < HIILLOS_VERSES.length ? 1 : 0,
+    barrow: moon > 3 && !(setup?.words ?? []).includes(OLD_WORDS[0]!) ? 1 : 0,
+  });
   const rng = new Rng(moon === 1 ? `journey:${seed}` : `journey:${seed}:${moon}`);
   const pickRng = rng.fork('challenger');
-  const challenger = (challengerId && CHALLENGERS.find((c) => c.id === challengerId)) || pickRng.pick(CHALLENGERS);
+  const challenger = (challengerId && CHALLENGERS.find((c) => c.id === challengerId)) || pickRng.pick(actPool(1));
   const j: Journey = {
     seed,
     moon,
@@ -246,7 +258,13 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
         title: `The ${ORDINAL[moon] ?? `${moon}th`} moon`,
         text: elderGreeting(setup?.last),
         quote: `"${omen} It will be at the singing stone when the moon ends, in ${JOURNEY.days} days."`,
-        note: `Its origin is told in ${CAIRNS} cairns out in the snow: their stones show through the dark. Bring home wood, iron and words.`,
+        note: [
+          `Its origin is told in ${CAIRNS} cairns out in the snow: their stones show through the dark. Bring home wood, iron and words.`,
+          setup?.last === 'won' && openWidth(wins) > openWidth(wins - 1) ? 'Since the last win, the dark has drawn back in the east: there is new land to walk.' : '',
+          map.sites.some((s) => s.kind === 'barrow') ? "Vipunen's barrow shows through the dark, far out." : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
         tone: 'omen',
         logLine: `${challenger.name} comes in ${JOURNEY.days} days. Its origin is in ${CAIRNS} cairns.`,
       },
@@ -273,7 +291,7 @@ export function passable(j: Journey, x: number, y: number): boolean {
 
 /** Places shown through the fog: home, the cairns the omen points to, and with the lookout, runestones and groves. */
 export function landmarks(j: Journey): GridPos[] {
-  const shown = (s: Site) => s.kind === 'cairn' || (j.markLore && (s.kind === 'runestone' || s.kind === 'grove'));
+  const shown = (s: Site) => s.kind === 'cairn' || s.kind === 'barrow' || (j.markLore && (s.kind === 'runestone' || s.kind === 'grove'));
   return [j.map.village, ...j.map.sites.filter(shown).map((s) => s.pos)];
 }
 
@@ -348,6 +366,7 @@ export function actions(j: Journey): ActionInfo[] {
       cairn: `Open the cairn: a fragment of the origin of ${j.challenger.name}, for the Song of Origin.`,
       find: 'Something lies here in the snow.',
       ember: 'An ember glows in the snow, though no fire ever burned here.',
+      barrow: 'Antero Vipunen sleeps under this hill. Climb into his mouth and make him sing the oldest words.',
     }[site.kind];
     list.push({ id: 'search', label: 'Search', time: ACTION_TIME.search, enabled: true, tip: what });
   }
@@ -400,6 +419,7 @@ const SITE_NAME: Record<Site['kind'], [string, string]> = {
   sauna: ['a sauna', 'saunas'],
   find: ['something in the snow', 'things in the snow'],
   ember: ['a strange glow', 'strange glows'],
+  barrow: ["Vipunen's barrow", "Vipunen's barrow"],
 };
 
 /** Look out from a hilltop: the land around shows, the message says what's new, and the nearest cairn is pointed out. */
@@ -493,6 +513,15 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       const taken = got.filter((g) => !g.startsWith('0 '));
       const gain = taken.length ? ` (+${taken.join(', +')})` : f.warmth ? ' (warm again)' : '';
       return [{ text: `${f.text}${gain}${full}`, tone: 'good' }];
+    }
+    case 'barrow': {
+      for (const w of OLD_WORDS) if (!j.words.includes(w)) j.words.push(w);
+      return VIPUNEN_BELLY.map((p, i) => ({
+        ...p,
+        tone: 'story' as const,
+        tale: i === 0 ? 'belly' : undefined,
+        logLine: i === 0 ? 'Vipunen gave you the oldest words: Deep and Bear.' : 'The first fragment of the Origin of the Long Night.',
+      }));
     }
     case 'ember': {
       const verse = HIILLOS_VERSES.find((v) => !j.origin.includes(v.id));

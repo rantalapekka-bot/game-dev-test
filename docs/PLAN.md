@@ -203,9 +203,33 @@ Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to 
        where they stand. A mark shows where there is something to do. The lore book gains **the tale so far** (the Long
        Night, Väinämöinen's word of Vipunen; Act II adds more). The sauna is now the pack's camp hut, and Hilja's hut is
        derived from its thatched house. Villagers to talk to can be added later as more places.
-4. [ ] **Act II** (moons 4 to 6): the darkness recedes after each win, opening new land; Antero Vipunen; new words and
+4. [x] **Act II** (moons 4 to 6): the darkness recedes after each win, opening new land; Antero Vipunen; new words and
        verses. **Bigger challenger pools** (the human's idea): each act draws 3 challengers from 6, so campaigns differ.
        Each new challenger is built to test strong decks (Act I's strong decks win 100% in the simulator).
+       Done:
+       - The campaign runs 6 moons. Väinämöinen's visit after moon 3 leads on to moon 4 ("Act II: Words of the Deep").
+         After moon 6 the bonfire shows Old Hilja the Sampo breaking, with Väinämöinen at the oar. The campaign then
+         ends for this build.
+       - Nine new challengers, each with its own mechanic, omen, three origin lines and pack art. The Swan is our own
+         art. The challengers and their mechanics are:
+         - Joukahainen echoes your last verse and mocks (verses cost +1).
+         - Loviatar's Fevers put Fever cards in the deck, which burn if kept in hand.
+         - Iku-Turso gains attack every round.
+         - Kalma rots max vitality.
+         - The Swan's song makes you draw fewer cards.
+         - Tuonen tytti takes your dearest card as toll.
+         - The Pike's Mother dives, then bites.
+         - Syöjätär's Serpent's venom bites every round.
+         - Hiisi's Hounds bite many times and hamstring.
+       - The dark draws back 3 columns after each win (the map is now 47 wide). The new land in the east is boggier.
+       - Antero Vipunen's barrow lies far out in Act II. Inside it he gives the oldest words, Deep and Bear, and the
+         first fragment of the Origin of the Long Night.
+       - Three new verses: Löyly cleanses fevers and venom, Undertow takes back gained attack, and Bear's Wrath hits
+         twice.
+       - Three more of Hiillos's origin verses (Act II's embers).
+       - The tale has two new chapters: Vipunen's Belly and The Bright Mill.
+       - Levels go up to 9.
+       - Balanced Act II decks win about 55 to 90% at moon 6.
    - Act II: **Joukahainen** (answers your verses: copies or blunts the last one sung), **Loviatar's Fevers** (slip
      fever cards into your deck: big decks suffer), **Iku-Turso** (grows stronger every round), **Kalma** (the stench
      of the grave), **the Swan of Tuonela** (our own art, derived like the elk) and **Tuonen tytti** (the ferrywoman).

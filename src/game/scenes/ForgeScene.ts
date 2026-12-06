@@ -9,7 +9,7 @@ import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
 import { GROWTH } from '../data/progress';
-import { duelInput, finishMoon, lastMoon, talentPoints, type Campaign } from '../systems/campaign';
+import { actEnds, actOf, duelInput, finishMoon, lastMoon, talentPoints, type Campaign } from '../systems/campaign';
 import { buildDeck, canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
 import { CAIRNS } from '../world/mapgen';
 import { BoardScene } from './BoardScene';
@@ -150,14 +150,17 @@ export class ForgeScene extends Scene {
       this.sfx.click();
       playLog.event('forge.done', { crafted: [...this.c.crafted], unused: { ...home }, deck });
       const last = lastMoon(c);
+      const actEnd = actEnds(c);
+      const act = actOf(c.moon);
       let lines: string[] = [];
       const reward = (outcome: 'won' | 'lost'): string[] => {
         lines = finishMoon(c, outcome);
         playLog.event('moon.result', { outcome, xp: c.hiillos.xp, wounded: c.hiillos.wounded, home: { ...c.home } });
         const grow = talentPoints(c.hiillos) > 0 ? ['Next, choose a talent for Hiillos.'] : [];
-        return [...lines, ...grow, ...(last ? ['That was the last challenger of Act I. Someone is coming to Väinölä...'] : [])];
+        const end = last ? 'That was the last challenger of Act II. That night the bonfire burns strangely...' : `That was the last challenger of Act ${act === 1 ? 'I' : 'II'}. Someone is coming to Väinölä...`;
+        return [...lines, ...grow, ...(actEnd ? [end] : [])];
       };
-      const onward = () => (last ? scenes.reset(new VisitScene(c)) : scenes.replace(new BoardScene(c, false, lines)));
+      const onward = () => (actEnd ? scenes.reset(new VisitScene(c, act, lines)) : scenes.replace(new BoardScene(c, false, lines)));
       // A new level: pick the talent now (the v0.7 playtest), then go on.
       const next = () => (talentPoints(c.hiillos) > 0 ? scenes.replace(new GrowScene(c, onward)) : onward());
       scenes.replace(new DuelScene(duel, `${c.seed}:moon${c.moon}`, next, reward));

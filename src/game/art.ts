@@ -29,8 +29,8 @@ const HOUSE = { x: 416, y: 0, w: 48, h: 48 };
 /** A small log hut from the pack's house tileset, standing in for a lakeside sauna. */
 const SAUNA = { x: 3, y: 120, w: 42, h: 40 };
 /** Columns of our generated board-gen.png (see tools/art/generate.py). */
-const GEN = { bogA: 0, bogB: 1, fieldA: 2, fieldB: 3, hillA: 4, hillB: 5, runestone: 6, grove: 7, cairn: 8 } as const;
-const SITE_GEN: Partial<Record<SiteKind, number>> = { runestone: GEN.runestone, grove: GEN.grove, cairn: GEN.cairn };
+const GEN = { bogA: 0, bogB: 1, fieldA: 2, fieldB: 3, hillA: 4, hillB: 5, runestone: 6, grove: 7, cairn: 8, barrow: 9 } as const;
+const SITE_GEN: Partial<Record<SiteKind, number>> = { runestone: GEN.runestone, grove: GEN.grove, cairn: GEN.cairn, barrow: GEN.barrow };
 
 type Img = HTMLImageElement;
 
@@ -209,10 +209,23 @@ export function drawCharacter(
 }
 
 /** How each challenger's sprite is laid out, and how big to draw it in the duel. */
-export const FOE_SPRITES: Record<string, { image: ImageKey; face: ImageKey; frameW: number; frameH: number; frames: number; fps: number; scale: number; flip: boolean }> = {
-  wolves: { image: 'wolves', face: 'wolvesFace', frameW: 14, frameH: 13, frames: 2, fps: 3, scale: 4, flip: true },
+/**
+ * How each challenger is drawn in the duel. Frames run along the first row, or, with `col`, down that column (the
+ * pack's character and monster sheets have a column per facing: 2 faces left, towards Hiillos). `pack` draws three.
+ */
+export const FOE_SPRITES: Record<string, { image: ImageKey; face: ImageKey; frameW: number; frameH: number; frames: number; fps: number; scale: number; flip: boolean; col?: number; pack?: boolean }> = {
+  wolves: { image: 'wolves', face: 'wolvesFace', frameW: 14, frameH: 13, frames: 2, fps: 3, scale: 4, flip: true, pack: true },
   pakkanen: { image: 'pakkanen', face: 'pakkanenFace', frameW: 50, frameH: 50, frames: 5, fps: 8, scale: 2, flip: false },
   'hiisi-elk': { image: 'elk', face: 'elkFace', frameW: 23, frameH: 22, frames: 2, fps: 3, scale: 3, flip: true },
+  'pike-mother': { image: 'pike', face: 'pikeFace', frameW: 16, frameH: 16, frames: 4, fps: 4, scale: 5, flip: false, col: 2 },
+  serpent: { image: 'serpent', face: 'serpentFace', frameW: 16, frameH: 16, frames: 4, fps: 4, scale: 5, flip: false, col: 2 },
+  hounds: { image: 'hounds', face: 'houndsFace', frameW: 18, frameH: 17, frames: 2, fps: 3, scale: 3, flip: true, pack: true },
+  joukahainen: { image: 'hunter', face: 'joukahainenFace', frameW: 16, frameH: 16, frames: 4, fps: 3, scale: 4, flip: false, col: 2 },
+  fevers: { image: 'fevers', face: 'feversFace', frameW: 16, frameH: 16, frames: 4, fps: 6, scale: 3, flip: false, col: 2, pack: true },
+  'iku-turso': { image: 'turso', face: 'tursoFace', frameW: 76, frameH: 79, frames: 4, fps: 5, scale: 2, flip: false },
+  kalma: { image: 'kalma', face: 'kalmaFace', frameW: 16, frameH: 16, frames: 4, fps: 3, scale: 4, flip: false, col: 2 },
+  swan: { image: 'swan', face: 'swanFace', frameW: 26, frameH: 22, frames: 2, fps: 2, scale: 4, flip: false },
+  tytti: { image: 'tytti', face: 'tyttiFace', frameW: 16, frameH: 16, frames: 4, fps: 3, scale: 4, flip: false, col: 2 },
 };
 
 // ---------------------------------------------------------------- icons

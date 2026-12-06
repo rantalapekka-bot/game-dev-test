@@ -26,6 +26,7 @@ interface Flake {
   phase: number;
 }
 
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
 const HORIZON = 280;
 
 export class TitleScene extends Scene {
@@ -85,7 +86,7 @@ export class TitleScene extends Scene {
     if (saved && ui.button('continue', rect(bx, 150, 160, 20), `Continue (moon ${saved.moon})`, { hotkey: 'confirm', tooltip: `Back to the start of moon ${saved.moon} of your campaign (seed ${saved.seed}). The game saves as each moon begins.` })) {
       this.sfx.click();
       playLog.event('continue', { seed: saved.seed, moon: saved.moon });
-      scenes.replace(new BoardScene(saved, false, [`You return to Väinölä as the ${saved.moon === 1 ? 'first' : saved.moon === 2 ? 'second' : 'third'} moon rises.`]));
+      scenes.replace(new BoardScene(saved, false, [`You return to Väinölä as the ${ORDINALS[saved.moon - 1] ?? `${saved.moon}th`} moon rises.`]));
     }
     if (ui.button('begin', rect(bx, top, 160, 20), saved ? 'New campaign' : 'Begin', { hotkey: saved ? undefined : 'confirm', tooltip: `The prologue: the night falls, and the village needs wood for its bonfire. Then the first moon.${saved ? ' This replaces the saved campaign.' : ''}` })) {
       this.sfx.click();

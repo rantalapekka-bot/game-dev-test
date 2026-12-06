@@ -185,7 +185,7 @@ export class BoardScene extends Scene {
             tone: 'story',
           },
         ]);
-      this.showBanner(journey.moon === 1 ? `Day 1 of ${JOURNEY.days}` : `Moon ${journey.moon}`);
+      this.showBanner(journey.moon === 1 ? `Day 1 of ${JOURNEY.days}` : journey.moon === 4 ? "Act II: Words of the Deep" : `Moon ${journey.moon}`);
     }
     this.engine.audio.playMusic(this.engine.assets.sound('musicBoard'), 2);
     this.wind = startWind(this.engine.audio);
@@ -232,6 +232,7 @@ export class BoardScene extends Scene {
   private say(msgs: JourneyMsg[]): void {
     let joined: JourneyMsg | null = null;
     for (const m of msgs) {
+      if (m.tale && !this.prologue) recordTale(m.tale);
       if (m.tone === 'story' || m.tone === 'omen') {
         // Texts that arrive together in the same voice share one box.
         const plain = (x: JourneyMsg) => !x.title && !x.speaker && !x.quote && !x.note;
@@ -556,6 +557,7 @@ export class BoardScene extends Scene {
         sauna: j.bathed.has(p.y * j.map.width + p.x) ? 'A sauna by the lake. Its stones have cooled until tomorrow.' : 'A sauna by the lake. Bathe once a day for full warmth.',
         find: 'Something lies in the snow here.',
         ember: 'An ember glowing in the snow, where no fire ever burned.',
+        barrow: "Antero Vipunen's barrow: a hill with trees on it, and a mouth. He knows the oldest words.",
       }[site.kind];
       parts.push(site.searched ? `${what} (searched)` : what);
     }
@@ -887,12 +889,13 @@ export class BoardScene extends Scene {
       g.fillRect(tx - 1, ty + 1, 3, 2, PAL.amber);
     }
     for (const s of m.sites) {
-      if (this.prologue || s.kind !== 'cairn' || s.searched) continue;
+      if (this.prologue || (s.kind !== 'cairn' && s.kind !== 'barrow') || s.searched) continue;
       const cx = s.pos.x * CELL + 15;
       const cy = s.pos.y * CELL + 8 + Math.round(Math.sin(this.time * 3) * 2);
-      g.fillRect(cx - 1, cy - 5, 3, 11, PAL.gold);
-      g.fillRect(cx - 5, cy - 1, 11, 3, PAL.gold);
-      g.fillRect(cx - 2, cy - 2, 5, 5, PAL.gold);
+      const c = s.kind === 'barrow' ? PAL.copper : PAL.gold;
+      g.fillRect(cx - 1, cy - 5, 3, 11, c);
+      g.fillRect(cx - 5, cy - 1, 11, 3, c);
+      g.fillRect(cx - 2, cy - 2, 5, 5, c);
       g.pixel(cx, cy, PAL.white);
     }
     for (const t of j.threats) {

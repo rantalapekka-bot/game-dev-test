@@ -41,6 +41,18 @@ export class LoreScene extends Scene {
     markLoreRead();
   }
 
+  /** Where a chapter's row is: 15 pixels a row, with a small gap before Hiillos and before each act's challengers. */
+  static rowY(chapters: readonly Chapter[], i: number): number {
+    const ch = chapters[i]!;
+    const gap = ch.kind === 'tale' ? 0 : ch.kind === 'hiillos' ? 6 : CHALLENGERS.find((c) => c.id === ch.id)!.act === 1 ? 12 : 18;
+    return 16 + 26 + i * 15 + gap;
+  }
+
+  /** For the automated playtest: the index of a chapter. */
+  indexOf(kind: Chapter['kind'], id?: string): number {
+    return this.chapters.findIndex((c) => c.kind === kind && (kind !== 'challenger' || (c.kind === 'challenger' && c.id === id)));
+  }
+
   /** For the automated playtest. */
   showChapter(i: number, page = 0): void {
     this.chapter = i;
@@ -65,16 +77,16 @@ export class LoreScene extends Scene {
     ui.panel(r, { title: `The lore book: the tale so far, and ${found} of ${total} verses` });
 
     // Chapters: the tale, then the origins.
+    // Rows are tight: four chapters of the tale, Hiillos, and twelve challengers (Act I's six, then Act II's).
     this.chapters.forEach((ch, i) => {
       const { text, known, count } = this.label(ch);
-      const gap = ch.kind === 'tale' ? 0 : 10;
-      const br = rect(r.x + 10, r.y + 26 + i * 24 + gap, 170, 20);
+      const br = rect(r.x + 10, LoreScene.rowY(this.chapters, i), 170, 14);
       if (ui.button(`chapter:${i}`, br, '', {})) this.select(i);
       const on = i === this.chapter;
       ui.draw((g) => {
         if (on) g.strokeRect(br.x, br.y, br.w, br.h, PAL.gold);
-        g.text(text, br.x + 6, br.y + 6, { color: on ? PAL.gold : known ? PAL.white : PAL.dim, shadow: PAL.void });
-        if (count) g.text(count, br.x + br.w - 6, br.y + 6, { color: PAL.dim, align: 'right', shadow: PAL.void });
+        g.text(text, br.x + 6, br.y + 3, { color: on ? PAL.gold : known ? PAL.white : PAL.dim, shadow: PAL.void });
+        if (count) g.text(count, br.x + br.w - 6, br.y + 3, { color: PAL.dim, align: 'right', shadow: PAL.void });
       });
     });
     if (input.pressed('down')) this.select((this.chapter + 1) % this.chapters.length);
@@ -85,8 +97,8 @@ export class LoreScene extends Scene {
     const pw = r.w - 206;
     const ch = this.chapters[this.chapter]!;
     ui.draw((g) => this.drawPage(g, ch, px, r.y + 26, pw));
-    if (ch.kind === 'tale' && lore.tale.includes(ch.tale.id) && ch.tale.pages.length > 1) {
-      const n = ch.tale.pages.length;
+    const n = this.pages(ch);
+    if (n > 1) {
       const by = r.y + r.h - 52;
       if (ui.button('page:back', rect(px, by, 70, 18), 'Back', { disabled: this.page === 0 }) || (input.pressed('left') && this.page > 0)) this.turn(-1);
       if (ui.button('page:next', rect(px + pw - 70, by, 70, 18), 'Next', { disabled: this.page >= n - 1 }) || (input.pressed('right') && this.page < n - 1)) this.turn(1);
@@ -98,6 +110,13 @@ export class LoreScene extends Scene {
       playLog.event('lore.close');
       this.close();
     }
+  }
+
+  /** Pages in a chapter: a told tale's pages, or Hiillos's verses an act a page. */
+  private pages(ch: Chapter): number {
+    if (ch.kind === 'tale') return lore.tale.includes(ch.tale.id) ? ch.tale.pages.length : 1;
+    if (ch.kind === 'hiillos') return Math.max(...HIILLOS_VERSES.map((v) => v.act));
+    return 1;
   }
 
   private select(i: number): void {
@@ -137,9 +156,9 @@ export class LoreScene extends Scene {
     if (ch.kind === 'hiillos') {
       g.image(assets.image('hiillosFace'), 0, 0, 38, 38, x, y);
       g.text("Hiillos's origin", x + 48, y + 4, { color: PAL.gold, shadow: PAL.void });
-      g.text('Found in embers in the snow.', x + 48, y + 18, { color: PAL.dim, shadow: PAL.void });
+      g.text(`Found in embers in the snow. Act ${['I', 'II', 'III'][this.page]}:`, x + 48, y + 18, { color: PAL.dim, shadow: PAL.void });
       let yy = y + 48;
-      for (const v of HIILLOS_VERSES) {
+      for (const v of HIILLOS_VERSES.filter((x) => x.act === this.page + 1)) {
         if (lore.embers.includes(v.id)) yy += line(v.lines.join('\n'), PAL.gold, yy) + 10;
         else yy += line('. . .  (a verse not yet found)', PAL.dim, yy) + 10;
       }

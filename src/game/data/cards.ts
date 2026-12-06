@@ -26,9 +26,14 @@ export type CardEffect =
   /** The foe loses its next action. */
   | { kind: 'stun' }
   /** Damage equal to perFragment x origin fragments found. */
-  | { kind: 'origin'; perFragment: number };
+  | { kind: 'origin'; perFragment: number }
+  /** Burns away every fever in hand and clears venom (Löyly). */
+  | { kind: 'cleanse' }
+  /** The foe loses this much of the attack it has gained. */
+  | { kind: 'sap'; amount: number };
 
-export type CardSource = 'base' | 'craft' | 'verse' | 'origin';
+/** 'curse': put into Hiillos's deck by a challenger (Loviatar's fevers). */
+export type CardSource = 'base' | 'craft' | 'verse' | 'origin' | 'curse';
 
 export interface CardDef {
   id: string;
@@ -41,6 +46,8 @@ export interface CardDef {
   source: CardSource;
   /** Removed for the rest of the duel once played. */
   exhaust?: boolean;
+  /** Hurts Hiillos by this much if still in hand when the round ends (a fever). */
+  burn?: number;
   text: string;
 }
 
@@ -69,6 +76,13 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     card({ id: 'wolf-hush', name: "Wolf's Hush", cost: 1, effects: [{ kind: 'weaken', pct: 0.4, rounds: 2 }], tags: ['wolf'], icon: 'bookWind', source: 'verse', text: "The foe's next 2 attacks are 40% weaker." }),
     // Cost 2, not 3 (the v0.7 playtest: "Dawn Song seems pretty expensive"; at 3 it dealt 7 per breath, barely more than Ember Strike).
     card({ id: 'dawn-song', name: 'Dawn Song', cost: 2, effects: [{ kind: 'damage', amount: 18 }], tags: ['fire', 'light'], icon: 'sun', source: 'verse', text: 'Deal 18 light and fire.' }),
+    // Act II's verses. Löyly is made of words known since Act I; the other two need the oldest words, which only
+    // Antero Vipunen knows.
+    card({ id: 'loyly', name: 'Löyly', cost: 1, effects: [{ kind: 'heal', amount: 6 }, { kind: 'cleanse' }], tags: ['fire', 'water'], icon: 'bookPlant', source: 'verse', text: 'Heal 6. The sauna steam burns away every fever in your hand, and the venom in you.' }),
+    card({ id: 'undertow', name: 'Undertow', cost: 1, effects: [{ kind: 'damage', amount: 9 }, { kind: 'sap', amount: 4 }], tags: ['water'], icon: 'bookIce', source: 'verse', text: 'Deal 9 water. The foe loses 4 of the attack it has gained.' }),
+    card({ id: 'bears-wrath', name: "Bear's Wrath", cost: 2, effects: [{ kind: 'damage', amount: 10, hits: 2 }], tags: ['iron'], icon: 'bookRock', source: 'verse', text: 'Deal 10 iron, twice.' }),
+    // Put into the deck by Loviatar's Fevers.
+    card({ id: 'fever', name: 'Fever', cost: 1, effects: [], tags: [], icon: 'heal', source: 'curse', exhaust: true, burn: 3, text: 'Spend 1 breath to shake it off for good. Left in hand at the end of the round, it burns you for 3.' }),
     // The origin of the challenger, sung from fragments found at cairns.
     card({ id: 'origin', name: 'Song of Origin', cost: 1, effects: [{ kind: 'origin', perFragment: 9 }], tags: [], icon: 'vision', source: 'origin', exhaust: true, text: 'Sing its origin: deal 9 per fragment found. Once per duel.' }),
   ].map((c) => [c.id, c]),
@@ -113,10 +127,16 @@ export const VERSES: VerseDef[] = [
   { card: 'stone-skin', words: ['Stone', 'Bind'] },
   { card: 'wolf-hush', words: ['Wolf', 'Sleep'] },
   { card: 'dawn-song', words: ['Dawn', 'Fire'] },
+  { card: 'loyly', words: ['Water', 'Fire'] },
+  { card: 'undertow', words: ['Deep', 'Water'] },
+  { card: 'bears-wrath', words: ['Bear', 'Iron'] },
 ];
 
 /** Words the apprentice can find at runestones; each verse needs two of them. */
 export const WORDS = ['Fire', 'Bind', 'Frost', 'Iron', 'Mend', 'Water', 'Stone', 'Wolf', 'Sleep', 'Dawn'];
+
+/** The oldest words, never carved on a stone: only Antero Vipunen can give them (Act II). */
+export const OLD_WORDS = ['Deep', 'Bear'];
 
 export function versesFromWords(known: Iterable<string>): VerseDef[] {
   const set = new Set(known);
@@ -131,7 +151,21 @@ export type FoeEffect =
   /** Permanently adds to its attacks. */
   | { kind: 'strength'; amount: number }
   /** Hiillos has this much less breath next round. */
-  | { kind: 'chill'; amount: number };
+  | { kind: 'chill'; amount: number }
+  /** Shuffles this many Fever cards into Hiillos's draw pile (Loviatar). */
+  | { kind: 'fever'; count: number }
+  /** An attack as strong as pct of the last verse Hiillos sang, and at least min (Joukahainen answers your songs). */
+  | { kind: 'echo'; pct: number; min: number }
+  /** Hiillos's verses cost 1 more breath next round. */
+  | { kind: 'mute' }
+  /** Hiillos's vitality drops this much for the rest of the duel; healing can't bring it back (Kalma). */
+  | { kind: 'rot'; amount: number }
+  /** Hiillos draws this many fewer cards next round (the Swan's song). */
+  | { kind: 'drowse'; amount: number }
+  /** Takes the dearest card from Hiillos's discard pile for the rest of the duel (the ferrywoman's toll). */
+  | { kind: 'toll' }
+  /** Hiillos loses this much more vitality at the start of every round, block or not (the Serpent). */
+  | { kind: 'venom'; amount: number };
 
 export interface FoeMove {
   id: string;
@@ -146,7 +180,11 @@ export interface FoeMove {
 export interface ChallengerDef {
   id: string;
   name: string;
+  /** Which act's pool it comes from (each act draws 3 of its 6). */
+  act: 1 | 2;
   vitality: number;
+  /** Gains this much attack at the end of every round, whatever it did (Iku-Turso). */
+  rising?: number;
   weaknesses: Tag[];
   resists: Tag[];
   moves: FoeMove[];
@@ -157,6 +195,7 @@ export const CHALLENGERS: ChallengerDef[] = [
   {
     id: 'wolves',
     name: 'Wolves of Pohjola',
+    act: 1,
     vitality: 125,
     weaknesses: ['fire', 'wolf'],
     resists: [],
@@ -171,6 +210,7 @@ export const CHALLENGERS: ChallengerDef[] = [
   {
     id: 'pakkanen',
     name: 'Pakkanen, the Frost',
+    act: 1,
     vitality: 118,
     weaknesses: ['fire', 'light'],
     resists: ['iron', 'frost'],
@@ -185,6 +225,7 @@ export const CHALLENGERS: ChallengerDef[] = [
   {
     id: 'hiisi-elk',
     name: "Hiisi's Elk",
+    act: 1,
     vitality: 112,
     weaknesses: ['iron', 'stone'],
     resists: [],
@@ -196,7 +237,151 @@ export const CHALLENGERS: ChallengerDef[] = [
       { id: 'wild-charge', name: 'Wild Charge', weight: 0, effects: [{ kind: 'attack', amount: 28 }] },
     ],
   },
+  // Act I's other three (planned with the human for v0.8). Their numbers are drafts, tuned with npm run balance.
+  {
+    id: 'pike-mother',
+    name: "The Pike's Mother",
+    act: 1,
+    vitality: 120,
+    weaknesses: ['iron', 'fire'],
+    resists: ['water', 'frost'],
+    description: 'Risen from the deep to avenge the great pike, whose jawbone became a kantele. She dives, and comes up biting.',
+    moves: [
+      { id: 'thrash', name: 'Thrash', weight: 3, effects: [{ kind: 'attack', amount: 7, hits: 2 }] },
+      { id: 'cold-current', name: 'Cold Current', weight: 2, effects: [{ kind: 'attack', amount: 9 }, { kind: 'chill', amount: 1 }] },
+      { id: 'teeth', name: 'Teeth', weight: 2, effects: [{ kind: 'attack', amount: 12 }] },
+      { id: 'dive', name: 'Dive', weight: 2, effects: [{ kind: 'block', amount: 14 }], next: 'rising-jaws' },
+      { id: 'rising-jaws', name: 'Rising Jaws', weight: 0, effects: [{ kind: 'attack', amount: 26 }] },
+    ],
+  },
+  {
+    id: 'serpent',
+    name: "Syöjätär's Serpent",
+    act: 1,
+    vitality: 110,
+    weaknesses: ['fire', 'stone'],
+    resists: [],
+    description: "Grown from the ogress Syöjätär's spittle, given life by Hiisi. Its venom stays in you, round after round.",
+    moves: [
+      { id: 'venom-bite', name: 'Venom Bite', weight: 3, effects: [{ kind: 'attack', amount: 6 }, { kind: 'venom', amount: 2 }] },
+      { id: 'serpent-strike', name: 'Strike', weight: 2, effects: [{ kind: 'attack', amount: 13 }] },
+      { id: 'coil', name: 'Coil', weight: 1, effects: [{ kind: 'block', amount: 12 }, { kind: 'strength', amount: 2 }] },
+      { id: 'spit', name: 'Spit', weight: 1, effects: [{ kind: 'venom', amount: 3 }] },
+    ],
+  },
+  {
+    id: 'hounds',
+    name: "Hiisi's Hounds",
+    act: 1,
+    vitality: 120,
+    weaknesses: ['fire', 'wolf'],
+    resists: ['stone'],
+    description: "Black dogs from the demon's hill. Many small bites, and they bay until you cannot think.",
+    moves: [
+      { id: 'snapping-pack', name: 'Snapping Pack', weight: 3, effects: [{ kind: 'attack', amount: 3, hits: 4 }] },
+      { id: 'run-down', name: 'Run Down', weight: 2, effects: [{ kind: 'attack', amount: 12 }] },
+      { id: 'bay', name: 'Bay', weight: 1, effects: [{ kind: 'strength', amount: 2 }, { kind: 'block', amount: 8 }] },
+      { id: 'hamstring', name: 'Hamstring', weight: 1, effects: [{ kind: 'attack', amount: 7 }, { kind: 'drowse', amount: 1 }] },
+    ],
+  },
+  // Act II (moons 4 to 6). Each is built to test a strong deck in its own way (plot.md, PLAN v0.8 step 4).
+  {
+    id: 'joukahainen',
+    name: 'Joukahainen',
+    act: 2,
+    vitality: 110,
+    weaknesses: ['water', 'stone'],
+    resists: ['frost'],
+    description: 'The young singer of the north, who once dared Väinämöinen. He answers every verse you sing with your own words, turned.',
+    moves: [
+      { id: 'mocking-verse', name: 'Mocking Verse', weight: 3, effects: [{ kind: 'echo', pct: 0.8, min: 12 }] },
+      { id: 'crossbow', name: 'Crossbow', weight: 2, effects: [{ kind: 'attack', amount: 20 }] },
+      { id: 'rival-song', name: 'Rival Song', weight: 2, effects: [{ kind: 'attack', amount: 14 }, { kind: 'mute' }] },
+      { id: 'boast', name: 'Boast', weight: 1, effects: [{ kind: 'strength', amount: 3 }, { kind: 'block', amount: 10 }] },
+    ],
+  },
+  {
+    id: 'fevers',
+    name: "Loviatar's Fevers",
+    act: 2,
+    vitality: 95,
+    weaknesses: ['fire', 'water'],
+    resists: ['iron'],
+    description: "Nine sickness-children of Loviatar, Tuoni's blind daughter. They slip into your deck: the bigger the deck, the longer they linger.",
+    moves: [
+      { id: 'fever-touch', name: 'Fever Touch', weight: 3, effects: [{ kind: 'attack', amount: 13 }, { kind: 'fever', count: 1 }] },
+      { id: 'ague', name: 'Ague', weight: 2, effects: [{ kind: 'attack', amount: 6, hits: 3 }] },
+      { id: 'nine-sisters', name: 'Nine Sisters', weight: 1, effects: [{ kind: 'fever', count: 2 }, { kind: 'block', amount: 8 }] },
+      { id: 'shivering', name: 'Shivering', weight: 1, effects: [{ kind: 'attack', amount: 9 }, { kind: 'chill', amount: 1 }] },
+    ],
+  },
+  {
+    id: 'iku-turso',
+    name: 'Iku-Turso',
+    act: 2,
+    vitality: 105,
+    rising: 2,
+    weaknesses: ['iron', 'fire'],
+    resists: ['water', 'frost'],
+    description: 'The monster of the sea depths. It grows stronger every round, whatever you do: end it quickly.',
+    moves: [
+      { id: 'tentacles', name: 'Tentacles', weight: 3, effects: [{ kind: 'attack', amount: 5, hits: 2 }] },
+      { id: 'crush', name: 'Crush', weight: 2, effects: [{ kind: 'attack', amount: 13 }] },
+      { id: 'sink', name: 'Sink', weight: 1, effects: [{ kind: 'block', amount: 14 }] },
+      { id: 'surge', name: 'Surge', weight: 1, effects: [{ kind: 'block', amount: 8 }], next: 'tidal-wrath' },
+      { id: 'tidal-wrath', name: 'Tidal Wrath', weight: 0, effects: [{ kind: 'attack', amount: 26 }] },
+    ],
+  },
+  {
+    id: 'kalma',
+    name: 'Kalma',
+    act: 2,
+    vitality: 110,
+    weaknesses: ['fire', 'light'],
+    resists: ['frost', 'iron'],
+    description: 'The stench of the grave. What it takes from you does not heal: a long duel rots you away.',
+    moves: [
+      { id: 'cold-hand', name: 'Cold Hand', weight: 3, effects: [{ kind: 'attack', amount: 20 }] },
+      { id: 'grave-stench', name: 'Grave Stench', weight: 2, effects: [{ kind: 'attack', amount: 7 }, { kind: 'rot', amount: 3 }] },
+      { id: 'mould', name: 'Mould', weight: 1, effects: [{ kind: 'rot', amount: 5 }, { kind: 'block', amount: 8 }] },
+      { id: 'gather-the-dead', name: 'Gather the Dead', weight: 1, effects: [{ kind: 'strength', amount: 2 }, { kind: 'block', amount: 12 }] },
+    ],
+  },
+  {
+    id: 'swan',
+    name: 'The Swan of Tuonela',
+    act: 2,
+    vitality: 100,
+    weaknesses: ['iron', 'stone'],
+    resists: ['water'],
+    description: "It swims the black river of the dead, singing. Its song makes your hands heavy: you draw fewer cards.",
+    moves: [
+      { id: 'wing-beat', name: 'Wing Beat', weight: 3, effects: [{ kind: 'attack', amount: 10, hits: 2 }] },
+      { id: 'black-water', name: 'Black Water', weight: 2, effects: [{ kind: 'attack', amount: 18 }, { kind: 'chill', amount: 1 }] },
+      { id: 'glide', name: 'Glide', weight: 2, effects: [{ kind: 'block', amount: 12 }, { kind: 'attack', amount: 9 }] },
+      { id: 'swan-song', name: 'Swan Song', weight: 1, effects: [{ kind: 'drowse', amount: 2 }], next: 'black-wing' },
+      { id: 'black-wing', name: 'Black Wing', weight: 0, effects: [{ kind: 'attack', amount: 32 }] },
+    ],
+  },
+  {
+    id: 'tytti',
+    name: 'Tuonen tytti',
+    act: 2,
+    vitality: 105,
+    weaknesses: ['light', 'fire'],
+    resists: ['water'],
+    description: "Tuoni's daughter, who ferries the dead across the river. Every crossing has a toll: she takes your best cards.",
+    moves: [
+      { id: 'oar', name: 'Oar', weight: 3, effects: [{ kind: 'attack', amount: 19 }] },
+      { id: 'ferry-toll', name: 'Ferry Toll', weight: 2, effects: [{ kind: 'attack', amount: 9 }, { kind: 'toll' }] },
+      { id: 'river-mist', name: 'River Mist', weight: 1, effects: [{ kind: 'block', amount: 12 }, { kind: 'drowse', amount: 1 }] },
+      { id: 'dead-river', name: 'Song of the Dead River', weight: 1, effects: [{ kind: 'strength', amount: 2 }, { kind: 'attack', amount: 7, hits: 2 }] },
+    ],
+  },
 ];
+
+/** The challengers an act draws from. */
+export const actPool = (act: number): ChallengerDef[] => CHALLENGERS.filter((c) => c.act === act);
 
 export function challengerById(id: string): ChallengerDef {
   const c = CHALLENGERS.find((x) => x.id === id);

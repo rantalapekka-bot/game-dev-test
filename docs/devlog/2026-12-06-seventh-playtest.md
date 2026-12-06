@@ -153,3 +153,44 @@ Act II's challengers and Vipunen should be told through places and finds on the 
   - A test walks from the way in to every place at three stages of building.
   - It would have caught a door placed inside a ski rack: the old layout had exactly that, harmless while the door
     was only decoration.
+
+## Act II (step 4)
+The human: "lets move on to act 2: moons 4-6". Built in one pass, then tuned with the simulator.
+- **Each new challenger tests a strong deck in its own way**, rather than just having bigger numbers.
+  - The v0.7 lesson was that scaling every challenger can't separate a strong deck from the rest, so each one
+    attacks a different strength:
+    - Joukahainen answers big verses with an echo of them.
+    - Loviatar's fevers clog any deck and burn if hoarded.
+    - Kalma's rot punishes healing builds.
+    - Iku-Turso's rising attack punishes slow ones.
+    - The ferrywoman takes the dearest card.
+    - The Swan makes the hand smaller.
+  - Löyly and Undertow are the counters. They are built from words the player knows (Water + Fire) or gets from
+    Vipunen.
+- **Balance, first pass.**
+  - Act II's challengers at Act I's sizes were far too easy for an Act II deck: 100% almost everywhere.
+  - Hitting 45% harder with 15% less vitality made duels shorter and riskier. Then each challenger was tuned on its own.
+  - At moon 6, balanced Act II decks win 55 to 90%, and strong ones 97 to 100%.
+  - Moon 4 is still easy for a well-built Hiillos. The build the simulator assumes for moon 4 (five talents, the
+    bigger forge) is generous, though.
+  - The kantele build loses on time against Kalma and the Fevers (15% and 52% at moon 6). Rot and fevers are the
+    counters to a slow healing build, but that may be too strong: left for the v1.0 balance pass.
+- **The dark draws back** 3 columns after each win, over the same land, so the map stays familiar. The village stays
+  put. The new land is wetter (more bog and lakes), for "Words of the Deep".
+- **The AI's drafts for the human to review:**
+  - all nine omens and origin trios
+  - Vipunen's two pages
+  - the Act II ending ("The fire speaks")
+  - Hiillos's three Act II verses
+  - the swan's art
+  - the sprite choices: Joukahainen is the pack's Hunter, the Fevers are Spirit2, Iku-Turso is SquidGreen, Kalma is
+    the Skeleton, Tuonen tytti is the Princess, the Pike's Mother is the Fish, the Serpent is Snake4 and the Hounds
+    are DogBlack.
+- **Process.**
+  - The shell ate backslashes in an edit script twice more. The balance tool was rewritten whole with the Write tool
+    instead.
+  - The wider map (47 columns) changed every seed's terrain, and a warmth test failed because its "first forest tile"
+    now stood by a campfire. The test helper now picks tiles away from warmth. That is the right fix: the test was
+    relying on luck.
+  - The playtest's searches failed on the new map for the same reason: an ember on a forest node, so E gathered
+    instead of searching. Also, two story boxes were open at moon 4 and the script closed one.

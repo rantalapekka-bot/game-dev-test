@@ -37,4 +37,14 @@ describe('autosave', () => {
     store.setItem('songs-of-origin:campaign', '{not json');
     expect(loadCampaign(store)).toBeNull();
   });
+
+  it('gives a v0.7 campaign (Act I only) its Act II challengers, keeping the Act I ones', () => {
+    const store = memory();
+    const c = newCampaign('v07');
+    const old = { ...c, challengers: ['pakkanen', 'wolves', 'hiisi-elk'] };
+    store.setItem('songs-of-origin:campaign', JSON.stringify({ version: 1, savedAt: '', data: old }));
+    const loaded = loadCampaign(store)!;
+    expect(loaded.challengers.slice(0, 3)).toEqual(['pakkanen', 'wolves', 'hiisi-elk']);
+    expect(loaded.challengers.slice(3)).toEqual(c.challengers.slice(3));
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { STARTING_DECK } from '../src/game/data/cards';
+import { OLD_WORDS, STARTING_DECK } from '../src/game/data/cards';
+import { moonSetup, newCampaign } from '../src/game/systems/campaign';
 import {
   actions,
   atHome,
@@ -215,5 +216,22 @@ describe('journey', () => {
     const deck = buildDeck(['iron-spear'], ['Frost', 'Iron'], 2);
     expect(deck).toEqual([...STARTING_DECK, 'iron-spear', 'frost-spear', 'origin']);
     expect(buildDeck([], [], 0)).toEqual(STARTING_DECK);
+  });
+
+  it("Vipunen's barrow lies out in Act II, and gives the oldest words and a chapter of the tale", () => {
+    const c = newCampaign('vipunen');
+    c.moon = 4;
+    const { journey: j } = newJourney(c.seed, undefined, moonSetup(c));
+    const barrow = j.map.sites.find((s) => s.kind === 'barrow')!;
+    expect(barrow).toBeTruthy();
+    j.pos = { ...barrow.pos };
+    const msgs = doAction(j, 'search');
+    expect(c.words).toEqual(expect.arrayContaining(OLD_WORDS)); // shared with the campaign
+    expect(msgs.some((m) => m.tale === 'belly')).toBe(true);
+    expect(msgs.every((m) => m.tone === 'story')).toBe(true);
+    // Once woken, he sleeps on: no barrow in later moons, and none in Act I.
+    c.moon = 5;
+    expect(newJourney(c.seed, undefined, moonSetup(c)).journey.map.sites.some((s) => s.kind === 'barrow')).toBe(false);
+    expect(newJourney('act1', undefined, moonSetup(newCampaign('act1'))).journey.map.sites.some((s) => s.kind === 'barrow')).toBe(false);
   });
 });

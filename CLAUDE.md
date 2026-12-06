@@ -40,7 +40,7 @@ and the architecture (pure rules for the journey and the card duel, seeded RNG, 
 | Command | What it does |
 |---------|--------------|
 | `npm install` | Install dependencies (then `npx playwright install chromium` once, for playtests) |
-| `npm run dev` | Dev server at http://localhost:5173. URL params: `?seed=abc&scene=board\|prologue\|duel\|title&challenger=wolves\|pakkanen\|hiisi-elk&moon=2&origin=2&debug&nolog` (`moon` starts a later moon with `scene=board`). Every session is logged to `playtests/` |
+| `npm run dev` | Dev server at http://localhost:5173. URL params: `?seed=abc&scene=board\|prologue\|duel\|title&challenger=<id>&moon=2&origin=2&debug&nolog` (`challenger` is any id in `data/cards.ts`, e.g. `wolves` or `kalma`; `moon` starts a later moon with `scene=board`, up to 6). Every session is logged to `playtests/` |
 | `npm run check` | Typecheck + lint + unit tests. **Run it before every commit.** |
 | `npm test` | Unit tests (Vitest, through `tools/vitest.mjs`, which works around a Windows drive-letter bug) |
 | `npm run playtest` | Headless browser smoke test with screenshots to `screenshots/tmp/`. Fails on any console error. **Look at the screenshots.** |

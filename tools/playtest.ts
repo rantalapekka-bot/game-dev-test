@@ -233,6 +233,8 @@ try {
   await journey('for (const t of j.threats) t.state = "out"');
   const act = async (name: string, seconds: number) => {
     await hoverGame(page, 300, 330);
+    // E does the first action here: gathering comes before searching, so empty the tile (sites can lie on nodes).
+    await journey('j.map.stock.set(j.pos.x, j.pos.y, 0)');
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(seconds * 1000 + 400);
     await shot(page, name);
@@ -480,9 +482,80 @@ try {
   await page.waitForTimeout(300);
   await shot(page, '20c-act-end-visit');
   await page.keyboard.press('Enter');
+
+  console.log('Act II: moon 4, the receding dark, and Vipunen');
+  await waitScene(page, 'Board');
+  await page.waitForTimeout(400);
+  await shot(page, '23-moon4-start');
+  const m4 = await journey<{ moon: number; act: number; open: number; barrow: boolean }>(
+    "return { moon: j.moon, act: j.challenger.act, open: j.map.terrain.cells.findIndex((t, i) => i < j.map.width && t === 7), barrow: j.map.sites.some((s) => s.kind === 'barrow') }",
+  );
+  if (m4.moon !== 4) problems.push(`[campaign] expected moon 4 after Act I's visit, got ${m4.moon}`);
+  if (m4.act !== 2) problems.push("[campaign] moon 4's challenger is not from Act II's pool");
+  if (m4.open <= 29) problems.push(`[map] the dark did not draw back after the wins (it starts at column ${m4.open})`);
+  if (!m4.barrow) problems.push("[map] no Vipunen's barrow in moon 4");
+  // The last duel's result, then the omen: close every box.
+  for (let i = 0; i < 4 && (await scene<boolean>('return s.storyOpen')); i++) {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(500);
+  }
+  await shot(page, '23a-moon4-new-land');
+  await posed("j.map.sites.find((s) => s.kind === 'barrow')?.pos", '23b-board-barrow');
+  await act('23c-vipunen-belly', 4);
+  if (!(await journey<boolean>("return j.words.includes('Deep') && j.words.includes('Bear')"))) problems.push("[rules] Vipunen's barrow gave no oldest words");
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await shot(page, '23d-long-night-origin');
+  await page.keyboard.press('Enter');
+  // The plans with every word known: all nine verses must fit.
+  for (let i = 0; i < 3 && (await scene<boolean>('return s.storyOpen')); i++) {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+  }
+  await journey("for (const w of ['Fire', 'Bind', 'Frost', 'Iron', 'Mend', 'Water', 'Stone', 'Wolf', 'Sleep', 'Dawn']) if (!j.words.includes(w)) j.words.push(w)");
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(300);
+  await shot(page, '23e-plans-all-verses');
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(200);
+  const lore4 = await page.evaluate(() => JSON.parse(localStorage.getItem('songs-of-origin:lore') ?? 'null') as { data: { tale: string[] } } | null);
+  if (!lore4?.data.tale.includes('belly')) problems.push("[lore] Vipunen's belly was not written into the tale");
+
+  // Moons 4 to 6, quickly: the end of each moon, the village, the workshop and the duel.
+  for (const moon of [4, 5, 6]) {
+    await waitScene(page, 'Board');
+    await page.waitForTimeout(300);
+    if ((await journey<number>('return j.moon')) !== moon) problems.push(`[campaign] expected moon ${moon}`);
+    await scene('s.autoStory = true');
+    await page.evaluate(() => {
+      const s = window.__game!.engine.scenes.top as AnyScene;
+      while (!s.journey.moonOver) s.skipDay();
+    });
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Enter');
+    await waitScene(page, 'Village');
+    await page.keyboard.press('Enter');
+    await waitScene(page, 'Forge');
+    await page.keyboard.press('Enter');
+    await waitScene(page, 'Duel');
+    await page.waitForTimeout(500);
+    if (moon === 5) await shot(page, '24-duel-act2');
+    await finishDuel();
+    if (moon === 6) await shot(page, '24b-duel6-result');
+    await page.keyboard.press('Enter');
+    await passGrow(page, `24-grow-${moon}`, moon === 6 ? 'Visit' : 'Board');
+  }
+  await waitScene(page, 'Visit');
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(300);
+  await shot(page, '25-act2-end');
+  await page.keyboard.press('Enter');
   await waitScene(page, 'Title');
-  if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the visit');
-  if (await page.evaluate(() => localStorage.getItem('songs-of-origin:campaign'))) problems.push('[save] the save was not cleared at the end of the act');
+  if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after Act II ends');
+  if (await page.evaluate(() => localStorage.getItem('songs-of-origin:campaign'))) problems.push('[save] the save was not cleared at the end of Act II');
   await shot(page, '20d-title-after-act');
   const { session, types: logged } = await closePage(page);
 
@@ -496,7 +569,7 @@ try {
   const missing = [...new Set(logged)].filter((t) => !types.includes(t));
   if (missing.length) problems.push(`[playlog] never reached disk: ${missing.join(', ')}`);
 
-  for (const id of ['pakkanen', 'hiisi-elk']) {
+  for (const id of ['pakkanen', 'hiisi-elk', 'pike-mother', 'serpent', 'hounds', 'joukahainen', 'fevers', 'iku-turso', 'kalma', 'swan', 'tytti']) {
     console.log(`Duel against ${id}`);
     page = await open(`scene=duel&challenger=${id}&origin=1`, 'Duel');
     await page.waitForTimeout(1500);
@@ -520,14 +593,14 @@ try {
   // The lore book keeps what earlier pages of this browser found (cairns and embers), across campaigns.
   await clickGame(page, 68, 17);
   await waitScene(page, 'Lore');
-  // Chapters: the tale's two, then Hiillos and the challengers, 24 pixels apart, with a gap after the tale.
-  await clickGame(page, 20 + 10 + 85, 16 + 26 + 3 * 24 + 10 + 10); // the first challenger's chapter
+  // Chapters (LoreScene.rowY): the tale's four, then Hiillos and the challengers, 15 pixels apart, with small gaps.
+  await clickGame(page, 20 + 10 + 85, 16 + 26 + 5 * 15 + 12 + 7); // the first challenger's chapter
   await page.waitForTimeout(300);
   await shot(page, '22-lore-book');
-  await clickGame(page, 20 + 10 + 85, 16 + 26 + 2 * 24 + 10 + 10); // Hiillos's chapter
+  await clickGame(page, 20 + 10 + 85, 16 + 26 + 4 * 15 + 6 + 7); // Hiillos's chapter
   await page.waitForTimeout(200);
   await shot(page, '22b-lore-book-hiillos');
-  await clickGame(page, 20 + 10 + 85, 16 + 26 + 10); // The Long Night
+  await clickGame(page, 20 + 10 + 85, 16 + 26 + 7); // The Long Night
   await page.waitForTimeout(200);
   await clickGame(page, 20 + 196 + 394 - 35, 16 + 328 - 52 + 9); // Next page
   await page.waitForTimeout(200);

@@ -1,5 +1,5 @@
 import { Rng } from '../../engine/rng';
-import { CHALLENGERS, HERO, RESOURCES, challengerById, type ChallengerDef, type Resource } from '../data/cards';
+import { actPool, HERO, RESOURCES, challengerById, type ChallengerDef, type Resource } from '../data/cards';
 import { BUILDINGS, GROWTH, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
 import { GEAR_SLOTS, GEAR_TOP_SMITHY, gearById, type GearId, type GearLevel } from '../data/gear';
 import { HIILLOS_VERSES, type OriginVerse } from '../data/story';
@@ -26,7 +26,7 @@ export interface Campaign {
   seed: string;
   /** The moon being played, from 1. */
   moon: number;
-  /** Act I's challengers in the order they come. */
+  /** The challengers in the order they come, a moon each: 3 drawn from each act's pool of 6. */
   challengers: string[];
   results: Outcome[];
   home: Stock;
@@ -45,17 +45,30 @@ export interface Campaign {
   worn: WornGear;
 }
 
-/** Act I's pool (plot.md): the Wolves of Pohjola, Pakkanen and Hiisi's Elk, in a random order. */
-export function newCampaign(seed: string, firstChallenger?: string): Campaign {
-  const order = new Rng(`campaign:${seed}`).shuffle(CHALLENGERS.map((c) => c.id));
-  if (firstChallenger && order.includes(firstChallenger)) {
-    order.splice(order.indexOf(firstChallenger), 1);
-    order.unshift(firstChallenger);
+/** Moons in an act. */
+export const ACT_MOONS = 3;
+
+/** The act a moon belongs to. */
+export const actOf = (moon: number): number => Math.ceil(moon / ACT_MOONS);
+
+/**
+ * Each act draws 3 challengers from its pool of 6 (the human's idea, so campaigns differ), in a random order.
+ * `first` (for testing) comes first in its act.
+ */
+export function drawChallengers(seed: string, act: number, first?: string): string[] {
+  const ids = new Rng(`campaign:${seed}:act${act}`).shuffle(actPool(act).map((c) => c.id));
+  if (first && ids.includes(first)) {
+    ids.splice(ids.indexOf(first), 1);
+    ids.unshift(first);
   }
+  return ids.slice(0, ACT_MOONS);
+}
+
+export function newCampaign(seed: string, firstChallenger?: string): Campaign {
   return {
     seed,
     moon: 1,
-    challengers: order,
+    challengers: [...drawChallengers(seed, 1, firstChallenger), ...drawChallengers(seed, 2, firstChallenger)],
     results: [],
     home: emptyStock(),
     words: [],
@@ -71,6 +84,9 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
 
 export const challengerOf = (c: Campaign): ChallengerDef => challengerById(c.challengers[(c.moon - 1) % c.challengers.length]!);
 
+/** Does this moon's duel end an act (and bring a visit)? */
+export const actEnds = (c: Campaign): boolean => c.moon % ACT_MOONS === 0;
+
 /** What this moon's journey starts with. */
 export function moonSetup(c: Campaign): MoonSetup {
   return {
@@ -83,6 +99,7 @@ export function moonSetup(c: Campaign): MoonSetup {
     origin: c.origin,
     gear: c.gear,
     worn: c.worn,
+    wins: c.results.filter((r) => r === 'won').length,
     last: c.results.at(-1) === 'ongoing' ? undefined : (c.results.at(-1) as 'won' | 'lost' | undefined),
   };
 }
@@ -188,7 +205,7 @@ export function vitality(c: Campaign): number {
 export const originVerses = (c: Campaign): OriginVerse[] => HIILLOS_VERSES.filter((v) => c.origin.includes(v.id));
 
 /** What the found verses add to one of the duel's numbers. */
-function verseMod(c: Campaign, key: 'firstBreath' | 'strikeBonus'): number {
+function verseMod(c: Campaign, key: 'firstBreath' | 'strikeBonus' | 'healBonus' | 'originBonus'): number {
   return originVerses(c).reduce((sum, v) => sum + (v.mods?.[key] ?? 0), 0);
 }
 
@@ -246,10 +263,10 @@ export function heroMods(c: Campaign): Partial<HeroMods> {
     ironBonus: (has('iron-mastery') ? 3 : 0) + gearMod(c, 'ironBonus'),
     fireBonus: c.buildings.smithy >= 2 ? SMITHY_FIRE : 0,
     verseMult: has('verse-power') ? 1.5 : 1,
-    originBonus: (has('origin-singer') ? 3 : 0) + gearMod(c, 'originBonus'),
+    originBonus: (has('origin-singer') ? 3 : 0) + gearMod(c, 'originBonus') + verseMod(c, 'originBonus'),
     regen: (has('soothing-tune') ? 2 : 0) + gearMod(c, 'regen'),
     lull: has('lull'),
-    healBonus: (has('mending-hands') ? 3 : 0) + gearMod(c, 'healBonus'),
+    healBonus: (has('mending-hands') ? 3 : 0) + gearMod(c, 'healBonus') + verseMod(c, 'healBonus'),
     verseBonus: gearMod(c, 'verseBonus'),
     breathRounds: gearMod(c, 'breathRounds'),
     ward: gearMod(c, 'ward'),

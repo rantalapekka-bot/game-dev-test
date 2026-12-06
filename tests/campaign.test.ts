@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardById, CHALLENGERS, HERO, STARTING_DECK, WORDS } from '../src/game/data/cards';
+import { cardById, CHALLENGERS, challengerById, HERO, STARTING_DECK, WORDS } from '../src/game/data/cards';
 import { GROWTH, SMITHY_FIRE } from '../src/game/data/progress';
 import {
   build,
@@ -81,10 +81,14 @@ describe('campaign', () => {
     c.moon = 2;
     takeEmber(newJourney(c.seed, undefined, moonSetup(c)).journey);
     expect(heroMods(c).firstBreath).toBe(1);
-    c.moon = 3;
-    takeEmber(newJourney(c.seed, undefined, moonSetup(c)).journey);
-    expect(c.origin).toHaveLength(HIILLOS_VERSES.length);
-    c.moon = 4;
+    // One a moon, in order: Act I's three, then Act II's.
+    for (let moon = 3; moon <= 6; moon++) {
+      c.moon = moon;
+      takeEmber(newJourney(c.seed, undefined, moonSetup(c)).journey);
+    }
+    expect(c.origin).toEqual(HIILLOS_VERSES.map((v) => v.id));
+    expect(HIILLOS_VERSES.slice(3).every((v) => v.act === 2)).toBe(true);
+    c.moon = 7;
     const after = newJourney(c.seed, undefined, moonSetup(c)).journey;
     expect(after.map.sites.some((s) => s.kind === 'ember')).toBe(false); // none left to find for now
   });
@@ -107,10 +111,15 @@ describe('campaign', () => {
     }
   });
 
-  it('draws Act I challengers in a seeded order, and honours a chosen first one', () => {
+  it('draws three challengers from each act\'s pool of six, in a seeded order, and honours a chosen first one', () => {
     const a = newCampaign('order');
-    expect([...a.challengers].sort()).toEqual(CHALLENGERS.map((c) => c.id).sort());
+    expect(a.challengers).toHaveLength(6);
+    expect(new Set(a.challengers).size).toBe(6);
+    a.challengers.forEach((id, i) => expect(challengerById(id).act).toBe(i < 3 ? 1 : 2));
     expect(newCampaign('order').challengers).toEqual(a.challengers);
+    // Different campaigns meet different challengers.
+    const seen = new Set(Array.from({ length: 20 }, (_, i) => newCampaign(`pool${i}`).challengers).flat());
+    expect(seen.size).toBe(CHALLENGERS.length);
     const b = newCampaign('order', 'hiisi-elk');
     expect(challengerOf(b).id).toBe('hiisi-elk');
     b.moon = 2;

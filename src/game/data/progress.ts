@@ -117,7 +117,7 @@ export function talentById(id: TalentId): TalentDef {
 
 export const GROWTH = {
   /** Total XP needed to reach each level (index 0 is level 1). One talent point per level after the first. */
-  levels: [0, 10, 25, 45, 70, 100],
+  levels: [0, 10, 25, 45, 70, 100, 135, 175, 220],
   /** XP for a duel. */
   winXp: 15,
   lossXp: 6,
@@ -131,6 +131,6 @@ export const GROWTH = {
   moonHit: 0.05,
   /** Crafted cards Hiillos can take into a duel (verses and the origin song don't count). */
   gearSlots: 8,
-  /** Moons playable in this build: all three of Act I. */
-  moonsInBuild: 3,
+  /** Moons playable in this build: Acts I and II. */
+  moonsInBuild: 6,
 };

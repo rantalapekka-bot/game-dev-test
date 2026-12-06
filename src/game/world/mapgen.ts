@@ -32,9 +32,10 @@ export const TERRAIN_INFO: Record<Terrain, { name: string; moveCost: number }> =
 /**
  * Runestones hold lost words, groves give honey and warmth, cairns hide fragments of the challenger's origin.
  * Campfires and saunas are sources of warmth. Finds are small stories with a little something, and an ember site
- * holds a verse of Hiillos's own origin (one each moon, until the act's verses are found).
+ * holds a verse of Hiillos's own origin (one each moon, until the act's verses are found). Antero Vipunen's barrow
+ * lies far out in Act II, until he has been woken.
  */
-export type SiteKind = 'runestone' | 'grove' | 'cairn' | 'fire' | 'sauna' | 'find' | 'ember';
+export type SiteKind = 'runestone' | 'grove' | 'cairn' | 'fire' | 'sauna' | 'find' | 'ember' | 'barrow';
 export const WARMTH_SITES: readonly SiteKind[] = ['fire', 'sauna'];
 
 export interface Site {
@@ -68,6 +69,8 @@ export interface MapGenOptions {
   finds?: number;
   /** Ember sites (0 or 1): none once Hiillos's verses for now are all found. */
   embers?: number;
+  /** Antero Vipunen's barrow (0 or 1): in Act II, until he has given his words. */
+  barrow?: number;
   /** Which moon of the campaign (1 = the first): lore sites and resource nodes are placed anew each moon. */
   moon?: number;
 }
@@ -105,25 +108,33 @@ const NODE_TERRAIN: readonly Terrain[] = [Terrain.Forest, Terrain.Bog];
 
 const manhattan = (a: GridPos, b: GridPos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
-/** The land's size in tiles. The open part grew from 26 to 29 square after the v0.6 playtest ("a little bit bigger"). */
-export const MAP_SIZE = { width: 43, height: 29, open: 29 };
+/**
+ * The land's size in tiles. The open part grew from 26 to 29 square after the v0.6 playtest ("a little bit bigger").
+ * East of it lies the dark, which draws back `step` columns after each duel won (PLAN v0.8: "the darkness recedes after
+ * each win, opening new land"). The land there is wetter: the bogs and lakes of Act II, "Words of the Deep".
+ */
+export const MAP_SIZE = { width: 47, height: 29, open: 29, step: 3 };
+
+/** How far east the land is open after this many duels won. */
+export const openWidth = (wins: number): number => Math.min(MAP_SIZE.width, MAP_SIZE.open + MAP_SIZE.step * wins);
 
 export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap {
   const width = opts.width ?? MAP_SIZE.width;
   const height = opts.height ?? MAP_SIZE.height;
-  const openWidth = opts.openWidth ?? MAP_SIZE.open;
+  const open = opts.openWidth ?? MAP_SIZE.open;
   const rng = new Rng(`map:${seed}`);
   const moist = valueNoise(rng.fork('moisture'), width, height, 6);
   const elev = valueNoise(rng.fork('elevation'), width, height, 7);
   const veg = valueNoise(rng.fork('vegetation'), width, height, 4);
-  const village: GridPos = { x: Math.floor(openWidth / 2), y: Math.floor(height / 2) };
+  // The village stays put as the dark draws back.
+  const village: GridPos = { x: Math.floor(Math.min(open, MAP_SIZE.open) / 2), y: Math.floor(height / 2) };
 
   const terrain = new Grid<Terrain>(width, height, (x, y) => {
-    if (x >= openWidth) return Terrain.Darkness;
+    if (x >= open) return Terrain.Darkness;
     const d = Math.max(Math.abs(x - village.x), Math.abs(y - village.y));
     if (d === 0) return Terrain.Village;
     if (d === 1) return Terrain.Field;
-    const m = moist(x, y);
+    const m = moist(x, y) + Math.max(0, x - MAP_SIZE.open + 1) * 0.012;
     const e = elev(x, y);
     if (m > 0.68 && e < 0.5) return Terrain.Lake;
     if (m > 0.58) return Terrain.Bog;
@@ -164,6 +175,9 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
   // The lore scatters anew each moon. Cairns first: far out and far apart, so finding the origin is a real journey.
   rng.fork(`sites:${moon}`).shuffle(candidates);
   place('cairn', CAIRNS, 7, 8);
+  // Vipunen sleeps far out, in the newest land if there is any.
+  place('barrow', opts.barrow ?? 0, 12, 0, (p) => p.x >= MAP_SIZE.open - 3);
+  place('barrow', opts.barrow ?? 0, 12, 0);
   place('runestone', opts.runestones ?? 6, 4, 4);
   place('grove', opts.groves ?? 3, 4, 5);
   place('ember', opts.embers ?? 1, 8, 0);

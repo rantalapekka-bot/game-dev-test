@@ -1,5 +1,5 @@
 import { Rng } from '../../engine/rng';
-import { cardById, HERO, type CardDef, type CardEffect, type ChallengerDef, type FoeMove, type Tag } from '../data/cards';
+import { cardById, HERO, type CardDef, type CardEffect, type ChallengerDef, type FoeEffect, type FoeMove, type Tag } from '../data/cards';
 
 /**
  * The contest as a round-based card duel. Pure and deterministic: the same input and seed always give the same
@@ -58,6 +58,13 @@ export interface HeroState {
   breath: number;
   /** Breath lost at the start of the next round (Pakkanen's chill). */
   chill: number;
+  /** Vitality lost at the start of every round, block or not (the Serpent's venom). */
+  venom: number;
+  /** Verses cost 1 more breath: `next` for the coming round, `now` for this one (Joukahainen's Rival Song). */
+  muteNext: boolean;
+  muted: boolean;
+  /** Cards fewer to draw next round (the Swan's song). */
+  drowse: number;
 }
 
 export interface FoeState {
@@ -89,6 +96,10 @@ export interface DuelState {
   mods: HeroMods;
   /** Has the challenger attacked yet (for Lull)? */
   foeHasAttacked: boolean;
+  /** How big the last verse Hiillos sang was (its damage, block or healing): what Joukahainen echoes. */
+  lastVerse: number;
+  /** Cards the ferrywoman has taken as toll. */
+  tolled: string[];
 }
 
 export type Target = 'hero' | 'foe';
@@ -115,7 +126,7 @@ export function startDuel(input: DuelInput, seed: string): { state: DuelState; e
     challenger: input.challenger,
     fragments: input.fragments,
     round: 0,
-    hero: { hp: input.vitality, maxHp: input.vitality, block: 0, breath: 0, chill: 0 },
+    hero: { hp: input.vitality, maxHp: input.vitality, block: 0, breath: 0, chill: 0, venom: 0, muteNext: false, muted: false, drowse: 0 },
     foe: {
       hp: input.challenger.vitality,
       maxHp: input.challenger.vitality,
@@ -134,6 +145,8 @@ export function startDuel(input: DuelInput, seed: string): { state: DuelState; e
     rng,
     mods: { ...NO_MODS, ...input.mods },
     foeHasAttacked: false,
+    lastVerse: 0,
+    tolled: [],
   };
   state.foe.intent = pickMove(state, null);
   const events: DuelEvent[] = [{ type: 'intent', move: state.foe.intent }];
@@ -180,7 +193,19 @@ function startRound(state: DuelState): DuelEvent[] {
   }
   if (h.chill > 0) events.push({ type: 'status', target: 'hero', text: `Chilled: -${h.chill} breath` });
   h.chill = 0;
-  events.push({ type: 'draw', cards: draw(state, HERO.handSize) });
+  if (state.round > 1 && h.venom > 0) {
+    const lost = Math.min(h.hp, h.venom);
+    h.hp -= lost;
+    events.push({ type: 'damage', target: 'hero', amount: lost, blocked: 0 }, { type: 'status', target: 'hero', text: `Venom: -${lost}` });
+  }
+  h.muted = h.muteNext;
+  h.muteNext = false;
+  if (h.muted) events.push({ type: 'status', target: 'hero', text: 'Mocked: verses cost +1' });
+  const hand = Math.max(1, HERO.handSize - h.drowse);
+  if (h.drowse > 0) events.push({ type: 'status', target: 'hero', text: `Drowsy: draws ${hand}` });
+  h.drowse = 0;
+  events.push({ type: 'draw', cards: draw(state, hand) });
+  checkEnd(state, events);
   return events;
 }
 
@@ -207,9 +232,14 @@ function checkEnd(state: DuelState, events: DuelEvent[]): void {
   events.push({ type: 'end', outcome: state.outcome });
 }
 
+/** What a card costs to play right now (verses cost more while Hiillos is mocked). */
+export function cardCost(state: DuelState, card: CardDef): number {
+  return card.cost + (state.hero.muted && card.source === 'verse' ? 1 : 0);
+}
+
 export function canPlay(state: DuelState, handIndex: number): boolean {
   const id = state.hand[handIndex];
-  return state.outcome === 'ongoing' && id !== undefined && cardById(id).cost <= state.hero.breath;
+  return state.outcome === 'ongoing' && id !== undefined && cardCost(state, cardById(id)) <= state.hero.breath;
 }
 
 /**
@@ -253,15 +283,19 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
   const card = cardById(id);
   const { hero, foe } = state;
   state.hand.splice(handIndex, 1);
-  hero.breath -= card.cost;
+  hero.breath -= cardCost(state, card);
   const events: DuelEvent[] = [{ type: 'play', card: id }];
   const { mult, weak, resisted } = tagMultiplier(card.tags, state.challenger);
+  /** The verse's size, for Joukahainen's echo: its damage, block or healing, whichever is biggest. */
+  let size = 0;
   for (const e of card.effects) {
     switch (e.kind) {
       case 'damage':
       case 'origin': {
         const base = effectAmount(state, card, e);
-        for (let i = 0; i < (e.kind === 'damage' ? (e.hits ?? 1) : 1); i++) {
+        const hits = e.kind === 'damage' ? (e.hits ?? 1) : 1;
+        size = Math.max(size, Math.round(base * mult) * hits);
+        for (let i = 0; i < hits; i++) {
           const { dealt, blocked } = hit(foe, Math.round(base * mult));
           events.push({ type: 'damage', target: 'foe', amount: dealt, blocked, weak, resisted });
         }
@@ -269,14 +303,30 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
       }
       case 'block': {
         const amount = effectAmount(state, card, e);
+        size = Math.max(size, amount);
         hero.block += amount;
         events.push({ type: 'block', target: 'hero', amount });
         break;
       }
       case 'heal': {
+        size = Math.max(size, effectAmount(state, card, e));
         const healed = Math.min(effectAmount(state, card, e), hero.maxHp - hero.hp);
         hero.hp += healed;
         events.push({ type: 'heal', target: 'hero', amount: healed });
+        break;
+      }
+      case 'cleanse': {
+        const fevers = state.hand.filter((c) => cardById(c).source === 'curse');
+        state.hand = state.hand.filter((c) => cardById(c).source !== 'curse');
+        state.exhausted.push(...fevers);
+        if (fevers.length || hero.venom) events.push({ type: 'status', target: 'hero', text: fevers.length ? `Burned away ${fevers.length} fever${fevers.length > 1 ? 's' : ''}` : 'Venom cleansed' });
+        hero.venom = 0;
+        break;
+      }
+      case 'sap': {
+        const lost = Math.min(foe.strength, e.amount);
+        foe.strength -= lost;
+        if (lost) events.push({ type: 'status', target: 'foe', text: `-${lost} attack` });
         break;
       }
       case 'breath':
@@ -297,9 +347,23 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
         break;
     }
   }
+  if (card.source === 'verse') state.lastVerse = size;
+  if (card.source === 'curse') events.push({ type: 'status', target: 'hero', text: 'Shook it off' });
   (card.exhaust ? state.exhausted : state.discard).push(id);
   checkEnd(state, events);
   return events;
+}
+
+/** How hard Joukahainen's echo hits, before strength: a share of the last verse sung, and at least its minimum. */
+export function echoAmount(state: DuelState, e: { pct: number; min: number }): number {
+  return Math.max(e.min, Math.round(state.lastVerse * e.pct));
+}
+
+/** A foe effect's attack per hit before strength (0 if it doesn't attack). */
+function baseAttack(state: DuelState, e: FoeEffect): number {
+  if (e.kind === 'attack') return e.amount;
+  if (e.kind === 'echo') return echoAmount(state, e);
+  return 0;
 }
 
 /** How much the challenger's attack will hurt after strength and weakening (per hit). */
@@ -313,7 +377,12 @@ export function foeAttackAmount(state: DuelState, base: number): number {
 /** Total damage the telegraphed move would do before block. */
 export function incomingDamage(state: DuelState): number {
   if (state.foe.stunned) return 0;
-  return state.foe.intent.effects.reduce((s, e) => (e.kind === 'attack' ? s + foeAttackAmount(state, e.amount) * (e.hits ?? 1) : s), 0);
+  return state.foe.intent.effects.reduce((s, e) => (e.kind === 'attack' || e.kind === 'echo' ? s + foeAttackAmount(state, baseAttack(state, e)) * (e.kind === 'attack' ? (e.hits ?? 1) : 1) : s), 0);
+}
+
+/** Fevers in hand burn when the round ends. */
+export function feverBurn(state: DuelState): number {
+  return state.hand.reduce((s, c) => s + (cardById(c).burn ?? 0), 0);
 }
 
 /** End Hiillos's round: discard the hand, let the challenger act, then start the next round. */
@@ -321,6 +390,13 @@ export function endRound(state: DuelState): DuelEvent[] {
   if (state.outcome !== 'ongoing') return [];
   const { hero, foe } = state;
   const events: DuelEvent[] = [];
+  const burn = Math.min(hero.hp, feverBurn(state));
+  if (burn > 0) {
+    hero.hp -= burn;
+    events.push({ type: 'damage', target: 'hero', amount: burn, blocked: 0 }, { type: 'status', target: 'hero', text: `Fever burns: -${burn}` });
+    checkEnd(state, events);
+    if (state.outcome !== 'ongoing') return events;
+  }
   state.discard.push(...state.hand);
   state.hand = [];
 
@@ -335,11 +411,40 @@ export function endRound(state: DuelState): DuelEvent[] {
     for (const e of move.effects) {
       switch (e.kind) {
         case 'attack':
+        case 'echo':
           attacked = true;
-          for (let i = 0; i < (e.hits ?? 1); i++) {
-            const { dealt, blocked } = hit(hero, foeAttackAmount(state, e.amount));
+          for (let i = 0; i < (e.kind === 'attack' ? (e.hits ?? 1) : 1); i++) {
+            const { dealt, blocked } = hit(hero, foeAttackAmount(state, baseAttack(state, e)));
             events.push({ type: 'damage', target: 'hero', amount: dealt, blocked });
           }
+          break;
+        case 'fever':
+          for (let i = 0; i < e.count; i++) state.drawPile.splice(state.rng.int(0, state.drawPile.length), 0, 'fever');
+          events.push({ type: 'status', target: 'hero', text: `+${e.count} fever${e.count > 1 ? 's' : ''} in your deck` });
+          break;
+        case 'mute':
+          hero.muteNext = true;
+          events.push({ type: 'status', target: 'hero', text: 'Mocked' });
+          break;
+        case 'rot': {
+          const lost = Math.min(e.amount, hero.maxHp - 1);
+          hero.maxHp -= lost;
+          hero.hp = Math.min(hero.hp, hero.maxHp);
+          events.push({ type: 'status', target: 'hero', text: `Rot: -${lost} max vitality` });
+          break;
+        }
+        case 'drowse':
+          hero.drowse += e.amount;
+          events.push({ type: 'status', target: 'hero', text: 'Drowsy' });
+          break;
+        case 'toll': {
+          const taken = takeToll(state);
+          if (taken) events.push({ type: 'status', target: 'hero', text: `Takes ${cardById(taken).name}` });
+          break;
+        }
+        case 'venom':
+          hero.venom += e.amount;
+          events.push({ type: 'status', target: 'hero', text: `Venom ${hero.venom}` });
           break;
         case 'block':
           foe.block += e.amount;
@@ -358,6 +463,10 @@ export function endRound(state: DuelState): DuelEvent[] {
     if (attacked && foe.weakenLeft > 0) foe.weakenLeft--;
     if (attacked) state.foeHasAttacked = true;
   }
+  if (state.challenger.rising) {
+    foe.strength += state.challenger.rising;
+    events.push({ type: 'status', target: 'foe', text: `Rising: +${state.challenger.rising} attack` });
+  }
   checkEnd(state, events);
   if (state.outcome !== 'ongoing') return events;
   if (state.round >= HERO.maxRounds) {
@@ -369,6 +478,22 @@ export function endRound(state: DuelState): DuelEvent[] {
   events.push({ type: 'intent', move: foe.intent });
   events.push(...startRound(state));
   return events;
+}
+
+/** The ferrywoman's toll: the dearest card in the discard pile (not a fever), gone for the rest of the duel. */
+function takeToll(state: DuelState): string | null {
+  const worth = (id: string) => {
+    const c = cardById(id);
+    return c.source === 'curse' ? -1 : c.cost * 10 + (c.source === 'base' ? 0 : 5);
+  };
+  const best = Math.max(-1, ...state.discard.map(worth));
+  if (best < 0) return null;
+  const options = state.discard.filter((id) => worth(id) === best);
+  const taken = state.rng.pick(options);
+  state.discard.splice(state.discard.indexOf(taken), 1);
+  state.exhausted.push(taken);
+  state.tolled.push(taken);
+  return taken;
 }
 
 // ---------------------------------------------------------------- a simple player, for balance and tests
@@ -403,8 +528,11 @@ function chooseCard(state: DuelState): number {
       if (e.kind === 'draw') s += 3;
       if (e.kind === 'stun') s += incomingDamage(state) * 0.9;
       if (e.kind === 'weaken') s += incomingDamage(state) * e.pct * 1.5;
+      if (e.kind === 'cleanse') s += state.hand.filter((x) => cardById(x).source === 'curse').length * 4 + hero.venom * 3;
+      if (e.kind === 'sap') s += Math.min(e.amount, foe.strength) * 2;
     }
-    return s / Math.max(0.6, c.cost);
+    if (c.burn) s += c.burn + 2;
+    return s / Math.max(0.6, cardCost(state, c));
   };
   const best = playable.reduce((a, b) => (score(b) > score(a) ? b : a));
   return score(best) > 0 ? best.i : -1;
