@@ -339,6 +339,7 @@ export class BoardScene extends Scene {
 
   private wave(): void {
     for (const e of waveTorch(this.j)) {
+      if (e.type === 'actionCancelled') playLog.event('action.cancel', { id: e.id, by: 'torch', ...journeySnap(this.j) });
       if (e.type !== 'wave') continue;
       this.waveFx = 0.4;
       this.sfx.camp();
@@ -401,14 +402,14 @@ export class BoardScene extends Scene {
         case 'chased':
           // The full advice once per campaign (the fourth playtest saw it every day); after that, a line in the log.
           if (firstTime(this.campaign, 'wolf'))
-            this.say([{ text: 'A wolf has your scent! Wave your torch (F) to drive it off for the night. It costs a little warmth. On open snow you can also outrun them.', tone: 'story' }]);
+            this.say([{ text: 'A wolf has your scent! Wave your torch (F) to drive it off for the night. It costs warmth and stops what you are doing. On open snow you can also outrun them.', tone: 'story' }]);
           else this.say([{ text: 'A wolf has your scent!', tone: 'bad' }]);
           playLog.event('chased', journeySnap(j));
           break;
         case 'bite':
           this.hurt = 0.5;
           this.sfx.hit();
-          this.say([{ text: `A wolf bites! The cold rushes in (-${THREATS.wolf.bite} warmth).`, tone: 'bad' }]);
+          this.say([{ text: `A wolf bites! The cold rushes in (-${THREATS.wolf.bite} warmth, and the wound keeps you from getting fully warm until you rest).`, tone: 'bad' }]);
           playLog.event('bite', journeySnap(j));
           break;
         case 'wispTouch':
@@ -495,8 +496,8 @@ export class BoardScene extends Scene {
         runestone: 'A runestone: lost words.',
         grove: 'A sacred grove: honey and warmth.',
         cairn: 'A cairn: a fragment of the origin.',
-        fire: 'An old campfire, still burning. Stand by it to warm up.',
-        sauna: 'A sauna by the lake. Bathe for full warmth.',
+        fire: `An old campfire, still burning. Stand by it to warm up to ${JOURNEY.fireWarmth}.`,
+        sauna: j.bathed.has(p.y * j.map.width + p.x) ? 'A sauna by the lake. Its stones have cooled until tomorrow.' : 'A sauna by the lake. Bathe once a day for full warmth.',
       }[site.kind];
       parts.push(site.searched ? `${what} (searched)` : what);
     }
@@ -528,6 +529,9 @@ export class BoardScene extends Scene {
       g.rect({ x: 246, y: 6, w: 122, h: 11 }, PAL.night0, low ? PAL.red : PAL.fire);
       const fill = frac > 0.5 ? PAL.amber : frac > 0.25 ? PAL.ember : blink ? PAL.white : PAL.red;
       g.fillRect(247, 7, Math.round(120 * frac), 9, fill);
+      // A bite's wound: the part of the bar that can't be refilled until rest.
+      const lost = Math.round(120 * (1 - j.maxWarmth / JOURNEY.warmth));
+      if (lost > 0) for (let x = 367 - lost; x < 367; x += 3) g.fillRect(x, 7, 1, 9, PAL.red);
       if (this.warmingFrom) g.text('+', 372, 7, { color: PAL.amber, shadow: PAL.void });
       if (this.prologue) return;
       g.text(j.challenger.name, 634, 2, { color: PAL.copper, align: 'right', shadow: PAL.void });
@@ -537,7 +541,7 @@ export class BoardScene extends Scene {
     if (at(rect(0, 0, 190, TOP))) ui.tooltip(`The moon has ${JOURNEY.days} days. When it ends, ${j.challenger.name} comes, and Hiillos duels it with what you bring home.`, 'hud:day', 0.2);
     if (at(rect(196, 0, 190, TOP)))
       ui.tooltip(
-        `Warmth drains outside the village (${DRAIN[Terrain.Forest]}/s in forest, ${DRAIN[Terrain.Snow]}/s on snow, ${DRAIN[Terrain.Bog]}/s on bogs and hills). Warm up at home, by campfires, in saunas and at groves. If it runs out you collapse: carried home, half your pack lost.`,
+        `Warmth drains outside the village (${DRAIN[Terrain.Forest]}/s in forest, ${DRAIN[Terrain.Snow]}/s on snow, ${DRAIN[Terrain.Bog]}/s on bogs and hills). Warm up at home, by campfires (up to ${JOURNEY.fireWarmth}), in saunas (once a day each) and at groves. A wolf's bite lowers the most you can warm up until you rest (red stripes). If it runs out you collapse: carried home, half your pack lost.`,
         'hud:warmth',
         0.2,
       );
@@ -583,7 +587,7 @@ export class BoardScene extends Scene {
 
     // The torch.
     const cd = j.torchCooldown;
-    if (ui.button('wave', rect(x + 8, y + 2, SIDE_W - 16, 18), cd > 0 ? `Wave torch (${cd.toFixed(1)}s)` : 'Wave torch [F]', { disabled: cd > 0, tooltip: `Drive off wolves within ${JOURNEY.torchReach} tiles until morning. Costs ${JOURNEY.torchCost} warmth.` }))
+    if (ui.button('wave', rect(x + 8, y + 2, SIDE_W - 16, 18), cd > 0 ? `Wave torch (${cd.toFixed(1)}s)` : 'Wave torch [F]', { disabled: cd > 0, tooltip: `Drive off wolves within ${JOURNEY.torchReach} tiles until morning. Costs ${JOURNEY.torchCost} warmth, and stops what you're doing.` }))
       this.wave();
     y += 23;
 

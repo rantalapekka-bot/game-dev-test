@@ -35,6 +35,8 @@ export const THREATS = {
     /** Won't come this close to fire or the village. */
     fearFire: 2.2,
     bite: 20,
+    /** A bite also lowers max warmth by the bite until the next rest, but never below this. */
+    minMax: 40,
     knockback: 1,
     /** Tiles per second when fleeing (after a bite or from the torch); it's gone until morning once out of sight. */
     fleeSpeed: 3,
@@ -168,13 +170,20 @@ export function waveTorch(j: Journey): ExploreEvent[] {
   if (j.moonOver || j.torchCooldown > 0) return [];
   j.warmth = Math.max(0, j.warmth - JOURNEY.torchCost);
   j.torchCooldown = JOURNEY.torchCooldown;
+  const events: ExploreEvent[] = [];
+  // Waving a torch takes both hands (the v0.6 playtest: it didn't break gathering).
+  if (j.busy) {
+    events.push({ type: 'actionCancelled', id: j.busy.id });
+    j.busy = null;
+  }
   let scared = 0;
   for (const t of j.threats)
     if (t.kind === 'wolf' && (t.state === 'roam' || t.state === 'chase') && dist(t.x, t.y, j.at.x, j.at.y) < JOURNEY.torchReach) {
       flee(t);
       scared++;
     }
-  return [{ type: 'wave', scared }];
+  events.push({ type: 'wave', scared });
+  return events;
 }
 
 function flee(t: Threat): void {
@@ -251,14 +260,16 @@ export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
   const spot = bonfireSpot(j);
   const home = j.bonfireLit && (terrainAt(j, j.pos) === Terrain.Village || dist(j.at.x, j.at.y, spot.x, spot.y) < JOURNEY.bonfireRadius);
   const byFire = j.map.sites.some((s) => s.kind === 'fire' && dist(j.at.x, j.at.y, s.pos.x + 0.5, s.pos.y + 0.5) < JOURNEY.fireRadius);
-  if (home) {
-    j.warmth += JOURNEY.homeWarmRate * dt;
-    if (j.warmth < JOURNEY.warmth) events.push({ type: 'warming', source: 'home' });
-  } else if (byFire) {
-    j.warmth += JOURNEY.fireWarmRate * dt;
-    if (j.warmth < JOURNEY.warmth) events.push({ type: 'warming', source: 'fire' });
-  } else j.warmth -= (DRAIN[terrainAt(j, j.pos)] + lured * THREATS.wisp.chill) * dt;
-  j.warmth = Math.min(JOURNEY.warmth, j.warmth);
+  // Each source warms only up to its cap, and never takes warmth away; a bite lowers every cap until the next rest.
+  const warmUp = (rate: number, cap: number, source: 'home' | 'fire'): void => {
+    if (j.warmth >= cap) return;
+    j.warmth = Math.min(cap, j.warmth + rate * dt);
+    if (j.warmth < cap) events.push({ type: 'warming', source });
+  };
+  if (home) warmUp(JOURNEY.homeWarmRate, j.maxWarmth, 'home');
+  else if (byFire) warmUp(JOURNEY.fireWarmRate, Math.min(j.maxWarmth, JOURNEY.fireWarmth), 'fire');
+  else j.warmth -= (DRAIN[terrainAt(j, j.pos)] + lured * THREATS.wisp.chill) * dt;
+  j.warmth = Math.min(j.maxWarmth, j.warmth);
 
   updateThreats(j, dt, events);
 
@@ -344,6 +355,7 @@ function updateThreats(j: Journey, dt: number, events: ExploreEvent[]): void {
           }
           if (t.state === 'chase' && dist(t.x, t.y, j.at.x, j.at.y) < THREATS.reach) {
             j.warmth -= W.bite;
+            j.maxWarmth = Math.max(W.minMax, j.maxWarmth - W.bite);
             const kd = Math.max(0.01, dist(t.x, t.y, j.at.x, j.at.y));
             slide(j, j.at, ((j.at.x - t.x) / kd) * W.knockback, ((j.at.y - t.y) / kd) * W.knockback);
             enterTile(j, events);

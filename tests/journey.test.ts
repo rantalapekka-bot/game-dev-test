@@ -59,6 +59,12 @@ describe('journey', () => {
     j.warmth = 10;
     doAction(j, 'bathe');
     expect(j.warmth).toBe(JOURNEY.warmth);
+    // Once a day each (the v0.6 playtest): the stones have cooled until tomorrow.
+    j.warmth = 10;
+    expect(actions(j).find((a) => a.id === 'bathe')?.enabled).toBe(false);
+    endDay(j, 'camp');
+    j.warmth = 10;
+    expect(actions(j).find((a) => a.id === 'bathe')?.enabled).toBe(true);
     const grove = j.map.sites.find((s) => s.kind === 'grove')!;
     j.pos = { ...grove.pos };
     j.warmth = 10;

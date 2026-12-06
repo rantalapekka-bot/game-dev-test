@@ -49,9 +49,39 @@ describe('explore', () => {
     const fire = j.map.sites.find((s) => s.kind === 'fire')!;
     j.at = { x: fire.pos.x + 0.5, y: fire.pos.y + 0.5 };
     j.pos = { ...fire.pos };
-    j.warmth = 50;
+    j.warmth = 20;
     run(j, 1);
-    expect(j.warmth).toBeCloseTo(50 + JOURNEY.fireWarmRate, 0);
+    expect(j.warmth).toBeCloseTo(20 + JOURNEY.fireWarmRate, 0);
+  });
+
+  it('a campfire warms only up to its cap, and never cools you', () => {
+    // The v0.6 playtest: "campfire only return up to 50% warmth".
+    const j = quiet('fire-cap');
+    const fire = j.map.sites.find((s) => s.kind === 'fire')!;
+    j.at = { x: fire.pos.x + 0.5, y: fire.pos.y + 0.5 };
+    j.pos = { ...fire.pos };
+    j.warmth = 30;
+    run(j, 5);
+    expect(j.warmth).toBe(JOURNEY.fireWarmth);
+    j.warmth = 80;
+    run(j, 1);
+    expect(j.warmth).toBe(80);
+  });
+
+  it("a wolf's bite lowers max warmth until the apprentice rests", () => {
+    const j = quiet('scar');
+    standOn(j, Terrain.Snow);
+    const den = { x: j.at.x + 0.2, y: j.at.y };
+    j.threats.push({ kind: 'wolf', x: den.x, y: den.y, home: den, state: 'chase', timer: 0, tx: den.x, ty: den.y });
+    run(j, 0.1);
+    expect(j.maxWarmth).toBe(JOURNEY.warmth - THREATS.wolf.bite);
+    j.threats = [];
+    j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
+    run(j, 3); // home warms, but only up to the lowered max
+    expect(j.warmth).toBe(j.maxWarmth);
+    endDay(j, 'home');
+    expect(j.maxWarmth).toBe(JOURNEY.warmth);
+    expect(j.warmth).toBe(JOURNEY.warmth);
   });
 
   it('walking moves at the ground speed and lifts the fog', () => {
@@ -144,12 +174,22 @@ describe('explore', () => {
     const w = j.warmth;
     expect(waveTorch(j)).toEqual([{ type: 'wave', scared: 1 }]);
     expect(j.warmth).toBe(w - JOURNEY.torchCost);
+
     expect(waveTorch(j)).toEqual([]); // cooling down
     run(j, THREATS.wolf.fleeTime + 0.1);
     expect(j.threats[0]!.state).toBe('out');
     expect(j.threats[1]!.state).not.toBe('out');
     run(j, 5);
     expect(j.threats[0]!.state).toBe('out'); // stays away for the rest of the day
+  });
+
+  it('waving the torch stops an action under way', () => {
+    // The v0.6 playtest: "waving torch doesn't break gathering".
+    const j = quiet('torch-hands');
+    standOnNode(j, Terrain.Forest);
+    startAction(j, 'gather');
+    expect(waveTorch(j).some((e) => e.type === 'actionCancelled')).toBe(true);
+    expect(j.busy).toBeNull();
   });
 
   it('a wolf in sight gives chase and bites, then runs off for the day', () => {

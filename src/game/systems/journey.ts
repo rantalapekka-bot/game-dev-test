@@ -42,12 +42,14 @@ export const JOURNEY = {
   /** Warmth per second gained in the village and beside a campfire. */
   homeWarmRate: 40,
   fireWarmRate: 20,
+  /** A campfire only warms you up to this much (the human's v0.6 playtest: fires and saunas made the cold too easy). */
+  fireWarmth: 50,
   /** How close (in tiles, from the fire's centre) a campfire warms you. */
   fireRadius: 1.6,
   /** How close the village bonfire warms you: only its own tile, so the fields around home aren't free to work. */
   bonfireRadius: 0.8,
   /** Waving the torch: warmth it costs, seconds before it can be waved again, and how far it scares wolves (tiles). */
-  torchCost: 4,
+  torchCost: 10,
   torchCooldown: 3,
   torchReach: 2.2,
   /** Wood the prologue's bonfire needs. */
@@ -117,6 +119,10 @@ export interface Journey {
   challenger: ChallengerDef;
   day: number;
   warmth: number;
+  /** The most warmth can reach until the next rest. A wolf's bite lowers it, so a fire or sauna can't undo the bite. */
+  maxWarmth: number;
+  /** Saunas (tile index) bathed in today: each warms once per day. */
+  bathed: Set<number>;
   /** Where the apprentice stands, in tiles. */
   at: { x: number; y: number };
   /** The tile the apprentice stands on (kept in step with `at`). */
@@ -160,6 +166,8 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     challenger,
     day: 1,
     warmth: JOURNEY.warmth,
+    maxWarmth: JOURNEY.warmth,
+    bathed: new Set(),
     at: { x: map.village.x + 0.5, y: map.village.y + 0.5 },
     pos: { ...map.village },
     busy: null,
@@ -271,8 +279,11 @@ export function actions(j: Journey): ActionInfo[] {
     list.push({ id: 'gather', label: `Gather ${res.resource}`, time: ACTION_TIME.gather, enabled: room > 0, tip: room > 0 ? `Take all ${res.amount} ${res.resource} here.` : full });
   if (canFish(j, j.pos)) list.push({ id: 'fish', label: 'Fish', time: ACTION_TIME.fish, enabled: room > 0, tip: room > 0 ? 'Cut a hole in the ice: 2 food.' : full });
   const site = siteAt(j, j.pos);
-  if (site?.kind === 'sauna')
-    list.push({ id: 'bathe', label: 'Bathe in the sauna', time: ACTION_TIME.bathe, enabled: j.warmth < JOURNEY.warmth, tip: 'Steam on hot stones: full warmth.' });
+  if (site?.kind === 'sauna') {
+    const used = j.bathed.has(tileIndex(j, j.pos));
+    const tip = used ? 'The stones have cooled. The sauna is heated again tomorrow.' : j.warmth >= j.maxWarmth ? 'You are as warm as you can be.' : 'Steam on hot stones: full warmth. Once a day.';
+    list.push({ id: 'bathe', label: 'Bathe in the sauna', time: ACTION_TIME.bathe, enabled: !used && j.warmth < j.maxWarmth, tip });
+  }
   else if (site && site.kind !== 'fire' && !site.searched) {
     const what = { runestone: 'Read the runestone: learn a lost word.', grove: 'Make an offering: honey, and warmth.', cairn: 'Open the cairn: a fragment of the origin.' }[site.kind];
     list.push({ id: 'search', label: 'Search', time: ACTION_TIME.search, enabled: true, tip: what });
@@ -311,7 +322,8 @@ export function doAction(j: Journey, id: ActionId): JourneyMsg[] {
       j.fog.reveal(j.pos.x, j.pos.y, JOURNEY.scoutSight);
       return [{ text: 'From the hilltop you see far across the snow.', tone: 'info' }];
     case 'bathe':
-      j.warmth = JOURNEY.warmth;
+      j.bathed.add(tileIndex(j, j.pos));
+      j.warmth = Math.max(j.warmth, j.maxWarmth);
       return [{ text: 'Löyly hisses on the stones. You come out steaming, warm to the bone.', tone: 'good' }];
     case 'search':
       return search(j, siteAt(j, j.pos)!);
@@ -326,7 +338,7 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       return [{ text: `Under the stones, a fragment of the origin of ${j.challenger.name} (${j.fragments}/${CAIRNS}).`, tone: 'gold' }];
     case 'grove': {
       const got = addToPack(j, 'honey', 1);
-      j.warmth = Math.min(JOURNEY.warmth, j.warmth + JOURNEY.groveWarmth);
+      j.warmth = Math.max(j.warmth, Math.min(j.maxWarmth, j.warmth + JOURNEY.groveWarmth));
       return [{ text: `The grove's spirits accept your offering. Warmth returns${got ? ', and you find wild honey' : ''}.`, tone: 'good' }];
     }
     case 'runestone': {
@@ -386,6 +398,8 @@ export function collapse(j: Journey): JourneyMsg[] {
 function nextDay(j: Journey): JourneyMsg[] {
   j.day++;
   j.warmth = JOURNEY.warmth;
+  j.maxWarmth = JOURNEY.warmth;
+  j.bathed.clear();
   j.busy = null;
   j.route = null;
   j.torchCooldown = 0;
