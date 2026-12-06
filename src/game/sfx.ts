@@ -1,25 +1,67 @@
+import type { Assets } from '../engine/assets';
 import type { AudioSystem } from '../engine/audio';
+import type { SoundKey } from './assets';
+import { kanteleFlourish } from './music';
 
-/** PLACEHOLDER sound effects from the built-in synth, replaced by real sounds in Phase 3. */
-export const sfx = {
-  click: (a: AudioSystem) => a.synth({ wave: 'square', freq: 520, freqEnd: 380, duration: 0.06, volume: 0.25 }),
-  step: (a: AudioSystem) => a.synth({ wave: 'noise', freq: 1800, freqEnd: 900, duration: 0.07, volume: 0.25 }),
-  gather: (a: AudioSystem) => a.synth({ wave: 'triangle', freq: 300, freqEnd: 500, duration: 0.15, volume: 0.4 }),
-  word: (a: AudioSystem) => {
-    a.synth({ wave: 'sine', freq: 880, freqEnd: 1320, duration: 0.4, volume: 0.35 });
-    a.synth({ wave: 'triangle', freq: 660, freqEnd: 990, duration: 0.5, volume: 0.25 });
-  },
-  hit: (a: AudioSystem) => a.synth({ wave: 'noise', freq: 900, freqEnd: 200, duration: 0.14, volume: 0.6 }),
-  crit: (a: AudioSystem) => {
-    a.synth({ wave: 'noise', freq: 1500, freqEnd: 150, duration: 0.22, volume: 0.7 });
-    a.synth({ wave: 'square', freq: 180, freqEnd: 60, duration: 0.2, volume: 0.4 });
-  },
-  verse: (a: AudioSystem) => {
-    a.synth({ wave: 'triangle', freq: 440, freqEnd: 880, duration: 0.35, volume: 0.4 });
-    a.synth({ wave: 'sine', freq: 660, freqEnd: 1320, duration: 0.45, volume: 0.25, attack: 0.05 });
-  },
-  heal: (a: AudioSystem) => a.synth({ wave: 'sine', freq: 520, freqEnd: 780, duration: 0.4, volume: 0.35, attack: 0.05 }),
-  roar: (a: AudioSystem) => a.synth({ wave: 'sawtooth', freq: 140, freqEnd: 70, duration: 0.45, volume: 0.35 }),
-  win: (a: AudioSystem) => a.synth({ wave: 'triangle', freq: 523, freqEnd: 1046, duration: 0.8, volume: 0.45 }),
-  lose: (a: AudioSystem) => a.synth({ wave: 'sawtooth', freq: 220, freqEnd: 55, duration: 1.2, volume: 0.35 }),
-};
+/**
+ * Sound effects: recorded sounds from the Ninja Adventure pack (CC0) where they fit, and generated ones
+ * (synth and plucked kantele) where they don't.
+ */
+export class Sfx {
+  constructor(
+    private readonly audio: AudioSystem,
+    private readonly assets: Assets,
+  ) {}
+
+  private play(key: SoundKey, volume = 1, rate = 1): void {
+    this.audio.play(this.assets.sound(key), { volume, rate });
+  }
+
+  click(): void {
+    this.play('accept', 0.6);
+  }
+  back(): void {
+    this.play('cancel', 0.6);
+  }
+  /** Footstep in snow (generated). */
+  step(): void {
+    this.audio.synth({ wave: 'noise', freq: 1400, freqEnd: 700, duration: 0.08, volume: 0.2 });
+  }
+  gather(): void {
+    this.play('coin', 0.5);
+  }
+  word(): void {
+    kanteleFlourish(this.audio, [0, 2, 4, 7]);
+  }
+  fragment(): void {
+    this.play('secret', 0.7);
+    kanteleFlourish(this.audio, [4, 2, 0], 0.15);
+  }
+  camp(): void {
+    this.play('fire', 0.6);
+  }
+  hit(heavy = false): void {
+    this.play(heavy ? 'impact' : 'hit', 0.7);
+  }
+  block(): void {
+    this.play('block', 0.6);
+  }
+  heal(): void {
+    this.play('heal', 0.6);
+  }
+  verse(): void {
+    this.play('magic', 0.6);
+  }
+  origin(): void {
+    this.play('spirit', 0.8);
+  }
+  foeAttack(): void {
+    this.play('slash', 0.6);
+  }
+  win(): void {
+    this.play('success', 0.8);
+  }
+  lose(): void {
+    this.play('gameOver', 0.8);
+  }
+}

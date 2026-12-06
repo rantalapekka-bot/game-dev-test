@@ -47,7 +47,8 @@ export class Assets {
     const jobs: Promise<void>[] = [];
     const add = <T>(kind: Record<string, string> | undefined, fetch: (url: string) => Promise<T>, store: Map<string, T>) => {
       for (const [key, path] of Object.entries(kind ?? {})) {
-        const url = this.baseUrl + path;
+        // Pack files have spaces in their names, so encode the path (not the base, which may be absolute).
+        const url = this.baseUrl + encodeURI(path);
         this.total++;
         jobs.push(
           fetch(url).then(

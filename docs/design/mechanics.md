@@ -1,8 +1,10 @@
-# Mechanics (draft v3)
+# Mechanics (draft v4)
 
-**Status:** draft v3 (2026-12-06), updated with the human's review: longer and richer days with a bigger map,
-the old heroes also met on the map, village development, and the contest staged as v1 (no input) followed by v2 (a card-like loadout).
-All numbers are **placeholders** to be tuned in playtests.
+**Status:** draft v4 (2026-12-06), after the first playtest. The human decided on a **stamina pool** for the day and a
+**round-based card duel** for the contest (see the Phase 2b section of PLAN.md). Both are built in the Phase 2b prototype.
+v3 added longer, richer days with a bigger map, the old heroes met on the map, and village development.
+All numbers are **placeholders** to be tuned in playtests. The values the prototype uses live in
+`src/game/systems/journey.ts` (`JOURNEY`, `ACTION_COST`) and `src/game/data/cards.ts`.
 
 ## Design rule: body *and* voice
 Hiillos's strength has two halves, and the apprentice must feed both each moon:
@@ -10,11 +12,12 @@ Hiillos's strength has two halves, and the apprentice must feed both each moon:
 - **Voice**, from **exploring**: words → verses, origin fragments → advantages against specific challengers
 
 How the game enforces this:
-1. **Verses cost breath, and breath comes from food.** A champion with many verses but nothing to eat can't sing them.
+1. **Both halves become cards in one deck.** Crafted gear blocks and hits reliably; verses and the Song of Origin hit hard
+   or change the fight, but a deck of only starting cards plus a verse or two runs out of steam (see the balance table).
 2. **Challengers scale.** By moon 3, basic attacks with good gear alone can't win, and a fragile champion dies
    before their verses come up.
-3. **Exploring needs supplies.** Warmth (wood, furs) and food limit how far from the hearth the apprentice can go,
-   and the best words are far away.
+3. **Exploring needs supplies.** Wood for camps decides how long the apprentice can stay out without losing stamina
+   to cold nights, and the best words and the cairns are far away.
 4. **Gathering spots get used up.** Nearby resource tiles run low over the campaign, which pushes you outward.
 5. **Three things compete for the same materials:** Hiillos's gear (this moon's contest), the apprentice's tools
    (range and carrying capacity) and **the village's buildings** (long-term income). You're always choosing.
@@ -30,41 +33,51 @@ How the game enforces this:
 - **Rumours** give hints of where the old heroes have been seen on the map, if anywhere.
 
 ### 2. Journey: the main part of the game
-The apprentice leaves Väinölä onto a **board map**: a square grid of 16×16 tiles with fog of war and a camera you can pan.
+The apprentice leaves Väinölä onto a **board map**: a square grid of 32×32-pixel cells with fog of war and a camera you can pan.
 
-**Days.** A moon has **20 days**. Each day has two parts:
-- **Move:** up to **2 tiles** on foot, or **3 tiles on skis** across open snow. Forest and bog tiles cost 2 movement.
-  You may also stay where you are.
-- **Act:** **one action** on the tile where you stop:
+**Days and stamina.** A moon has **12 days** in the prototype. Each day starts with a pool of **8 stamina**:
+- **Walking** costs the terrain's cost per tile: **1** for snow, field and the village; **2** for forest, bog and hills.
+  Lakes can't be crossed. You can't plan a route through tiles you haven't seen yet.
+- **Actions** on the tile you stand on cost stamina too, and you can do as many as you can afford:
 
-| Action | Effect |
-|--------|--------|
-| **Gather** | Take resources from a resource tile. The amount depends on the tile and your tools, and the tile slowly runs out. |
-| **Search / Listen** | At a lore site, look for **words** and **origin fragments**. Some searches need a dice check. |
-| **Interact** | Talk, trade, take a quest or resolve an encounter card. This is also how you meet a wandering hero. |
-| **Make camp** | Burn wood to restore warmth and recover a little. Camps you build stay on the map as warm waypoints. |
-| **Scout** | From a hill or lookout tile, reveal the fog in a wide radius. |
+| Action | Cost | Effect |
+|--------|------|--------|
+| **Gather** | 2 | Take **everything** the tile holds in one go: forest 3 wood, bog 2 iron, field 2 food. The tile is then empty. |
+| **Fish** | 2 | Next to a lake: 2 food, once per tile. |
+| **Search** | 3 | At a lore site. **Runestone:** learn a lost word. **Sacred grove:** wild honey, and you get 3 stamina back. **Cairn:** a fragment of the challenger's origin. |
+| **Scout** | 1 | On a hill: reveal the fog in a wide radius. |
+| **Interact** | – | *(not in the prototype yet)* Talk, trade, quests, encounter cards, wandering heroes. |
 
-Free actions (no action cost): eat, check the pack, drop items, read the codex.
+**Ending the day** is a choice, and it decides tomorrow's stamina:
+- **Rest at home** in Väinölä: full stamina.
+- **Make camp:** burn 1 wood from the pack for full stamina. The camp stays on the map, and sleeping there again is free.
+- **Sleep in the cold:** no cost now, but tomorrow starts with only **5 stamina**.
 
-**Warmth** drops every day you spend away from a fire. At 0 you get frostbite, which costs movement and items.
-Camps, saunas and friendly huts restore warmth.
+This replaces the old warmth meter: wood is what lets you stay out, and a bad night costs part of tomorrow.
 
-**Pack:** you can only carry a limited number of items (more with a sledge). **What's in the pack is at risk until you bring it home.**
+**What the board shows** (from the playtest feedback "I didn't know what uses turns, what moves cost or where things are"):
+- Hovering a tile previews the path, its stamina cost and how much is left on arrival. The stamina pips that the walk
+  would spend blink, and the tooltip warns if there won't be enough left to act there.
+- Tiles you can reach today are outlined. On those tiles (and the hovered one) a badge shows what can be gathered and how much.
+- An always-visible side panel lists the actions possible here with their costs, the ways to end the day, the pack,
+  what's safe at home, and the words known.
+- **Goals:** the omen marks the challenger's three **cairns** on the map; their markers shine through the fog.
+
+**Pack:** up to **10** resources. **What's in the pack is at risk until you bring it home** (walking into the village stores it).
 
 **Push your luck:** when the moon ends, wherever you are, the apprentice is carried home by the spirits, but
-**unbanked loot is partly lost**. Do you head home safely, or risk one more site?
+**half the unbanked pack is lost**. Do you head home safely, or risk one more site?
 
-**Map size:** about **48×32 tiles** in total, in **3 regions** that open one act at a time (see plot.md).
-Act I's region alone is about **24×16 tiles**, so one moon isn't enough to see all of it.
+**Map size:** the prototype map is **40×26 cells**, with the open region **26 cells** wide and darkness beyond it.
+The full game opens **3 regions** one act at a time (see plot.md).
 
 **Tile types:**
-- **Resource:** forest (wood), bog (iron), lake (fish), field (barley), animal tracks (furs), beehive (honey)
-- **Lore:** rune stones, sacred groves, burial mounds and the like, where you find words and origin fragments
-- **People:** huts, hermits, merchants, spirits, with trades, small quests and rumours
+- **Resource:** forest (wood), bog (iron), lake shore (fish), field (food). Later: animal tracks (furs), beehives (honey).
+- **Lore:** runestones (words), sacred groves (honey and rest), cairns (origin fragments)
+- **People:** huts, hermits, merchants, spirits, with trades, small quests and rumours *(later)*
 - **Encounters:** event cards with choices and **dice checks** for a tabletop feel. The apprentice doesn't fight.
-  You sneak, bargain, sing (spend a word) or flee.
-- **Landmarks:** Antero Vipunen's barrow, the river of Tuonela, the copper mountain…
+  You sneak, bargain, sing (spend a word) or flee. *(later)*
+- **Landmarks:** Antero Vipunen's barrow, the river of Tuonela, the copper mountain… *(later)*
 - **Darkness:** frozen or dark tiles you can't enter until contests are won
 
 **Wandering heroes.** Väinämöinen, Ilmarinen and Lemminkäinen are **roaming the dark themselves**. Each moon some of them
@@ -77,37 +90,53 @@ are somewhere on the map, as a token you can find. Rumours point vaguely towards
 **Random each campaign:** the map layout within each region, where lore and resources are placed, the event deck
 and where the heroes roam.
 
+
 ### 3. Preparation (back in Väinölä)
 - **Bank** the pack.
 - **Visitors (random event):** sometimes one of the old heroes is waiting by the hearth. They offer **one** thing
   (wisdom or a boon, sometimes with a catch) and then leave. Story visits are guaranteed (see plot.md).
 - **Build and upgrade the village** (see below).
 - **The smithy:** materials → Hiillos's gear (weapon, garment, charm) or the apprentice's tools (skis, a sledge, a fur cloak, a lantern).
-- **The hearth:** food and honey → Hiillos's **vitality** (HP) and **breath** (resource for verses) for the coming contest.
+- **The hearth:** food and honey → Hiillos's cards for healing and breath (in the prototype: Trail Bread and Honey Mead).
 - **The singing stone:** compose **verses** from words.
 - **Feed the village**, or it loses **hope**.
 
-### 4. Contest: Hiillos's fight
-Played on a side-view stage, about 30 to 60 seconds, with buttons to speed it up (×2, ×4) and to skip.
-The **battle simulation** is the same in both versions. Only the way the **loadout** gets chosen differs.
+### 4. Contest: Hiillos's duel
+**Decided after the first playtest:** the contest is a **round-based duel played like a card game**. The v1 autobattle
+cutscene was built and played; the human found it "absolutely very boring", so it was replaced.
+(A rhythm-game contest is parked as a possible later prototype.)
 
-**v1, built first: a pure autobattle cutscene.** There's no player input at all. Hiillos takes everything the apprentice
-prepared, and a simple rule-based picker chooses the gear and orders the verses. Hiillos attacks automatically and
-**sings verses in order** whenever there's enough breath. Each verse has a cooldown.
+**Building the deck (the workshop, on the last night of the moon).** What the apprentice brought home becomes cards:
+- **Hiillos's own moves:** the starting deck, 5× Ember Strike (deal 6) and 4× Guard (block 5).
+- **Crafted cards**, one copy per craft: Torch (1 wood: deal 4 fire, free), Pine Shield (2 wood: block 9),
+  Bog-Iron Spear (2 iron: deal 10 iron), Iron Ward (1 iron + 1 wood: block 8 and deal 4), Trail Bread (1 food: heal 5, free),
+  Honey Mead (1 honey: +2 breath and draw 1, once per duel).
+- **Verses**, one card each when both words are known: Chain of Embers (Fire+Bind), Frost Spear (Frost+Iron),
+  Mending Song (Mend+Water), Stone Skin (Stone+Bind), Wolf's Hush (Wolf+Sleep), Dawn Song (Dawn+Fire).
+- **The Song of Origin**, if any fragment was found: deals 9 per fragment, once per duel.
 
-**v2, to try after v1 has been played: the song hand.** It plays like a simple card game.
-The gear and verses the apprentice brought home become **cards**. Before the contest, the player picks which ones
-Hiillos takes (a limited number of slots) and **puts them in order**. Then the fight plays out on its own.
-A possible extension is to split the contest into 3 rounds, with one card played or swapped between rounds.
-*We decide after playtesting whether v2 replaces v1, or whether one of the starting paths unlocks it.*
+**A round:**
+1. Hiillos gets **3 breath** and draws **5 cards**.
+2. The challenger's **next move is shown** in advance (attack and how hard, block, a buff, or a wind-up such as
+   the elk's Lower Antlers, which is always followed by Wild Charge).
+3. The player plays cards, paying breath. Each card resolves at once.
+4. The player ends the round: the hand is discarded and the challenger acts. Block lasts until your next round.
 
-**In both versions:**
-- The challenger follows its own pattern and has **weaknesses** that matching verses or gear can exploit.
-- **Origin known:** each fragment you've learned weakens the challenger. A **complete origin** gives a special
-  **binding verse**. For some challengers (Kullervo, Joukahainen) it gives a peaceful way to win.
-- **Win:** XP, a reward word or item, and **the darkness recedes** (new tiles thaw).
+The challenger has **weaknesses** (+50% damage from cards with that tag) and **resistances** (-50%). Cards show their
+actual numbers against this challenger. If the duel lasts 20 rounds, the night wins.
+
+*Deviation from the decision text in PLAN.md:* the decision said the round "then plays out automatically for a few
+seconds". The prototype resolves each card immediately instead (with animation), which is easier to read. To revisit
+after the human playtest.
+
+**Results:**
+- **Win:** XP, a reward word or item, and **the darkness recedes** (new tiles thaw). *(later)*
 - **Lose:** Hiillos is wounded (weaker next moon unless they're healed in the sauna), the darkness spreads,
-  **a building is damaged** and the village **loses hope**.
+  **a building is damaged** and the village **loses hope**. *(later)*
+
+**Balance** is checked with `npm run balance`, which plays thousands of duels with a simple auto-player. Current
+targets: almost nothing gathered wins rarely (0–20%), a one-sided moon (only gathering or only exploring) wins
+around half the time, and a balanced moon wins most of the time.
 
 ### 5. Growth
 - **Hiillos levels up** from contest XP and gets **skill points** for a talent tree with 3 branches. There's
@@ -178,8 +207,8 @@ That's a strong visual reward in a game about bringing back the light.
 - [ ] Does every moon have a clear goal and a meaningful risk?
 - [ ] Is there a real "one more site?" moment most moons?
 - [ ] Does exploring feel rewarding **every day**, with something to find, decide or roll for, and not just walking?
-- [ ] Do the 20 days feel generous but not padded?
+- [ ] Do the 12 days feel generous but not padded? Does the stamina pool make every step a choice without feeling stingy?
 - [ ] Does building the village feel worth giving up gear for?
-- [ ] Is the contest exciting to watch, so you can *see* that your preparation made the difference?
+- [ ] Is the duel exciting, and can you *see* in your hand that your preparation made the difference?
 - [ ] Do players read the lore because they want to, and not just for the bonuses?
 - [ ] After a loss, does the player understand why and want to try again?

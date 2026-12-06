@@ -18,6 +18,56 @@ export interface SynthParams {
   attack?: number;
 }
 
+export interface PluckParams {
+  /** Frequency in Hz. */
+  freq: number;
+  /** Seconds from now (for sequencing music). */
+  delay?: number;
+  /** 0..1 */
+  volume?: number;
+  /** How long the string rings, in seconds. */
+  ring?: number;
+  /** 0..1, higher is brighter (less damping of the string). */
+  brightness?: number;
+  bus?: 'sfx' | 'music';
+}
+
+/** A looping sound that can be faded out and stopped. */
+export interface LoopHandle {
+  stop(fade?: number): void;
+}
+
+/**
+ * Karplus–Strong plucked string: a burst of noise fed through a short delay line whose length sets the pitch,
+ * averaged each pass so the high frequencies die first, like a real string. Pure, so it can be tested.
+ */
+export function pluckSamples(freq: number, sampleRate: number, seconds: number, brightness = 0.5, seed = 1): Float32Array {
+  const out = new Float32Array(Math.max(1, Math.floor(sampleRate * seconds)));
+  const period = Math.max(2, Math.round(sampleRate / freq));
+  const line = new Float32Array(period);
+  let x = seed >>> 0 || 1;
+  for (let i = 0; i < period; i++) {
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    line[i] = (x / 0xffffffff) * 2 - 1;
+  }
+  // Blend between a plain average (dull) and almost no filtering (bright).
+  const keep = 0.5 + 0.49 * brightness;
+  const decay = 0.996;
+  let prev = 0;
+  for (let i = 0; i < out.length; i++) {
+    const j = i % period;
+    const cur = line[j]!;
+    const next = keep * cur + (1 - keep) * prev;
+    prev = cur;
+    line[j] = next * decay;
+    out[i] = cur;
+  }
+  // Short fade at the end so the buffer doesn't click.
+  const fade = Math.min(out.length, Math.floor(sampleRate * 0.05));
+  for (let i = 0; i < fade; i++) out[out.length - 1 - i]! *= i / fade;
+  return out;
+}
+
 export class AudioSystem {
   ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -25,6 +75,7 @@ export class AudioSystem {
   private sfxBus: GainNode | null = null;
   private music: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private noise: AudioBuffer | null = null;
+  private plucks = new Map<string, AudioBuffer>();
   volumes = { master: 0.8, music: 0.6, sfx: 0.8 };
 
   /** Create the AudioContext lazily (needed for decoding) without starting playback. */
@@ -76,9 +127,71 @@ export class AudioSystem {
     src.start();
   }
 
+  /** Audio clock in seconds (0 before audio exists). */
+  get now(): number {
+    return this.ctx?.currentTime ?? 0;
+  }
+
+  /** Make an AudioBuffer from samples (for sounds generated in code). Null without Web Audio. */
+  makeBuffer(samples: Float32Array, sampleRate?: number): AudioBuffer | null {
+    const ctx = this.context();
+    if (!ctx) return null;
+    const b = ctx.createBuffer(1, samples.length, sampleRate ?? ctx.sampleRate);
+    b.getChannelData(0).set(samples);
+    return b;
+  }
+
+  /** Play a plucked-string note (see pluckSamples). Buffers are cached per pitch and tone. */
+  pluck(p: PluckParams): void {
+    if (!this.unlocked || !this.ctx) return;
+    const bus = p.bus === 'music' ? this.musicBus : this.sfxBus;
+    if (!bus) return;
+    const ring = p.ring ?? 1.6;
+    const bright = p.brightness ?? 0.5;
+    const key = `${Math.round(p.freq * 10)}:${ring}:${bright}`;
+    let buf = this.plucks.get(key);
+    if (!buf) {
+      buf = this.makeBuffer(pluckSamples(p.freq, this.ctx.sampleRate, ring, bright, Math.round(p.freq)))!;
+      this.plucks.set(key, buf);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const g = this.ctx.createGain();
+    g.gain.value = (p.volume ?? 0.5) * 0.6;
+    src.connect(g).connect(bus);
+    src.start(this.ctx.currentTime + (p.delay ?? 0));
+  }
+
+  /** Loop a buffer on the SFX bus (ambience such as wind), fading in. */
+  loop(buffer: AudioBuffer | null, opts: { volume?: number; fade?: number } = {}): LoopHandle {
+    if (!buffer || !this.ctx || !this.sfxBus) return { stop: () => {} };
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(opts.volume ?? 1, now + (opts.fade ?? 1));
+    src.connect(g).connect(this.sfxBus);
+    src.start();
+    let stopped = false;
+    return {
+      stop: (fade = 0.5) => {
+        if (stopped) return;
+        stopped = true;
+        const t = ctx.currentTime;
+        g.gain.setValueAtTime(g.gain.value, t);
+        g.gain.linearRampToValueAtTime(0, t + fade);
+        src.stop(t + fade + 0.05);
+      },
+    };
+  }
+
   /** Loop a music track, crossfading from the current one. */
   playMusic(buffer: AudioBuffer | null, fade = 1): void {
     if (!this.ctx || !this.musicBus) return;
+    if (buffer && this.music?.src.buffer === buffer) return; // already playing
     const now = this.ctx.currentTime;
     if (this.music) {
       const old = this.music;

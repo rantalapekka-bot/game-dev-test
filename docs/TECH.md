@@ -18,15 +18,17 @@ replays, seeded randomness, and leaving physics and collision out of the engine.
 ## Why
 - **Browser:** zero install for playtesters, and a link is all it takes to share it.
 - **TypeScript:** an AI writes it reliably, and strict types catch mistakes in data-heavy game code.
-- **Canvas 2D over WebGL:** a mostly turn-based game at 320×180 is trivially fast in Canvas 2D, and it's much simpler.
+- **Canvas 2D over WebGL:** a mostly turn-based game at 640×360 (320×180 until Phase 2b) is trivially fast in Canvas 2D, and it's much simpler.
   The renderer will sit behind a small interface so we could switch to WebGL later if we need to.
 - **No framework (Phaser and the like):** building the engine is part of the experiment. We only build what this game needs.
 - **UI drawn in canvas** with a bitmap font, not as a DOM overlay. This keeps the pixel-art look consistent.
 
 ## Architecture decisions that matter for this game
-1. **The battle simulation is a pure function.** `simulate(champion, challenger, seed) → BattleLog`.
-   The cutscene only *replays* the log. This keeps battles deterministic and testable, and we can run
-   **thousands of simulated battles for balancing** without rendering anything.
+1. **The contest rules are pure functions.** Since Phase 2b the contest is a card duel: `startDuel`, `playCard` and
+   `endRound` in `systems/duel.ts` change plain state and return events, and the duel scene only *presents* those events.
+   This keeps duels deterministic and testable, and we can run **thousands of simulated duels for balancing** without
+   rendering anything. (Phase 2 used a pure autobattle simulation replayed as a cutscene; it was replaced after the playtest.)
+   The journey's stamina rules (`systems/journey.ts`) work the same way.
 2. **Seeded RNG everywhere** (map generation, events, dice, battles). A campaign seed reproduces a bug exactly.
 3. **Game state separate from rendering.** The whole campaign state is plain serializable data, which makes save
    and load trivial and lets game rules be unit tested.

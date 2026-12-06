@@ -1,45 +1,44 @@
 /**
- * Headless balance simulator: runs many contests per challenger and loadout and prints win rates.
- * Possible because the battle simulation is a pure function (see docs/TECH.md).
+ * Headless duel simulator: plays thousands of duels with the simple auto-player in systems/duel.ts and prints
+ * win rates per challenger and loadout, so the numbers can be tuned without clicking through.
  *
- *   npm run balance            (500 runs per row)
+ *   npm run balance            (500 duels per cell)
  *   npm run balance -- 2000
  */
-import { CHALLENGERS, HIILLOS_BASE, VERSES } from '../src/game/data/contest';
-import { autoPickVerses, simulateContest, type ContestInput } from '../src/game/systems/battle';
+import { CHALLENGERS, HERO, STARTING_DECK } from '../src/game/data/cards';
+import { simulateDuel } from '../src/game/systems/duel';
 
 const runs = Number(process.argv[2] ?? 500);
 
-interface Row {
-  label: string;
-  make: (c: (typeof CHALLENGERS)[number]) => ContestInput;
-}
-
-const rows: Row[] = [
-  { label: 'no verses, base stats', make: (c) => ({ loadout: { champion: HIILLOS_BASE, verses: [] }, challenger: c, originFragments: 0 }) },
-  { label: 'best 4 verses', make: (c) => ({ loadout: { champion: HIILLOS_BASE, verses: autoPickVerses(VERSES, c, 4) }, challenger: c, originFragments: 0 }) },
-  { label: 'best 4 + origin 2/3', make: (c) => ({ loadout: { champion: HIILLOS_BASE, verses: autoPickVerses(VERSES, c, 4) }, challenger: c, originFragments: 2 }) },
-  { label: 'best 4 + origin 3/3', make: (c) => ({ loadout: { champion: HIILLOS_BASE, verses: autoPickVerses(VERSES, c, 4) }, challenger: c, originFragments: 3 }) },
-  {
-    label: 'geared (+4 iron, +4 food), no verses',
-    make: (c) => ({ loadout: { champion: { ...HIILLOS_BASE, attack: HIILLOS_BASE.attack + 8, armor: HIILLOS_BASE.armor + 2, vitality: HIILLOS_BASE.vitality + 24 }, verses: [] }, challenger: c, originFragments: 0 }),
-  },
+/** Typical outcomes of a moon, from doing very little to doing well. */
+const LOADOUTS: { name: string; extra: string[]; fragments: number }[] = [
+  { name: 'nothing gathered', extra: [], fragments: 0 },
+  { name: 'gatherer (6 crafts)', extra: ['iron-spear', 'iron-spear', 'pine-shield', 'torch', 'torch', 'trail-bread'], fragments: 0 },
+  { name: 'explorer (2 verses, 2 frag)', extra: ['frost-spear', 'stone-skin', 'origin'], fragments: 2 },
+  { name: 'balanced (4 crafts, 1 verse, 2 frag)', extra: ['iron-spear', 'pine-shield', 'torch', 'trail-bread', 'chain-of-embers', 'origin'], fragments: 2 },
+  { name: 'strong (7 crafts, 3 verses, 3 frag)', extra: ['iron-spear', 'iron-spear', 'iron-ward', 'pine-shield', 'torch', 'trail-bread', 'honey-mead', 'dawn-song', 'stone-skin', 'wolf-hush', 'origin'], fragments: 3 },
 ];
 
-console.log(`Contest balance, ${runs} runs per cell (win rate % / average duration s)\n`);
-const header = ['loadout'.padEnd(38), ...CHALLENGERS.map((c) => c.name.padEnd(22))].join('');
+console.log(`Duel balance: ${runs} duels per cell, Hiillos vitality ${HERO.vitality}\n`);
+const header = ['loadout'.padEnd(38), ...CHALLENGERS.map((c) => c.id.padStart(18))].join('');
 console.log(header);
-console.log('-'.repeat(header.length));
-for (const row of rows) {
-  const cells = CHALLENGERS.map((c) => {
+for (const l of LOADOUTS) {
+  const cells = CHALLENGERS.map((challenger) => {
     let wins = 0;
-    let dur = 0;
+    let rounds = 0;
+    let hpLeft = 0;
     for (let i = 0; i < runs; i++) {
-      const log = simulateContest(row.make(c), `balance-${i}`);
-      if (log.winner === 'champion') wins++;
-      dur += log.duration;
+      const s = simulateDuel({ challenger, deck: [...STARTING_DECK, ...l.extra], vitality: HERO.vitality, fragments: l.fragments }, `bal${i}`);
+      if (s.outcome === 'won') {
+        wins++;
+        hpLeft += s.hero.hp;
+      }
+      rounds += s.round;
     }
-    return `${((wins / runs) * 100).toFixed(0).padStart(3)}% / ${(dur / runs).toFixed(1)}s`.padEnd(22);
+    const pct = Math.round((wins / runs) * 100);
+    return `${pct}% r${(rounds / runs).toFixed(1)} hp${wins ? Math.round(hpLeft / wins) : 0}`.padStart(18);
   });
-  console.log([row.label.padEnd(38), ...cells].join(''));
+  console.log([l.name.padEnd(38), ...cells].join(''));
 }
+console.log('\nEach cell: win rate, average rounds, average HP left when winning.');
+console.log('Target: nothing ~10-25%, one-sided play ~40-60%, balanced ~65-80%, strong ~90%+.');

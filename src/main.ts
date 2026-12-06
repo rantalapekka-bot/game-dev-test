@@ -1,22 +1,25 @@
 import { Engine } from './engine/engine';
+import { LoadingScene } from './engine/loading';
 import type { Scene } from './engine/scene';
-import { CHALLENGERS, HIILLOS_BASE, VERSES, challengerById } from './game/data/contest';
+import { MANIFEST } from './game/assets';
+import { challengerById, CHALLENGERS, HERO, STARTING_DECK } from './game/data/cards';
 import { GAME_THEME, PAL } from './game/palette';
 import { BoardScene } from './game/scenes/BoardScene';
-import { ContestScene } from './game/scenes/ContestScene';
+import { DuelScene } from './game/scenes/DuelScene';
 import { TitleScene } from './game/scenes/TitleScene';
 import { randomSeed } from './game/seed';
-import { autoPickVerses } from './game/systems/battle';
 
 /**
  * Entry point. URL parameters (handy for debugging and the automated playtest):
- *   ?seed=abc        fixed seed
- *   ?scene=board     start on the board (also: title, contest)
- *   ?challenger=id   challenger for ?scene=contest
- *   ?debug           show the debug overlay
+ *   ?seed=abc          fixed seed
+ *   ?scene=board       start on the board (also: title, duel)
+ *   ?challenger=id     challenger for the board or duel (wolves, pakkanen, hiisi-elk)
+ *   ?origin=2          origin fragments for ?scene=duel
+ *   ?debug             show the debug overlay
  */
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') ?? randomSeed();
+const challengerId = params.get('challenger') ?? undefined;
 
 const engine = new Engine({ parent: document.getElementById('game')!, background: PAL.void });
 engine.ui.theme = GAME_THEME;
@@ -34,13 +37,13 @@ engine.debug.visible = params.has('debug');
 function firstScene(): Scene {
   switch (params.get('scene')) {
     case 'board':
-      return new BoardScene(seed);
+      return new BoardScene(seed, challengerId);
+    case 'duel':
     case 'contest': {
-      const challenger = params.get('challenger') ? challengerById(params.get('challenger')!) : CHALLENGERS[0]!;
-      return new ContestScene(
-        { loadout: { champion: HIILLOS_BASE, verses: autoPickVerses(VERSES, challenger, 4) }, challenger, originFragments: Number(params.get('origin') ?? 0) },
-        seed,
-        () => engine.scenes.reset(new TitleScene(seed)),
+      const challenger = challengerId ? challengerById(challengerId) : CHALLENGERS[0]!;
+      const deck = [...STARTING_DECK, 'iron-spear', 'pine-shield', 'torch', 'trail-bread', 'chain-of-embers', 'origin'];
+      return new DuelScene({ challenger, deck, vitality: HERO.vitality, fragments: Number(params.get('origin') ?? 2) }, seed, () =>
+        engine.scenes.reset(new TitleScene(seed)),
       );
     }
     default:
@@ -48,7 +51,7 @@ function firstScene(): Scene {
   }
 }
 
-engine.start(firstScene());
+engine.start(new LoadingScene(MANIFEST, firstScene));
 
 // Hook for automated playtests (tools/playtest.ts).
 declare global {

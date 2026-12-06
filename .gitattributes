@@ -1,5 +1,2 @@
-* text=auto eol=lf
-*.png binary
-*.ogg binary
-*.mp3 binary
-*.wav binary
+# Third-party pack files are kept byte-for-byte as published: never normalise their line endings.
+public/assets/ninja-adventure/** -text

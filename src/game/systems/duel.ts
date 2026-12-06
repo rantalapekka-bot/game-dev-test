@@ -1,0 +1,351 @@
+import { Rng } from '../../engine/rng';
+import { cardById, HERO, type CardDef, type ChallengerDef, type FoeMove, type Tag } from '../data/cards';
+
+/**
+ * The contest as a round-based card duel. Pure and deterministic: the same input and seed always give the same
+ * duel, so it can be tested, balanced headlessly (tools/balance.ts) and presented by DuelScene.
+ *
+ * A round: Hiillos gets breath and draws a hand. The challenger's next move is shown (telegraphed). The player
+ * plays cards, each resolving at once, then ends the round. The hand is discarded and the challenger acts.
+ * Block lasts until the start of the blocker's next round.
+ */
+
+export interface DuelInput {
+  challenger: ChallengerDef;
+  /** Card ids, including crafted cards, verses and the origin song. */
+  deck: string[];
+  vitality: number;
+  /** Origin fragments found (0-3): powers the Song of Origin. */
+  fragments: number;
+}
+
+export interface HeroState {
+  hp: number;
+  maxHp: number;
+  block: number;
+  breath: number;
+  /** Breath lost at the start of the next round (Pakkanen's chill). */
+  chill: number;
+}
+
+export interface FoeState {
+  hp: number;
+  maxHp: number;
+  block: number;
+  strength: number;
+  weakenPct: number;
+  weakenLeft: number;
+  stunned: boolean;
+  /** The move it will make at the end of this round. */
+  intent: FoeMove;
+}
+
+export type Outcome = 'ongoing' | 'won' | 'lost';
+
+export interface DuelState {
+  challenger: ChallengerDef;
+  fragments: number;
+  round: number;
+  hero: HeroState;
+  foe: FoeState;
+  drawPile: string[];
+  hand: string[];
+  discard: string[];
+  exhausted: string[];
+  outcome: Outcome;
+  rng: Rng;
+}
+
+export type Target = 'hero' | 'foe';
+
+export type DuelEvent =
+  | { type: 'round'; round: number }
+  | { type: 'draw'; cards: string[] }
+  | { type: 'play'; card: string }
+  | { type: 'damage'; target: Target; amount: number; blocked: number; weak?: boolean; resisted?: boolean }
+  | { type: 'block'; target: Target; amount: number }
+  | { type: 'heal'; target: Target; amount: number }
+  | { type: 'breath'; amount: number }
+  | { type: 'status'; target: Target; text: string }
+  | { type: 'foeMove'; move: FoeMove }
+  | { type: 'stunned' }
+  | { type: 'intent'; move: FoeMove }
+  | { type: 'end'; outcome: Outcome };
+
+export function startDuel(input: DuelInput, seed: string): { state: DuelState; events: DuelEvent[] } {
+  const rng = new Rng(`duel:${seed}`);
+  const deck = [...input.deck];
+  rng.shuffle(deck);
+  const state: DuelState = {
+    challenger: input.challenger,
+    fragments: input.fragments,
+    round: 0,
+    hero: { hp: input.vitality, maxHp: input.vitality, block: 0, breath: 0, chill: 0 },
+    foe: {
+      hp: input.challenger.vitality,
+      maxHp: input.challenger.vitality,
+      block: 0,
+      strength: 0,
+      weakenPct: 0,
+      weakenLeft: 0,
+      stunned: false,
+      intent: input.challenger.moves[0]!,
+    },
+    drawPile: deck,
+    hand: [],
+    discard: [],
+    exhausted: [],
+    outcome: 'ongoing',
+    rng,
+  };
+  state.foe.intent = pickMove(state, null);
+  const events: DuelEvent[] = [{ type: 'intent', move: state.foe.intent }];
+  events.push(...startRound(state));
+  return { state, events };
+}
+
+function pickMove(state: DuelState, last: FoeMove | null): FoeMove {
+  const moves = state.challenger.moves;
+  if (last?.next) {
+    const forced = moves.find((m) => m.id === last.next);
+    if (forced) return forced;
+  }
+  // Never the same move twice in a row, so its rhythm is readable.
+  const options = moves.filter((m) => m.weight > 0 && m.id !== last?.id);
+  return state.rng.weighted(options.map((m) => ({ item: m, weight: m.weight })));
+}
+
+function draw(state: DuelState, n: number): string[] {
+  const got: string[] = [];
+  for (let i = 0; i < n; i++) {
+    if (state.drawPile.length === 0) {
+      if (state.discard.length === 0) break;
+      state.drawPile = state.rng.shuffle(state.discard);
+      state.discard = [];
+    }
+    const c = state.drawPile.pop()!;
+    state.hand.push(c);
+    got.push(c);
+  }
+  return got;
+}
+
+function startRound(state: DuelState): DuelEvent[] {
+  state.round++;
+  const h = state.hero;
+  h.block = 0;
+  h.breath = Math.max(0, HERO.breath - h.chill);
+  const events: DuelEvent[] = [{ type: 'round', round: state.round }];
+  if (h.chill > 0) events.push({ type: 'status', target: 'hero', text: `Chilled: -${h.chill} breath` });
+  h.chill = 0;
+  events.push({ type: 'draw', cards: draw(state, HERO.handSize) });
+  return events;
+}
+
+/** Damage multiplier from the challenger's weaknesses and resistances. */
+export function tagMultiplier(tags: readonly Tag[], c: ChallengerDef): { mult: number; weak: boolean; resisted: boolean } {
+  const weak = tags.some((t) => c.weaknesses.includes(t));
+  const resisted = !weak && tags.some((t) => c.resists.includes(t));
+  return { mult: weak ? 1.5 : resisted ? 0.5 : 1, weak, resisted };
+}
+
+function hit(target: { hp: number; block: number }, amount: number): { dealt: number; blocked: number } {
+  const blocked = Math.min(target.block, amount);
+  target.block -= blocked;
+  const dealt = Math.min(target.hp, amount - blocked);
+  target.hp -= dealt;
+  return { dealt, blocked };
+}
+
+function checkEnd(state: DuelState, events: DuelEvent[]): void {
+  if (state.outcome !== 'ongoing') return;
+  if (state.foe.hp <= 0) state.outcome = 'won';
+  else if (state.hero.hp <= 0) state.outcome = 'lost';
+  else return;
+  events.push({ type: 'end', outcome: state.outcome });
+}
+
+export function canPlay(state: DuelState, handIndex: number): boolean {
+  const id = state.hand[handIndex];
+  return state.outcome === 'ongoing' && id !== undefined && cardById(id).cost <= state.hero.breath;
+}
+
+/** Damage a card would deal right now (for previews and the balance policy). */
+export function cardDamage(state: DuelState, card: CardDef): number {
+  const { mult } = tagMultiplier(card.tags, state.challenger);
+  let total = 0;
+  for (const e of card.effects) {
+    if (e.kind === 'damage') total += Math.round(e.amount * mult) * (e.hits ?? 1);
+    if (e.kind === 'origin') total += Math.round(e.perFragment * state.fragments * mult);
+  }
+  return total;
+}
+
+export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
+  if (!canPlay(state, handIndex)) return [];
+  const id = state.hand[handIndex]!;
+  const card = cardById(id);
+  const { hero, foe } = state;
+  state.hand.splice(handIndex, 1);
+  hero.breath -= card.cost;
+  const events: DuelEvent[] = [{ type: 'play', card: id }];
+  const { mult, weak, resisted } = tagMultiplier(card.tags, state.challenger);
+  for (const e of card.effects) {
+    switch (e.kind) {
+      case 'damage':
+      case 'origin': {
+        const base = e.kind === 'damage' ? e.amount : e.perFragment * state.fragments;
+        for (let i = 0; i < (e.kind === 'damage' ? (e.hits ?? 1) : 1); i++) {
+          const { dealt, blocked } = hit(foe, Math.round(base * mult));
+          events.push({ type: 'damage', target: 'foe', amount: dealt, blocked, weak, resisted });
+        }
+        break;
+      }
+      case 'block':
+        hero.block += e.amount;
+        events.push({ type: 'block', target: 'hero', amount: e.amount });
+        break;
+      case 'heal': {
+        const healed = Math.min(e.amount, hero.maxHp - hero.hp);
+        hero.hp += healed;
+        events.push({ type: 'heal', target: 'hero', amount: healed });
+        break;
+      }
+      case 'breath':
+        hero.breath += e.amount;
+        events.push({ type: 'breath', amount: e.amount });
+        break;
+      case 'draw':
+        events.push({ type: 'draw', cards: draw(state, e.amount) });
+        break;
+      case 'weaken':
+        foe.weakenPct = e.pct;
+        foe.weakenLeft = e.rounds;
+        events.push({ type: 'status', target: 'foe', text: `Weakened ${Math.round(e.pct * 100)}%` });
+        break;
+      case 'stun':
+        foe.stunned = true;
+        events.push({ type: 'status', target: 'foe', text: 'Bound!' });
+        break;
+    }
+  }
+  (card.exhaust ? state.exhausted : state.discard).push(id);
+  checkEnd(state, events);
+  return events;
+}
+
+/** How much the challenger's attack will hurt after strength and weakening (per hit). */
+export function foeAttackAmount(state: DuelState, base: number): number {
+  const f = state.foe;
+  const weaken = f.weakenLeft > 0 ? f.weakenPct : 0;
+  return Math.max(0, Math.round((base + f.strength) * (1 - weaken)));
+}
+
+/** Total damage the telegraphed move would do before block. */
+export function incomingDamage(state: DuelState): number {
+  if (state.foe.stunned) return 0;
+  return state.foe.intent.effects.reduce((s, e) => (e.kind === 'attack' ? s + foeAttackAmount(state, e.amount) * (e.hits ?? 1) : s), 0);
+}
+
+/** End Hiillos's round: discard the hand, let the challenger act, then start the next round. */
+export function endRound(state: DuelState): DuelEvent[] {
+  if (state.outcome !== 'ongoing') return [];
+  const { hero, foe } = state;
+  const events: DuelEvent[] = [];
+  state.discard.push(...state.hand);
+  state.hand = [];
+
+  const move = foe.intent;
+  foe.block = 0;
+  if (foe.stunned) {
+    foe.stunned = false;
+    events.push({ type: 'stunned' });
+  } else {
+    events.push({ type: 'foeMove', move });
+    let attacked = false;
+    for (const e of move.effects) {
+      switch (e.kind) {
+        case 'attack':
+          attacked = true;
+          for (let i = 0; i < (e.hits ?? 1); i++) {
+            const { dealt, blocked } = hit(hero, foeAttackAmount(state, e.amount));
+            events.push({ type: 'damage', target: 'hero', amount: dealt, blocked });
+          }
+          break;
+        case 'block':
+          foe.block += e.amount;
+          events.push({ type: 'block', target: 'foe', amount: e.amount });
+          break;
+        case 'strength':
+          foe.strength += e.amount;
+          events.push({ type: 'status', target: 'foe', text: `+${e.amount} attack` });
+          break;
+        case 'chill':
+          hero.chill += e.amount;
+          events.push({ type: 'status', target: 'hero', text: `Chilled` });
+          break;
+      }
+    }
+    if (attacked && foe.weakenLeft > 0) foe.weakenLeft--;
+  }
+  checkEnd(state, events);
+  if (state.outcome !== 'ongoing') return events;
+  if (state.round >= HERO.maxRounds) {
+    state.outcome = 'lost';
+    events.push({ type: 'status', target: 'hero', text: 'The night grows too long' }, { type: 'end', outcome: 'lost' });
+    return events;
+  }
+  foe.intent = pickMove(state, move);
+  events.push({ type: 'intent', move: foe.intent });
+  events.push(...startRound(state));
+  return events;
+}
+
+// ---------------------------------------------------------------- a simple player, for balance and tests
+
+/**
+ * A reasonable but not clever player: block what is coming when it would hurt, otherwise hit as hard as possible,
+ * heal when low. Used by tools/balance.ts to tune the numbers.
+ */
+export function autoPlayRound(state: DuelState): DuelEvent[] {
+  const events: DuelEvent[] = [];
+  for (let guard = 0; guard < 20 && state.outcome === 'ongoing'; guard++) {
+    const choice = chooseCard(state);
+    if (choice < 0) break;
+    events.push(...playCard(state, choice));
+  }
+  return events;
+}
+
+function chooseCard(state: DuelState): number {
+  const playable = state.hand.map((id, i) => ({ i, c: cardById(id) })).filter(({ i }) => canPlay(state, i));
+  if (playable.length === 0) return -1;
+  const { hero, foe } = state;
+  const score = ({ c }: { c: CardDef }): number => {
+    const dmg = cardDamage(state, c);
+    if (dmg >= foe.hp + foe.block) return 1000; // finishing blow
+    let s = Math.max(0, dmg - foe.block * 0.5);
+    const threat = Math.max(0, incomingDamage(state) - hero.block);
+    for (const e of c.effects) {
+      if (e.kind === 'block') s += Math.min(e.amount, threat) * 1.1;
+      if (e.kind === 'heal') s += Math.min(e.amount, hero.maxHp - hero.hp) * (hero.hp < hero.maxHp * 0.5 ? 1.2 : 0.4);
+      if (e.kind === 'breath') s += 8;
+      if (e.kind === 'draw') s += 3;
+      if (e.kind === 'stun') s += incomingDamage(state) * 0.9;
+      if (e.kind === 'weaken') s += incomingDamage(state) * e.pct * 1.5;
+    }
+    return s / Math.max(0.6, c.cost);
+  };
+  const best = playable.reduce((a, b) => (score(b) > score(a) ? b : a));
+  return score(best) > 0 ? best.i : -1;
+}
+
+/** Play a whole duel with autoPlayRound. */
+export function simulateDuel(input: DuelInput, seed: string): DuelState {
+  const { state } = startDuel(input, seed);
+  while (state.outcome === 'ongoing') {
+    autoPlayRound(state);
+    endRound(state);
+  }
+  return state;
+}

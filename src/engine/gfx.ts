@@ -117,14 +117,14 @@ export class Gfx {
     sh: number,
     dx: number,
     dy: number,
-    opts: { flipX?: boolean; alpha?: number; scale?: number } = {},
+    opts: { flipX?: boolean; alpha?: number; scale?: number; w?: number; h?: number } = {},
   ): void {
     const { flipX = false, alpha = 1, scale = 1 } = opts;
     const ctx = this.ctx;
     const x = Math.round(dx) + this.ox;
     const y = Math.round(dy) + this.oy;
-    const w = sw * scale;
-    const h = sh * scale;
+    const w = opts.w ?? sw * scale;
+    const h = opts.h ?? sh * scale;
     if (alpha !== 1) ctx.globalAlpha = alpha;
     if (flipX) {
       ctx.save();
@@ -149,14 +149,15 @@ export class Gfx {
   /** Draw text; returns the height used. Supports wrapping, alignment and a drop shadow. */
   text(str: string, x: number, y: number, opts: TextOptions = {}): number {
     const { color = '#ffffff', align = 'left', maxWidth, shadow } = opts;
-    const lines = maxWidth ? this.font.wrap(str, maxWidth) : str.split('\n');
-    const lh = this.font.lineHeight;
+    const scale = Math.max(1, Math.round(opts.scale ?? 1));
+    const lines = maxWidth ? this.font.wrap(str, maxWidth / scale) : str.split('\n');
+    const lh = this.font.lineHeight * scale;
     lines.forEach((line, i) => {
-      const ly = y + i * lh + this.oy;
-      const lx = x + this.ox;
-      if (shadow) this.font.drawLine(this.ctx, line, lx + 1, ly + 1, shadow, align);
-      this.font.drawLine(this.ctx, line, lx, ly, color, align);
+      const ly = Math.round(y) + i * lh + this.oy;
+      const lx = Math.round(x) + this.ox;
+      if (shadow) this.font.drawLine(this.ctx, line, lx + scale, ly + scale, shadow, align, scale);
+      this.font.drawLine(this.ctx, line, lx, ly, color, align, scale);
     });
-    return this.font.metrics.blockHeight(lines.length);
+    return this.font.metrics.blockHeight(lines.length) * scale;
   }
 }

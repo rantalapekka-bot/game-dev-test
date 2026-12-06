@@ -7,12 +7,14 @@ the creative direction: premise, plot and style. The AI proposes and builds the 
 custom engine and the game code. Both of them find and integrate free-to-use assets. We document how
 it goes along the way, including what worked, what didn't and where the AI needed help.
 
-> Status: **Phase 2: engine.** A playable engine test build exists: one prototype moon on a random map
-> and an autobattle contest, with placeholder art drawn in code. See [docs/PLAN.md](docs/PLAN.md).
+> Status: **Phase 2b: playtest fixes.** One prototype moon on a random map with a daily stamina pool, a workshop that
+> turns your haul into cards, and a card duel against the moon's challenger. 640×360, with art and sound from the
+> Ninja Adventure pack (CC0) plus our own generated pieces. See [docs/PLAN.md](docs/PLAN.md) and
+> [the screenshots by version](docs/screenshots/).
 
 **The game:** *Songs of Origin*. Louhi has stolen the sun and moon. As a nameless apprentice you explore a dark,
 randomly generated land in the world of the Kalevala, gathering materials and lost words. When each moon ends, your
-champion Hiillos fights Pohjola's challenger in an autobattle. See [docs/design/](docs/design/).
+champion Hiillos duels Pohjola's challenger with cards made from what you found. See [docs/design/](docs/design/).
 
 ## How the project works
 
@@ -58,14 +60,14 @@ npm install
 npm run dev          # open http://localhost:5173
 ```
 
-Controls in the engine test build: **mouse** to move and choose actions, **E** to end the day, **WASD or the arrow keys** to pan,
-**C** to re-centre the camera, **F3** for the debug overlay, and **Esc** to go back to the title.
+Controls: **mouse** to walk, act and play cards. **E** makes camp or rests at home on the board, and ends the round in a duel.
+**WASD or the arrow keys** pan the map, **C** re-centres it, **F3** shows the debug overlay, and **Esc** goes back to the title.
 
 | Command | Purpose |
 |---------|---------|
 | `npm run check` | Typecheck, lint and unit tests |
 | `npm run playtest` | Drives the game in headless Chromium and saves screenshots to `screenshots/tmp/` |
-| `npm run balance` | Simulates thousands of contests and prints win rates |
+| `npm run balance` | Simulates thousands of duels and prints win rates |
 | `npm run build` | Static production build in `dist/` |
 
 ## Assets and licenses

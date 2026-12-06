@@ -1,0 +1,10 @@
+# Generated art
+
+Made by `tools/art/generate.py` in this repository, in the style and palette of the Ninja Adventure pack (CC0).
+Re-run the script to rebuild these files; it is deterministic.
+
+| File | What it is | Made from |
+|------|------------|-----------|
+| board-gen.png | 32x32 board pieces, left to right (0: bog-a, 1: bog-b, 2: field-a, 3: field-b, 4: hill-a, 5: hill-b, 6: runestone, 7: grove, 8: cairn) | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| elk.png | Hiisi's elk, 2 frames side view | Derived from `ninja-adventure/Actor/Animal/Horse/SpriteSheetBrownSide.png` (CC0): recoloured, antlers added |
+| elk-face.png | Elk portrait | Derived from `ninja-adventure/Actor/Animal/Horse/FacesetBrown.png` (CC0): recoloured, antlers added |

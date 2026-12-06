@@ -1,0 +1,452 @@
+import type { Gfx } from '../../engine/gfx';
+import { LightLayer } from '../../engine/light';
+import { pointInRect, rect, type Rect } from '../../engine/math';
+import { Scene } from '../../engine/scene';
+import type { ImageKey } from '../assets';
+import { Dir, drawCardArt, drawCharacter, drawNightSky, drawSite, drawWinterGround, FOE_SPRITES } from '../art';
+import { cardById, HERO, type CardDef, type FoeMove } from '../data/cards';
+import { PAL } from '../palette';
+import { Sfx } from '../sfx';
+import {
+  autoPlayRound,
+  canPlay,
+  cardDamage,
+  endRound,
+  foeAttackAmount,
+  playCard,
+  startDuel,
+  tagMultiplier,
+  type DuelEvent,
+  type DuelInput,
+  type DuelState,
+  type Target,
+} from '../systems/duel';
+
+const GROUND = 236;
+const HERO_X = 140;
+const FOE_X = 470;
+const CARD_W = 84;
+const CARD_H = 112;
+const HAND_Y = 360 - CARD_H - 6;
+const HAND_RIGHT = 536;
+
+/** How long each kind of event holds the stage, in seconds. */
+const BEAT: Record<DuelEvent['type'], number> = {
+  round: 0.25,
+  draw: 0.05,
+  play: 0.12,
+  damage: 0.3,
+  block: 0.2,
+  heal: 0.25,
+  breath: 0.15,
+  status: 0.35,
+  foeMove: 0.35,
+  stunned: 0.5,
+  intent: 0.15,
+  end: 0.6,
+};
+
+interface Floater {
+  text: string;
+  target: Target;
+  color: string;
+  age: number;
+  slot: number;
+}
+
+/** Redraw a sprite additively, so only its own pixels light up (a hit flash). */
+function flash(g: Gfx, amount: number, draw: () => void): void {
+  const prev = g.ctx.globalCompositeOperation;
+  g.ctx.globalCompositeOperation = 'lighter';
+  g.withAlpha(Math.min(1, amount * 0.8), draw);
+  g.ctx.globalCompositeOperation = prev;
+}
+
+const SOURCE_COLOR: Record<CardDef['source'], string> = { base: '#7d8fd0', craft: PAL.green, verse: PAL.gold, origin: PAL.copper };
+
+/**
+ * The contest as a card duel (rules in systems/duel.ts). The rules resolve instantly; this scene replays their
+ * events one beat at a time, keeping its own displayed numbers in step with the animation.
+ */
+export class DuelScene extends Scene {
+  readonly name = 'Duel';
+  private state!: DuelState;
+  private queue: DuelEvent[] = [];
+  private beat = 0;
+  private shown = { heroHp: 0, heroBlock: 0, foeHp: 0, foeBlock: 0 };
+  private intent!: FoeMove;
+  private floaters: Floater[] = [];
+  private time = 0;
+  private shake = 0;
+  private heroLunge = 0;
+  private foeLunge = 0;
+  private heroFlash = 0;
+  private foeFlash = 0;
+  private caption = '';
+  private captionAge = 99;
+  private light!: LightLayer;
+  private sfx!: Sfx;
+
+  constructor(
+    private readonly input: DuelInput,
+    private readonly seed: string,
+    private readonly onDone: () => void,
+  ) {
+    super();
+  }
+
+  override enter(): void {
+    const { state, events } = startDuel(this.input, this.seed);
+    this.state = state;
+    this.shown = { heroHp: state.hero.hp, heroBlock: 0, foeHp: state.foe.hp, foeBlock: 0 };
+    this.intent = state.foe.intent;
+    this.queue.push(...events);
+    this.light = new LightLayer(this.engine.width, this.engine.height);
+    this.sfx = new Sfx(this.engine.audio, this.engine.assets);
+    this.engine.audio.playMusic(this.engine.assets.sound('musicDuel'), 1.5);
+    this.engine.debug.watch('duel', () => `round ${this.state.round} hero ${this.state.hero.hp} foe ${this.state.foe.hp} ${this.state.outcome}`);
+  }
+
+  override exit(): void {
+    this.engine.debug.unwatch('duel');
+  }
+
+  /** For the automated playtest. */
+  get duel(): DuelState {
+    return this.state;
+  }
+
+  get idle(): boolean {
+    return this.queue.length === 0;
+  }
+
+  /** For the automated playtest: play a round with the simple auto-player. */
+  autoplayRound(): void {
+    this.queue.push(...autoPlayRound(this.state), ...endRound(this.state));
+  }
+
+  private present(e: DuelEvent): void {
+    const s = this.shown;
+    switch (e.type) {
+      case 'round':
+        s.heroBlock = 0;
+        break;
+      case 'play': {
+        const c = cardById(e.card);
+        this.say(c.name);
+        if (c.source === 'verse') this.sfx.verse();
+        else if (c.source === 'origin') this.sfx.origin();
+        if (c.effects.some((x) => x.kind === 'damage' || x.kind === 'origin')) this.heroLunge = 1;
+        break;
+      }
+      case 'damage':
+        if (e.target === 'foe') {
+          s.foeHp -= e.amount;
+          s.foeBlock -= e.blocked;
+          this.foeFlash = 1;
+        } else {
+          s.heroHp -= e.amount;
+          s.heroBlock -= e.blocked;
+          this.heroFlash = 1;
+        }
+        if (e.amount > 0) {
+          this.float(e.target, `-${e.amount}${e.weak ? ' weak!' : e.resisted ? ' resisted' : ''}`, e.target === 'foe' ? (e.weak ? PAL.gold : PAL.white) : PAL.red);
+          this.sfx.hit(e.amount >= 12);
+          this.shake = Math.min(1, e.amount / 15);
+        }
+        if (e.blocked > 0) {
+          this.float(e.target, `${e.blocked} blocked`, PAL.ice);
+          if (e.amount === 0) this.sfx.block();
+        }
+        break;
+      case 'block':
+        if (e.target === 'hero') s.heroBlock += e.amount;
+        else s.foeBlock += e.amount;
+        this.float(e.target, `+${e.amount} block`, PAL.ice);
+        this.sfx.block();
+        break;
+      case 'heal':
+        if (e.target === 'hero') s.heroHp += e.amount;
+        else s.foeHp += e.amount;
+        this.float(e.target, `+${e.amount}`, PAL.green);
+        this.sfx.heal();
+        break;
+      case 'breath':
+        this.float('hero', `+${e.amount} breath`, PAL.ice);
+        break;
+      case 'status':
+        this.float(e.target, e.text, PAL.amber);
+        break;
+      case 'foeMove':
+        s.foeBlock = 0;
+        this.say(`${this.state.challenger.name}: ${e.move.name}`);
+        if (e.move.effects.some((x) => x.kind === 'attack')) {
+          this.foeLunge = 1;
+          this.sfx.foeAttack();
+        }
+        break;
+      case 'stunned':
+        s.foeBlock = 0;
+        this.say(`${this.state.challenger.name} is bound and can't act!`);
+        break;
+      case 'intent':
+        this.intent = e.move;
+        break;
+      case 'draw':
+        break;
+      case 'end':
+        if (e.outcome === 'won') this.sfx.win();
+        else this.sfx.lose();
+        break;
+    }
+  }
+
+  private say(text: string): void {
+    this.caption = text;
+    this.captionAge = 0;
+  }
+
+  private float(target: Target, text: string, color: string): void {
+    const live = this.floaters.filter((f) => f.target === target && f.age < 1.2);
+    const slot = live.length ? Math.max(...live.map((f) => f.slot)) + 1 : 0;
+    this.floaters.push({ text, target, color, age: 0, slot });
+  }
+
+  update(dt: number): void {
+    const { ui, input } = this.engine;
+    this.time += dt;
+    this.captionAge += dt;
+    this.shake = Math.max(0, this.shake - dt * 3);
+    this.heroLunge = Math.max(0, this.heroLunge - dt * 4);
+    this.foeLunge = Math.max(0, this.foeLunge - dt * 3);
+    this.heroFlash = Math.max(0, this.heroFlash - dt * 5);
+    this.foeFlash = Math.max(0, this.foeFlash - dt * 5);
+    for (const f of this.floaters) f.age += dt;
+    this.floaters = this.floaters.filter((f) => f.age < 1.4);
+
+    // Play out queued events, one beat each.
+    this.beat -= dt;
+    while (this.beat <= 0 && this.queue.length > 0) {
+      const e = this.queue.shift()!;
+      this.present(e);
+      this.beat += BEAT[e.type];
+    }
+    if (this.queue.length === 0) {
+      const st = this.state;
+      this.shown = { heroHp: st.hero.hp, heroBlock: st.hero.block, foeHp: st.foe.hp, foeBlock: st.foe.block };
+    }
+
+    this.updatePanels();
+    if (this.state.outcome !== 'ongoing') {
+      if (this.idle) this.updateResult();
+      return;
+    }
+
+    // The hand: only while nothing is playing out.
+    const st = this.state;
+    if (this.idle) {
+      const n = st.hand.length;
+      const step = n > 1 ? Math.min(CARD_W + 6, (HAND_RIGHT - 8 - CARD_W) / (n - 1)) : 0;
+      const x0 = Math.round((HAND_RIGHT + 8 - (step * (n - 1) + CARD_W)) / 2);
+      let hovered = -1;
+      for (let i = n - 1; i >= 0; i--) {
+        const r = rect(Math.round(x0 + i * step), HAND_Y, CARD_W, CARD_H);
+        if (hovered < 0 && pointInRect(input.mouseX, input.mouseY, r)) hovered = i;
+      }
+      const hand = [...st.hand];
+      let play = -1;
+      for (let i = 0; i < n; i++) {
+        const id = hand[i]!;
+        const playable = canPlay(st, i);
+        const r = rect(Math.round(x0 + i * step), HAND_Y - (i === hovered ? 10 : 0), CARD_W, CARD_H);
+        ui.block(r);
+        ui.draw((g) => this.drawCard(g, cardById(id), r, playable, i === hovered));
+        if (i === hovered) {
+          ui.tooltip(`${cardById(id).name}: ${cardById(id).text}${playable ? '' : ' (not enough breath)'}`, `card:${i}:${id}`, 0.6);
+          if (input.mousePressed(0) && playable) play = i;
+        }
+      }
+      // Play after drawing the hand, so the loop above never sees the hand change under it.
+      if (play >= 0) {
+        this.queue.push(...playCard(st, play));
+        this.beat = 0;
+      }
+      if (ui.button('end-round', rect(548, 320, 84, 24), 'End round', { hotkey: 'endDay', tooltip: `Discard your hand. ${st.challenger.name} acts, then you draw ${HERO.handSize} new cards. (E)` })) {
+        this.sfx.click();
+        this.queue.push(...endRound(st));
+        this.beat = 0;
+      }
+    }
+    ui.draw((g) => {
+      g.text(`Deck ${st.drawPile.length}`, 548, HAND_Y + 6, { color: PAL.dim, shadow: PAL.void });
+      g.text(`Discard ${st.discard.length}`, 548, HAND_Y + 18, { color: PAL.dim, shadow: PAL.void });
+      if (st.exhausted.length) g.text(`Used up ${st.exhausted.length}`, 548, HAND_Y + 30, { color: PAL.dim, shadow: PAL.void });
+    });
+  }
+
+  /** What a card will do right now, in a few short lines. */
+  private cardLines(c: CardDef): { text: string; color: string }[] {
+    const st = this.state;
+    const { weak, resisted } = tagMultiplier(c.tags, st.challenger);
+    const out: { text: string; color: string }[] = [];
+    const dmg = cardDamage(st, c);
+    const dmgColor = weak ? PAL.gold : resisted ? PAL.red : PAL.white;
+    for (const e of c.effects) {
+      if (e.kind === 'damage') out.push({ text: `Deal ${Math.round(dmg / (e.hits ?? 1))}${e.hits ? ` x${e.hits}` : ''}${weak ? '!' : ''}`, color: dmgColor });
+      if (e.kind === 'origin') out.push({ text: st.fragments ? `Deal ${dmg}` : 'No fragments', color: st.fragments ? dmgColor : PAL.dim });
+      if (e.kind === 'block') out.push({ text: `Block ${e.amount}`, color: PAL.ice });
+      if (e.kind === 'heal') out.push({ text: `Heal ${e.amount}`, color: PAL.green });
+      if (e.kind === 'breath') out.push({ text: `+${e.amount} breath`, color: PAL.ice });
+      if (e.kind === 'draw') out.push({ text: `Draw ${e.amount}`, color: PAL.white });
+      if (e.kind === 'weaken') out.push({ text: `Foe -${Math.round(e.pct * 100)}% x${e.rounds}`, color: PAL.amber });
+      if (e.kind === 'stun') out.push({ text: 'Foe loses turn', color: PAL.amber });
+    }
+    if (c.exhaust) out.push({ text: 'Once', color: PAL.dim });
+    return out;
+  }
+
+  private drawCard(g: Gfx, c: CardDef, r: Rect, playable: boolean, hovered: boolean): void {
+    const { assets } = this.engine;
+    const a = playable ? 1 : 0.55;
+    g.withAlpha(a, () => {
+      g.fillRect(r.x + 2, r.y + 2, r.w, r.h, PAL.void);
+      g.rect(r, hovered ? PAL.night3 : PAL.night2, SOURCE_COLOR[c.source]);
+      g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, hovered ? PAL.fire : PAL.night3);
+      drawCardArt(g, assets, c.icon as ImageKey, r.x + (r.w - 48) / 2, r.y + 8, 2);
+      // Breath cost.
+      g.fillCircle(r.x + 10, r.y + 10, 7, PAL.void);
+      g.fillCircle(r.x + 10, r.y + 10, 6, playable ? PAL.dusk : PAL.night3);
+      g.text(`${c.cost}`, r.x + 10, r.y + 5, { color: PAL.white, align: 'center' });
+      const nameH = g.text(c.name, r.x + r.w / 2, r.y + 59, { color: SOURCE_COLOR[c.source], align: 'center', maxWidth: r.w - 8, shadow: PAL.void });
+      let y = r.y + 61 + nameH;
+      for (const l of this.cardLines(c)) {
+        g.text(l.text, r.x + r.w / 2, y, { color: l.color, align: 'center', shadow: PAL.void });
+        y += 11;
+      }
+    });
+  }
+
+  private updatePanels(): void {
+    const { ui, assets, input } = this.engine;
+    const st = this.state;
+    const s = this.shown;
+    // Hiillos.
+    ui.panel(rect(8, 8, 226, 62));
+    ui.bar(rect(56, 26, 170, 12), s.heroHp, st.hero.maxHp, PAL.red, `${Math.max(0, s.heroHp)}/${st.hero.maxHp}`);
+    ui.draw((g) => {
+      g.image(assets.image('hiillosFace'), 0, 0, 38, 38, 14, 14);
+      g.text('Hiillos', 56, 13, { color: PAL.amber, shadow: PAL.void });
+      if (s.heroBlock > 0) g.text(`Block ${s.heroBlock}`, 226, 13, { color: PAL.ice, align: 'right', shadow: PAL.void });
+      g.text('Breath', 56, 45, { color: PAL.dim, shadow: PAL.void });
+      const max = Math.max(HERO.breath, st.hero.breath);
+      for (let i = 0; i < max; i++) {
+        g.fillCircle(100 + i * 14, 50, 5, PAL.void);
+        g.fillCircle(100 + i * 14, 50, 4, i < st.hero.breath ? PAL.ice : PAL.night3);
+      }
+    });
+    if (pointInRect(input.mouseX, input.mouseY, rect(8, 40, 226, 30)))
+      ui.tooltip(`Breath pays for cards. Hiillos has ${HERO.breath} each round.`, 'duel:breath', 0.3);
+
+    // The challenger.
+    const foe = st.challenger;
+    const sprite = FOE_SPRITES[foe.id]!;
+    ui.panel(rect(406, 8, 226, 62));
+    ui.bar(rect(414, 26, 170, 12), s.foeHp, st.foe.maxHp, PAL.verdigris, `${Math.max(0, s.foeHp)}/${st.foe.maxHp}`);
+    ui.draw((g) => {
+      g.image(assets.image(sprite.face), 0, 0, 38, 38, 588, 14);
+      g.text(foe.name, 414, 13, { color: PAL.copper, shadow: PAL.void });
+      if (s.foeBlock > 0) g.text(`Block ${s.foeBlock}`, 584, 45, { color: PAL.ice, align: 'right', shadow: PAL.void });
+      if (st.foe.strength > 0) g.text(`+${st.foe.strength} atk`, 414, 56, { color: PAL.red, shadow: PAL.void });
+      g.text(`Weak: ${foe.weaknesses.join(', ')}`, 414, 44, { color: PAL.gold, shadow: PAL.void });
+    });
+    if (pointInRect(input.mouseX, input.mouseY, rect(406, 8, 226, 62)))
+      ui.tooltip(`${foe.description} Weak to ${foe.weaknesses.join(' and ')} (+50%).${foe.resists.length ? ` Resists ${foe.resists.join(' and ')} (-50%).` : ''}`, 'duel:foe', 0.3);
+
+    // What it will do next (telegraphed).
+    if (st.outcome === 'ongoing') {
+      const parts: string[] = [];
+      for (const e of this.intent.effects) {
+        if (e.kind === 'attack') parts.push(`attack ${foeAttackAmount(st, e.amount)}${e.hits ? ` x${e.hits}` : ''}`);
+        if (e.kind === 'block') parts.push(`block ${e.amount}`);
+        if (e.kind === 'strength') parts.push(`+${e.amount} attack`);
+        if (e.kind === 'chill') parts.push(`chill (-${e.amount} breath)`);
+      }
+      const next = this.intent.next ? ` Then: ${foe.moves.find((m) => m.id === this.intent.next)?.name}!` : '';
+      const text = st.foe.stunned ? 'Bound: loses its next action' : `Next: ${this.intent.name}: ${parts.join(', ')}.${next}`;
+      const danger = this.intent.effects.some((e) => e.kind === 'attack') && !st.foe.stunned;
+      ui.panel(rect(406, 74, 226, 30));
+      ui.draw((g) => g.text(text, 414, 79, { color: danger ? PAL.red : PAL.amber, maxWidth: 212, shadow: PAL.void }));
+    }
+  }
+
+  private updateResult(): void {
+    const { ui } = this.engine;
+    const won = this.state.outcome === 'won';
+    const r = rect(190, 110, 260, 110);
+    ui.panel(r, { title: won ? 'Victory' : 'Defeat' });
+    const name = this.state.challenger.name;
+    const text = won
+      ? `${name} is driven back into the dark. Hiillos stands with ${this.state.hero.hp} vitality left after ${this.state.round} rounds.`
+      : `Hiillos falls. ${name} goes on into the land. (Prototype: this ends the moon.)`;
+    ui.draw((g) => g.text(text, r.x + r.w / 2, r.y + 24, { color: won ? PAL.gold : PAL.dim, align: 'center', maxWidth: r.w - 24, shadow: PAL.void }));
+    if (ui.button('continue', rect(r.x + 70, r.y + r.h - 28, 120, 20), 'Continue', { hotkey: 'confirm' })) {
+      this.sfx.click();
+      this.onDone();
+    }
+  }
+
+  // ---------------------------------------------------------------- render
+
+  render(g: Gfx): void {
+    const { assets } = this.engine;
+    const st = this.state;
+    const sx = this.shake > 0 ? Math.round(Math.sin(this.time * 60) * this.shake * 3) : 0;
+    g.pushOffset(sx, 0);
+    drawNightSky(g, GROUND, this.time, `duel:${this.seed}`);
+    drawWinterGround(g, assets, GROUND, `duel:${this.seed}`);
+    // The singing stone between them.
+    drawSite(g, assets, 'runestone', 304, GROUND - 26, false);
+
+    // Hiillos.
+    const heroDead = st.outcome === 'lost' && this.idle;
+    const hx = HERO_X + Math.round(Math.sin(this.heroLunge * Math.PI) * 24);
+    g.withAlpha(heroDead ? 0.3 : 1, () =>
+      drawCharacter(g, assets.image('hiillos'), hx - 24, GROUND - 44, Dir.Right, { attack: this.heroLunge > 0.2, walkFrame: Math.floor(this.time * 2) % 2 }, { scale: 3 }),
+    );
+    if (this.heroFlash > 0)
+      flash(g, this.heroFlash, () => drawCharacter(g, assets.image('hiillos'), hx - 24, GROUND - 44, Dir.Right, { attack: this.heroLunge > 0.2 }, { scale: 3 }));
+
+    // The challenger (the wolves come as a pack of three).
+    const foeDead = st.outcome === 'won' && this.idle;
+    const sp = FOE_SPRITES[st.challenger.id]!;
+    const img = assets.image(sp.image);
+    const frame = Math.floor(this.time * sp.fps) % sp.frames;
+    const fw = sp.frameW * sp.scale;
+    const fh = sp.frameH * sp.scale;
+    const fx = FOE_X - Math.round(Math.sin(this.foeLunge * Math.PI) * 40);
+    const copies = st.challenger.id === 'wolves' ? [[-30, -8], [26, -4], [0, 4]] : [[0, 0]];
+    const drawFoe = () => {
+      for (const [ox, oy] of copies) g.image(img, frame * sp.frameW, 0, sp.frameW, sp.frameH, fx - fw / 2 + ox!, GROUND - fh + 4 + oy!, { scale: sp.scale, flipX: sp.flip });
+    };
+    g.withAlpha(foeDead ? 0.25 : 1, drawFoe);
+    if (this.foeFlash > 0) flash(g, this.foeFlash, drawFoe);
+    g.popOffset();
+
+    // Night, with Hiillos's own ember-light.
+    this.light.render(g, PAL.night, 0.5, [
+      { x: hx, y: GROUND - 24, radius: 110 + (Math.floor(this.time * 6) % 2) * 3, intensity: 0.9 },
+      { x: 320, y: GROUND - 20, radius: 70, intensity: 0.5 },
+      { x: FOE_X, y: GROUND - 30, radius: 90, intensity: 0.6 },
+    ]);
+
+    // Floating numbers, stacked so they don't overlap.
+    for (const f of this.floaters) {
+      const x = f.target === 'hero' ? HERO_X : FOE_X;
+      const y = GROUND - 70 - f.slot * 12 - Math.round(f.age * 18);
+      g.withAlpha(Math.min(1, (1.4 - f.age) * 3), () => g.text(f.text, x, y, { color: f.color, align: 'center', shadow: PAL.void }));
+    }
+    if (this.captionAge < 1.6)
+      g.withAlpha(Math.min(1, (1.6 - this.captionAge) * 2), () => g.text(this.caption, 320, 118, { color: PAL.white, align: 'center', scale: 2, shadow: PAL.void }));
+    if (st.outcome === 'ongoing') g.text(`Round ${st.round}`, 320, 12, { color: PAL.dim, align: 'center', shadow: PAL.void });
+  }
+}

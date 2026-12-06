@@ -47,8 +47,8 @@ export class Engine {
   private readonly background: string;
 
   constructor(cfg: EngineConfig) {
-    this.width = cfg.width ?? 320;
-    this.height = cfg.height ?? 180;
+    this.width = cfg.width ?? 640;
+    this.height = cfg.height ?? 360;
     this.background = cfg.background ?? '#000000';
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.width;

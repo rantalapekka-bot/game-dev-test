@@ -6,9 +6,24 @@ Keep the original license or readme file next to the asset (for example `assets/
 Accepted licenses: CC0, CC-BY (with attribution below), OFL (fonts), or a permissive custom license that has been quoted.
 Not accepted without explicit agreement: NC, ND, "personal use only", or an unknown license.
 
+## Original third-party files (untouched)
+
 | Asset / pack | Author | Source URL | License | Path in repo | Notes |
 |--------------|--------|------------|---------|--------------|-------|
-| _none yet_   |        |            |         |              | The pixel font (`src/engine/font-default.ts`), placeholder art (`src/game/art.ts`) and synth SFX (`src/game/sfx.ts`) were made in this repo, so they need no entry. |
+| Ninja Adventure Asset Pack | Pixel-boy and AAA | https://pixel-boy.itch.io/ninja-adventure-asset-pack | CC0 1.0 | `public/assets/ninja-adventure/` | Tilesets, characters, facesets, item and skill icons, 2 music tracks and 13 sound effects. Byte-for-byte copies of only the files the game uses, in the pack's own folder layout, copied by `tools/art/import-ninja.py` (which lists every file). `LICENSE.txt` and `README.md` from the pack are kept alongside. The license was checked before download: CC0 1.0 on the itch.io page and in the pack's LICENSE.txt. The pack's README says "Attribution is not required but appreciated". The pack is a free download with no DRM. |
+
+## Made in this repository
+
+These need no license entry, but are listed so it's always clear what is original and what is ours.
+
+| What | Path | Made by |
+|------|------|---------|
+| Board pieces the pack lacks: bog, fields, hills, runestone, sacred grove, cairn | `public/assets/generated/board-gen.png` | `tools/art/generate.py`, drawn from scratch with colours from the pack's palette |
+| Hiisi's elk (sprite and portrait) | `public/assets/generated/elk.png`, `elk-face.png` | `tools/art/generate.py`: **derived** from the pack's horse (CC0) by recolouring and adding antlers. See `public/assets/generated/PROVENANCE.md`. |
+| Pixel font with ä and ö | `src/engine/font-default.ts` | Hand-authored in code |
+| Kantele music, wind, footsteps, word chimes | `src/game/music.ts`, `src/game/sfx.ts`, `src/engine/audio.ts` | Generated at runtime (Karplus–Strong plucked string, filtered noise, synth) |
 
 ## Attribution text
 Credits shown in-game and required by the CC-BY licenses go here, then get copied into the game's credits screen.
+
+- Art, music and sound effects: **Ninja Adventure Asset Pack** by Pixel-boy and AAA (CC0). Not required, but credited because the authors ask nicely.

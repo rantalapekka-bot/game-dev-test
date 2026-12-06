@@ -1,0 +1,98 @@
+"""Copy the Ninja Adventure files the game uses into public/assets/ninja-adventure/, untouched.
+
+Usage:  python tools/art/import-ninja.py "<path to the extracted 'Ninja Adventure - Asset Pack' folder>"
+
+The pack (CC0, by Pixel-boy and AAA) is downloaded by hand from https://pixel-boy.itch.io/ninja-adventure-asset-pack
+because itch.io blocks scripted downloads. Only the files listed below are copied, keeping the pack's own folder
+layout, so every file in public/assets/ninja-adventure/ is a byte-for-byte original. Edited or new art goes in
+public/assets/generated/ instead (see tools/art/generate.py).
+"""
+import shutil
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+DEST = REPO / 'public' / 'assets' / 'ninja-adventure'
+
+FILES = [
+    # License and credits.
+    'LICENSE.txt',
+    'README.md',
+    # Board tiles.
+    'Backgrounds/Tilesets/TilesetFloor.png',
+    'Backgrounds/Tilesets/TilesetNature.png',
+    'Backgrounds/Tilesets/TilesetHouse.png',
+    # Characters: apprentice, Hiillos, challengers.
+    'Actor/Character/Eskimo/SpriteSheet.png',
+    'Actor/Character/Eskimo/Faceset.png',
+    'Actor/Character/NinjaFire/SpriteSheet.png',
+    'Actor/Character/NinjaFire/Faceset.png',
+    'Actor/Animal/Hyena/SpriteSheet.png',
+    'Actor/Animal/Hyena/Faceset.png',
+    'Actor/Boss/GiantSpirit/Idle.png',
+    'Actor/Boss/GiantSpirit/Faceset.png',
+    # Source for the generated elk (kept so the derivation can be re-run from the repo).
+    'Actor/Animal/Horse/SpriteSheetBrownSide.png',
+    'Actor/Animal/Horse/FacesetBrown.png',
+    # Resource and HUD icons.
+    'Items/Resource/Log.png',
+    'Items/Resource/BarIron.png',
+    'Items/Food/Fish.png',
+    'Items/Food/Honey.png',
+    'Items/Other/Moon.png',
+    # Card art.
+    'Ui/Skill Icon/Spell/Cut.png',
+    'Ui/Skill Icon/Items & Weapon/Guard.png',
+    'Ui/Skill Icon/Items & Weapon/Armor.png',
+    'Ui/Skill Icon/Spell/MagicWeapon.png',
+    'Ui/Skill Icon/Spell/Fireball.png',
+    'Ui/Skill Icon/Spell/Heal.png',
+    'Ui/Skill Icon/Job & Action/Dish.png',
+    'Ui/Skill Icon/Spell/Vision.png',
+    'Ui/Skill Icon/Spell/BookFire.png',
+    'Ui/Skill Icon/Spell/BookIce.png',
+    'Ui/Skill Icon/Spell/BookRock.png',
+    'Ui/Skill Icon/Spell/BookPlant.png',
+    'Ui/Skill Icon/Spell/BookWind.png',
+    'Ui/Skill Icon/Meteo/Sun.png',
+    # Music (the generated kantele music is in src/game/music.ts).
+    'Audio/Musics/13 - Mystical.ogg',
+    'Audio/Musics/17 - Fight.ogg',
+    # Sound effects.
+    'Audio/Sounds/Menu/Accept.wav',
+    'Audio/Sounds/Menu/Cancel.wav',
+    'Audio/Sounds/Bonus/Coin.wav',
+    'Audio/Sounds/Hit & Impact/Hit1.wav',
+    'Audio/Sounds/Hit & Impact/Hit5.wav',
+    'Audio/Sounds/Hit & Impact/Impact.wav',
+    'Audio/Sounds/Magic & Skill/Heal.wav',
+    'Audio/Sounds/Magic & Skill/Magic1.wav',
+    'Audio/Sounds/Magic & Skill/Spirit.wav',
+    'Audio/Sounds/Elemental/Fire.wav',
+    'Audio/Sounds/Whoosh & Slash/Slash.wav',
+    'Audio/Jingles/Success1.wav',
+    'Audio/Jingles/GameOver.wav',
+    'Audio/Jingles/Secret1.wav',
+]
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    src = Path(sys.argv[1])
+    missing = [f for f in FILES if not (src / f).is_file()]
+    if missing:
+        sys.exit('Missing from the pack:\n  ' + '\n  '.join(missing))
+    if DEST.exists():
+        shutil.rmtree(DEST)
+    total = 0
+    for f in FILES:
+        out = DEST / f
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src / f, out)
+        total += out.stat().st_size
+    print(f'Copied {len(FILES)} files ({total / 1024:.0f} KiB) to {DEST.relative_to(REPO)}')
+
+
+if __name__ == '__main__':
+    main()

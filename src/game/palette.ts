@@ -3,6 +3,8 @@ import type { UiTheme } from '../engine/ui';
 /** Palette from docs/design/style.md: winter night blues, snow, firelight, Pohjola copper, golden words. */
 export const PAL = {
   void: '#05050b',
+  /** The colour of the night overlay (blue-tinted, see docs/design/style.md). */
+  night: '#0a1030',
   night0: '#07070f',
   night1: '#0e1024',
   night2: '#1b1f3a',

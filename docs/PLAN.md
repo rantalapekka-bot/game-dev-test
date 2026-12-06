@@ -60,6 +60,38 @@ Small, focused libraries are fine where it makes sense (for example audio or bun
 **Exit criteria:** a test scene where a token moves on a fog-of-war board and a placeholder autobattle
 replays from a simulated log, using a bitmap font UI and sound. ✅ *Met on 2026-12-06; the human hasn't playtested it yet.*
 
+## Phase 2b: Playtest fixes (from the first human playtest, 2026-12-06)
+See `docs/devlog/2026-12-06-first-playtest.md` and `docs/devlog/2026-12-06-phase-2b.md`. All four decisions are made and built; the build waits on a human playtest.
+
+**Graphics**
+- [x] Decided 2026-12-06: the base resolution becomes **640×360**. Build a side-by-side mock-up of the two CC0 candidate packs
+- [x] Decided 2026-12-06: the human picked **A, Ninja Adventure**, with gaps filled by new art in its style, kept separate from the pack
+- [x] Switch the engine to the new resolution and re-lay out the scenes (and a loading scene for the asset manifest)
+- [x] Bring in the chosen tileset, character and UI art (with a license check and ASSETS.md entries): `tools/art/import-ninja.py` copies the originals, `tools/art/generate.py` makes the rest
+- [x] Make the night a smidge darker (the human's request): blue-tinted overlay at 0.8
+
+**Audio**
+- [x] Decided: **both** generated kantele music and sourced tracks. All sourced audio must be **DRM-free and free to use** (verify each license first)
+- [x] Real SFX from the CC0 pack (UI, hits, magic, jingles) and two of its music tracks, plus generated kantele music, wind, footsteps and word chimes
+
+**Exploration clarity**
+- [x] Decided: the day model is a **stamina pool**. Each day has a pool (for example 6). Walking costs 1 per tile (2 in forest or bog),
+      gathering costs 1, searching costs 2, and making camp ends the day.
+- [x] Path preview on hover: the route, its stamina cost, and the stamina left on arrival (and a warning if too little is left to act there)
+- [x] Always-visible "today" panel: stamina left, what each action costs, and what happens at the end of the day
+- [x] Resource and site icons drawn on tiles, with the yield shown, plus landmarks visible through the fog
+- [x] Gathering takes a tile's yield in one action, so you never repeat the same tile to make progress
+- [x] Goals on the map: the omen marks the three cairns where the challenger's origin lies
+- [ ] Searched sites reveal rumour markers (moved to Phase 4 with the event cards)
+
+**Contest interaction**
+- [x] Decided: a **round-based song duel**, played like a card game. **The cards come from what the apprentice crafts and gathers on the journey.**
+      (A rhythm-game contest is parked as a possible future prototype if the card game doesn't feel right.) The challenger shows its next move in advance, you play 1–2 cards
+      (verses and gear) from a hand each round, and the round then plays out automatically for a few seconds.
+- [x] Keep the simulation pure (`systems/duel.ts`) so it stays testable, and teach the balance tool a simple card-playing policy
+- [x] Replace the autobattle with the duel scene, and the moon-end summary with a workshop where the haul becomes cards
+- [ ] Human playtest of the Phase 2b build (screenshots in `docs/screenshots/v0.2-phase-2b/`)
+
 ## Phase 3: Assets
 - [ ] Choose the asset sources that match the style guide (see the `asset-sourcing` skill)
 - [ ] Verify every license and record each asset in `ASSETS.md`
