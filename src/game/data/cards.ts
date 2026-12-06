@@ -52,7 +52,7 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     card({ id: 'strike', name: 'Ember Strike', cost: 1, effects: [{ kind: 'damage', amount: 6 }], tags: [], icon: 'cut', source: 'base', text: 'Deal 6.' }),
     card({ id: 'guard', name: 'Guard', cost: 1, effects: [{ kind: 'block', amount: 5 }], tags: [], icon: 'guard', source: 'base', text: 'Block 5.' }),
     // Crafted from what the apprentice brings home.
-    card({ id: 'torch', name: 'Torch', cost: 0, effects: [{ kind: 'damage', amount: 4 }], tags: ['fire'], icon: 'fireball', source: 'craft', text: 'Deal 4 fire.' }),
+    card({ id: 'torch', name: 'Torch', cost: 0, effects: [{ kind: 'damage', amount: 4 }], tags: ['fire'], icon: 'fireball', source: 'craft', exhaust: true, text: 'Deal 4 fire. Burns out: once per duel.' }),
     card({ id: 'pine-shield', name: 'Pine Shield', cost: 1, effects: [{ kind: 'block', amount: 9 }], tags: [], icon: 'armor', source: 'craft', text: 'Block 9.' }),
     card({ id: 'iron-spear', name: 'Bog-Iron Spear', cost: 1, effects: [{ kind: 'damage', amount: 10 }], tags: ['iron'], icon: 'weapon', source: 'craft', text: 'Deal 10 iron.' }),
     card({ id: 'iron-ward', name: 'Iron Ward', cost: 1, effects: [{ kind: 'block', amount: 8 }, { kind: 'damage', amount: 4 }], tags: ['iron'], icon: 'guard', source: 'craft', text: 'Block 8. Deal 4 iron.' }),

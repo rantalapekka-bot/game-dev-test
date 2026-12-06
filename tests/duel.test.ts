@@ -66,6 +66,13 @@ describe('duel', () => {
     expect(before - state.foe.hp).toBe(6); // 4 fire x 1.5
   });
 
+  it('a Torch burns out after one play', () => {
+    const { state } = startDuel(input({ deck: Array(9).fill('torch') }), 's');
+    playCard(state, 0);
+    expect(state.exhausted).toEqual(['torch']);
+    expect(state.discard).not.toContain('torch');
+  });
+
   it('block absorbs the challenger’s attack, and block resets each round', () => {
     const { state } = startDuel(input({ deck: Array(9).fill('guard') }), 's');
     state.foe.intent = challengerById('wolves').moves.find((m) => m.id === 'bite')!;

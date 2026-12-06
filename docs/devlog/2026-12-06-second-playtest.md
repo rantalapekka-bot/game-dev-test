@@ -67,3 +67,23 @@ The human played the v0.2 build overnight and reported back in the morning. The 
     - the round's HP line was attached to the wrong round
     - the village was listed as a cairn
 - `playtests/` is gitignored: logs are personal play data. Notable findings get copied into the devlog instead.
+
+## The human's decisions on the follow-up questions
+- **Real-time exploring: cold is what limits a day.**
+  - Camping always warms you up and no longer costs wood.
+  - The world has natural sources of warmth (campfires, saunas and so on) that extend how far you can go each day.
+  - *The AI had recommended a daylight clock. The human's idea fits the setting better.*
+- **Movement:** both WASD/arrows and click-to-move.
+- **Threats:** start with light threats to avoid. Real-time combat may follow after a playtest.
+- **The Torch:** the human found "burns out" too big a change to take on trust. They asked for a test at 6, 5 and 4 damage, keeping the most balanced.
+  - The yardstick is what the same 6 wood buys elsewhere: 3 Pine Shields win 38% / 58% / 18% against wolves / Pakkanen / elk.
+  - All-in Torches came out as follows:
+    - burning out at 6 damage: 82 / 93 / 1
+    - at 5: 75 / 86 / 0
+    - at 4: 46 / 62 / 0
+  - **Chosen: 4 damage, burns out.** It is the only variant where Torches are a fair specialist pick rather than the best use of wood.
+  - The balance tool now includes "all-in" loadouts.
+- **Side finding:** mixed loadouts win 84–99%, above the 65–80% target. A broad retune waits until real-time exploring
+  changes how much a moon yields.
+- **AI slip:** a stray `cat >> /dev/null` in a shell command waited on input for 5 minutes. The AI then suspected an
+  infinite loop in the duel code before finding its own typo. It cost time but no harm.

@@ -97,7 +97,9 @@ See `docs/devlog/2026-12-06-first-playtest.md` and `docs/devlog/2026-12-06-phase
 - [x] Darker night on the board (overlay 0.8 → 0.92, smaller light pools)
 - [x] Quieter ambience (wind 0.35 → 0.12, campfire 0.6 → 0.25)
 - [x] Play logs: every `npm run dev` session is written to `playtests/` (gitignored); `npm run playlog` summarises it
-- [ ] Torch balance: 3 Torches (3 wood) lift the win rate against the Wolves from 2% to 76%. Proposal pending.
+- [x] Torch balance: 3 Torches (3 wood) lifted the win rate against the Wolves from 2% to 76%. The human chose "burns out" and asked
+      for 6, 5 and 4 damage to be simulated; 4 was the only one where all-in Torches don't beat all-in shields. The balance
+      tool now includes all-in loadouts.
 - [ ] **Real-time exploring outside the village** (the human's proposal). Design questions pending: what limits a day,
       how movement works, and whether there are threats outside.
 - [ ] Village improvement didn't come up in play. It's planned for Phase 4; decide whether to bring a first version forward.

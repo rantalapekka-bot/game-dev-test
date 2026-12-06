@@ -108,7 +108,7 @@ cutscene was built and played; the human found it "absolutely very boring", so i
 
 **Building the deck (the workshop, on the last night of the moon).** What the apprentice brought home becomes cards:
 - **Hiillos's own moves:** the starting deck, 5× Ember Strike (deal 6) and 4× Guard (block 5).
-- **Crafted cards**, one copy per craft: Torch (1 wood: deal 4 fire, free), Pine Shield (2 wood: block 9),
+- **Crafted cards**, one copy per craft: Torch (1 wood: deal 4 fire, free, burns out after one play per duel), Pine Shield (2 wood: block 9),
   Bog-Iron Spear (2 iron: deal 10 iron), Iron Ward (1 iron + 1 wood: block 8 and deal 4), Trail Bread (1 food: heal 5, free),
   Honey Mead (1 honey: +2 breath and draw 1, once per duel).
 - **Verses**, one card each when both words are known: Chain of Embers (Fire+Bind), Frost Spear (Frost+Iron),
