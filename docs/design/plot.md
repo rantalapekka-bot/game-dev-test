@@ -54,7 +54,7 @@ and unfreezes more of the board. Each act draws its challengers from a pool, so 
 - **Defeat:** the hearth of Väinölä goes out. *(When this happens is defined in mechanics.md: running out of hope.)*
 
 ## Running thread: Hiillos's origin
-The champion **Hiillos** is new to the lore, and not even they know where they come from. Fragments of **the champion's own
+The champion **Hiillos** is new to the lore, and not even he knows where he comes from. Fragments of **the champion's own
 origin** are hidden across the campaign like any other origin. Completing it gives the champion a unique final verse.
 - **Decided: born of the last ember of the sun**, which fell as Louhi carried it north. This ties Hiillos to the sun's
   return, and it explains why Louhi's eagle fears them. In the ending of song, Hiillos's completed origin could be the key
@@ -89,7 +89,7 @@ Origin of the Long Night.
 - **Väinämöinen foretells the challengers** at the end of the prologue, then leaves before anyone can ask how he knows
   (he knows because Väinölä stole the Sampo: a clue for Act II). **A village elder** (drafted as Old Hilja) reads each
   moon's omen in the bonfire and reacts to how the last duel went.
-- **Why Hiillos fights:** the cold can't touch the stranger, so Väinämöinen asks them to stand at the singing stone, and
+- **Why Hiillos fights:** the cold can't touch the stranger, so Väinämöinen asks him to stand at the singing stone, and
   they agree to repay the village that took them in. The origin itself stays a mystery.
 - **It is midwinter** when the sun fails to rise, so the frost is deep from the first night; the night just never lifts.
 

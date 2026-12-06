@@ -29,8 +29,8 @@ export interface StoryPage {
 
 /**
  * The prologue's end, after the bonfire is lit (the AI's draft). It answers the v0.7 playtest's questions: who knows
- * the challengers are coming (Väinämöinen, who knows more than he says), and who Hiillos is and why they fight (the
- * stranger the cold can't touch, repaying the village that took them in). It is midwinter, so the frost was already
+ * the challengers are coming (Väinämöinen, who knows more than he says), and who Hiillos is and why he fights (the
+ * stranger the cold can't touch, repaying the village that took him in). It is midwinter, so the frost was already
  * deep when the sun failed to rise; the night just never lifts.
  */
 export const PROLOGUE_END: readonly StoryPage[] = [
@@ -45,9 +45,9 @@ export const PROLOGUE_END: readonly StoryPage[] = [
   },
   {
     speaker: 'vainamoinen',
-    text: "He looks around the fire. Väinölä's heroes are gone, scattered into the dark, and no one steps forward. Then the stranger does: the one who walked in across the frozen lake tonight, with no coat, and did not shiver. They do not know their own name. The village has started calling them Hiillos, the embers, for the warmth that is always about them.",
-    quote: '"The cold does not touch you," Väinämöinen says, and looks at them for a long time. "Then you will stand at the stone."',
-    note: 'Hiillos nods. Väinölä took them in when they had nothing, and they will not leave it to the dark.',
+    text: "He looks around the fire. Väinölä's heroes are gone, scattered into the dark, and no one steps forward. Then the stranger does: the one who walked in across the frozen lake tonight, with no coat, and did not shiver. He does not know his own name. The village has started calling him Hiillos, the embers, for the warmth that is always about him.",
+    quote: '"The cold does not touch you," Väinämöinen says, and looks at him for a long time. "Then you will stand at the stone."',
+    note: 'Hiillos nods. Väinölä took him in when he had nothing, and he will not leave it to the dark.',
   },
   {
     speaker: 'vainamoinen',
@@ -80,7 +80,7 @@ export const CHALLENGER_OMENS: Record<string, string> = {
 
 /** How the elder greets a new moon, after the last duel. */
 export function elderGreeting(last: 'won' | 'lost' | undefined): string {
-  if (last === 'won') return 'Hiillos came home from the singing stone on their own feet, and Väinölä sang half the night. Now Old Hilja reads the bonfire again.';
+  if (last === 'won') return 'Hiillos came home from the singing stone on his own feet, and Väinölä sang half the night. Now Old Hilja reads the bonfire again.';
   if (last === 'lost') return 'Hiillos was carried home from the singing stone, and nobody sang. But the fire still burns, and Old Hilja reads it again.';
   return 'Old Hilja reads the bonfire.';
 }
@@ -185,7 +185,7 @@ export const HIILLOS_VERSES: readonly OriginVerse[] = [
     id: 'name',
     act: 2,
     lines: ['Once the ember had a mother,', 'once the ember had a name;', 'every noon it climbed the sky-arch,', 'every evening it came home.'],
-    bonus: 'Hiillos almost remembers their name: the Song of Origin deals 2 more per fragment.',
+    bonus: 'Hiillos almost remembers his name: the Song of Origin deals 2 more per fragment.',
     mods: { originBonus: 2 },
   },
 ];
@@ -246,7 +246,7 @@ export function fireGoesOut(challenger: string, moon: number): string[] {
   const held = moon <= 1 ? 'Väinölä held for one moon.' : `Väinölä held for ${moon} moons.`;
   return [
     `${challenger} stands at the singing stone, and Hiillos does not get up. ${held}`,
-    'They carry Hiillos home through the snow. The cold, which never touched them before, has found them at last.',
+    'They carry Hiillos home through the snow. The cold, which never touched him before, has found him at last.',
     '"The fire is going out," Old Hilja says, and does not try to save it. "It will be lit again, by someone. Remember what you learned out there. The land remembers too."',
   ];
 }
@@ -311,7 +311,7 @@ export function vainamoinenVisit(wins: number, verses: number): string[] {
   ][Math.max(0, Math.min(3, wins))]!;
   const look =
     verses > 0
-      ? 'He looks at Hiillos for a long time, longer still at the glow in their hands, and says nothing about it.'
+      ? 'He looks at Hiillos for a long time, longer still at the glow in his hands, and says nothing about it.'
       : 'He looks at Hiillos for a long time, as if trying to remember where he has seen that face before.';
   return [
     'Väinämöinen comes in from the dark on skis, as he did on the first night. This time he sits down by the fire.',

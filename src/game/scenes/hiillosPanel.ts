@@ -46,7 +46,7 @@ export class HiillosPanel {
       ui.tooltip(
         found.length
           ? ["Verses of Hiillos's own origin, from embers in the snow:", ...found.map((v) => `${v.lines.join(' ')} (${v.bonus})`)].join('\n')
-          : 'Not even Hiillos knows where they came from. Look for embers glowing in the snow: one each moon.',
+          : 'Not even Hiillos knows where he came from. Look for embers glowing in the snow: one each moon.',
         'hiillos:origin',
         0.2,
       );

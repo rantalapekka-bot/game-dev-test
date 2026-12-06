@@ -182,7 +182,7 @@ export class BoardScene extends Scene {
             tone: 'story',
           },
           {
-            text: `Only some forests, bogs and fields hold anything worth taking; a mark shows how much each holds. Your pack holds ${journey.packSize}. At the moon's end, what you bring home builds up Väinölä, feeds Hiillos and becomes their cards.`,
+            text: `Only some forests, bogs and fields hold anything worth taking; a mark shows how much each holds. Your pack holds ${journey.packSize}. At the moon's end, what you bring home builds up Väinölä, feeds Hiillos and becomes his cards.`,
             tone: 'story',
           },
         ]);
@@ -695,7 +695,7 @@ export class BoardScene extends Scene {
     resRow(j.home, y);
     y += 22;
     if (pointInRect(input.mouseX, input.mouseY, rect(x, packTop, SIDE_W, y - packTop)))
-      ui.tooltip("At the end of the moon, what is home builds up the village, feeds Hiillos and becomes their cards. What you don't use stays in the storehouse. Rest at home to unload your pack (that ends the day). If you collapse from the cold, or the moon ends while you're away, half the pack is lost.", 'side:pack', 0.3);
+      ui.tooltip("At the end of the moon, what is home builds up the village, feeds Hiillos and becomes his cards. What you don't use stays in the storehouse. Rest at home to unload your pack (that ends the day). If you collapse from the cold, or the moon ends while you're away, half the pack is lost.", 'side:pack', 0.3);
 
     // Words and verses.
     // Words as the verses they belong to, so it's plain that two words make one (the v0.7 playtest: "what I don't
@@ -761,7 +761,7 @@ export class BoardScene extends Scene {
       `Words: ${j.words.length ? j.words.join(', ') : 'none'}.`,
       `Origin fragments: ${j.fragments}/${CAIRNS}.`,
       ...(j.songs ? [`Old songs from the runestones: ${j.songs}, for ${j.songs * JOURNEY.runeXp} XP to Hiillos.`] : []),
-      "Tonight: build, feast with Hiillos, and craft their cards.",
+      "Tonight: build, feast with Hiillos, and craft his cards.",
     ];
     ui.draw((g) => {
       let y = r.y + 22;

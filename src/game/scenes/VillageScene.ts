@@ -297,7 +297,7 @@ export class VillageScene extends Scene {
         ui.panel(rect(330, 116, 298, 70), { title: 'Growing' });
         ui.draw((g) =>
           g.text(
-            'Every level gives Hiillos a talent point. Duels give XP, and so does food shared here at the hearth, and the old songs from the runestones. The verses of their origin are in the lore book, at Old Hilja\'s hut.',
+            'Every level gives Hiillos a talent point. Duels give XP, and so does food shared here at the hearth, and the old songs from the runestones. The verses of his origin are in the lore book, at Old Hilja\'s hut.',
             338,
             134,
             { color: PAL.dim, maxWidth: 282, shadow: PAL.void },

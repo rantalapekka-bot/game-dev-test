@@ -183,7 +183,7 @@ after the human playtest.
 
 **Results:**
 - **Win:** XP, a reward word or item, and **the darkness recedes** (new tiles thaw). *(later)*
-- **Lose:** Hiillos is wounded (weaker next moon unless they're healed in the sauna), the darkness spreads,
+- **Lose:** Hiillos is wounded (weaker next moon unless he's healed in the sauna), the darkness spreads,
   **a building is damaged** and the village **loses hope**. *(later)*
 
 **Balance** is checked with `npm run balance`, which plays thousands of duels with a simple auto-player. Current

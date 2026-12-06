@@ -24,7 +24,21 @@ Runo numbers refer to the Kalevala, so each idea can be checked. Sources for the
 | 5 | Hiillos | Hiillos is **"he"**. His fate is open (§6). |
 | 6 | Difficulty | It's fine that most runs end before Louhi. Pekka asked for something that makes later runs stronger, and wants the grinding through deaths to be interesting (§7). |
 
-> Note for the implementer: `data/story.ts` and the other texts call Hiillos "they" and "their". They should become "he" and "his".
+**Second round of answers (Pekka, 2026-12-07)**, settling section 8:
+
+| # | Topic | DECIDED |
+|---|---|---|
+| 7 | Frost | "I think that sounds reasonable": frost resistances leave Acts I–II (Pakkanen resists water instead), and frost cards cost Hiillos 2 vitality until the Frost word is known (§3a). |
+| 8 | Copper ore | A fifth resource. "If you can think of more ways to use it? Like tier 3 buildings in act 3 maybe?" So copper also pays for **level 3 buildings** in Act III (§3d). |
+| 9 | Hiillos's fate | "I like D actually." **D, the Sun Shared**, for **both endings**. Only the text differs: under song the price is agreed; under steel Hiillos chooses to pay it, to end the feud (§6). |
+| 10 | Meta-progression | "Sounds good": **Design B, Old Hilja's Tally**, with an opt-out in the settings (§7). |
+| 11 | Home on the fells | A **camp on the fells** (a kota with a fire) is home on the map in Act III; the end-of-moon village scene stays Väinölä's (§2). |
+| 12 | The finale | **Ilmarinen's confession** closes Act III, then **the Last Night** (village and workshop, no journey), then Louhi's two-phase duel at the shore (§5). |
+| 13 | Kullervo | The sister episode is **left out** (§4). |
+| 14 | Hiillos | "Hiillos is he." The texts now say he and his. |
+| 15 | Travel | **Every act has its own land.** Act II travels too, to a camp by Tuonela's black river (bogs, lakes, mist). Moving between acts is a **short journey story** after the act-end visit; a world map may come later. |
+
+Still AI leans, not asked: where the words come from (§3d table) and cutting storm first if v0.9 runs long.
 
 ---
 

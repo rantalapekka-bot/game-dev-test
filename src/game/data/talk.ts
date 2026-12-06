@@ -58,7 +58,7 @@ export const TALK: readonly TalkLine[] = [
   line('child-three-wins', 'child', (t) => t.wins >= 3, '"Three! Hilja says nobody has sung down three of them since the old days. Is Hiillos a hero now? Are you?"', true),
   line('child-verse', 'child', (t) => t.verses >= 1, '"Hilja says you found a whole song out there. Will you teach me one word of it? Just one?"', true),
   line('child-act2', 'child', (t) => t.moon >= 4, '"Is it true the dead have a river? Is it cold? Do they have to swim?"', true),
-  line('child-ember', 'child', (t) => t.embers >= 1, '"Hiillos sat by me and hummed something, and my hands got warm. Where did they learn it?"', true),
+  line('child-ember', 'child', (t) => t.embers >= 1, '"Hiillos sat by me and hummed something, and my hands got warm. Where did he learn it?"', true),
   line('child-sun', 'child', always, '"Where did the sun go? Did somebody take it? Who takes a sun?"'),
   line('child-warm', 'child', always, '"If I stand next to Hiillos I don\'t need my mittens. Don\'t tell my mother."'),
   line('child-dark', 'child', always, '"I\'m not scared of the dark. I\'m scared of what\'s in it. That\'s different."'),
