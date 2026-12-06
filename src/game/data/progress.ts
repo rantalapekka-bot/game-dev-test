@@ -55,7 +55,7 @@ export const BUILDINGS: BuildingDef[] = [
     startLevel: 0,
     levels: [
       { cost: { wood: 3, iron: 1 }, text: 'Each moon, see the land around the village.' },
-      { cost: { wood: 4, iron: 2 }, text: 'Each moon, runestones and groves are marked on the map.' },
+      { cost: { wood: 4, iron: 2 }, text: 'Each moon, runestones and groves show through the dark.' },
     ],
   },
 ];

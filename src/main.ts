@@ -11,6 +11,8 @@ import { newCampaign } from './game/systems/campaign';
 import { DuelScene } from './game/scenes/DuelScene';
 import { TitleScene } from './game/scenes/TitleScene';
 import { randomSeed } from './game/seed';
+import { applySettings, settings } from './game/settings';
+import { muteOverlay } from './game/scenes/settingsPanel';
 
 /**
  * Entry point. URL parameters (handy for debugging and the automated playtest):
@@ -43,11 +45,14 @@ input.bind('interact', 'KeyE', 'Space');
 input.bind('rest', 'KeyR');
 input.bind('wave', 'KeyF');
 input.bind('plans', 'KeyP');
+input.bind('mute', 'KeyM');
 input.bind('left', 'ArrowLeft', 'KeyA');
 input.bind('right', 'ArrowRight', 'KeyD');
 input.bind('up', 'ArrowUp', 'KeyW');
 input.bind('down', 'ArrowDown', 'KeyS');
 engine.debug.visible = params.has('debug');
+applySettings(engine.audio, settings);
+engine.overlay = muteOverlay(engine);
 
 function firstScene(): Scene {
   switch (params.get('scene')) {

@@ -15,6 +15,7 @@ import { JOURNEY } from '../systems/journey';
 import { loadCampaign } from '../save';
 import { playLog } from '../playlog';
 import { DuelScene } from './DuelScene';
+import { SETTINGS_PANEL, updateSettingsPanel } from './settingsPanel';
 
 interface Flake {
   x: number;
@@ -34,6 +35,8 @@ export class TitleScene extends Scene {
   private music!: Kantele;
   /** The autosaved campaign, if there is one. */
   private saved: Campaign | null = null;
+  /** The settings panel is open. */
+  private settingsOpen = false;
 
   constructor(private seed: string) {
     super();
@@ -102,6 +105,11 @@ export class TitleScene extends Scene {
       this.seed = randomSeed();
       this.enter();
     }
+    if (ui.button('settings', rect(width - 96, 8, 88, 18), this.settingsOpen ? 'Close' : 'Settings')) {
+      this.sfx.click();
+      this.settingsOpen = !this.settingsOpen;
+    }
+    if (this.settingsOpen) updateSettingsPanel(this.engine, width - 8 - SETTINGS_PANEL.w, 32);
   }
 
   render(g: Gfx): void {

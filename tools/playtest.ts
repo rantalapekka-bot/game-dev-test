@@ -103,6 +103,24 @@ try {
   await page.waitForTimeout(800);
   await shot(page, '01-title');
 
+  console.log('Settings: the panel, and M mutes from anywhere');
+  const master = () => page.evaluate(() => window.__game!.engine.audio.volumes.master);
+  await clickGame(page, 640 - 52, 17);
+  await page.waitForTimeout(200);
+  await clickGame(page, 640 - 8 - 220 + 172 + 10, 32 + 22 + 9); // music +
+  await page.waitForTimeout(200);
+  await shot(page, '01c-title-settings');
+  if ((await page.evaluate(() => window.__game!.engine.audio.volumes.music)) !== 0.8) problems.push('[settings] music + did not raise the volume');
+  await page.keyboard.press('KeyM');
+  await page.waitForTimeout(300);
+  await shot(page, '01d-muted');
+  if ((await master()) !== 0) problems.push('[settings] M did not mute');
+  await page.keyboard.press('KeyM');
+  await clickGame(page, 640 - 8 - 220 + 108 + 10, 32 + 22 + 9); // music back down
+  await clickGame(page, 640 - 52, 17);
+  await page.waitForTimeout(200);
+  if ((await master()) === 0) problems.push('[settings] M did not unmute');
+
   console.log('Title -> Begin: the prologue');
   await clickGame(page, 320, 160);
   await waitScene(page, 'Board');
@@ -145,6 +163,11 @@ try {
   await shot(page, '05-board-start');
   if (!(await scene<boolean>('return s.storyOpen'))) problems.push('[board] the omen is not in a story box');
   await scene('s.autoStory = true');
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  await shot(page, '05b-board-paused-settings');
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
 
   const journey = <T,>(fn: string) => page.evaluate((src) => new Function('s', 'j', src)(window.__game!.engine.scenes.top, (window.__game!.engine.scenes.top as AnyScene).journey), fn) as Promise<T>;

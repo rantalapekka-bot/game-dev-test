@@ -44,6 +44,8 @@ export class Engine {
   tick = 0;
   /** Current integer scale factor of the canvas. */
   scale = 1;
+  /** Runs every tick after the scenes, for UI that belongs to no one scene (such as a mute key and its notice). */
+  overlay: ((dt: number) => void) | null = null;
   private readonly background: string;
 
   constructor(cfg: EngineConfig) {
@@ -100,6 +102,7 @@ export class Engine {
     if (this.input.pressed('debug')) this.debug.visible = !this.debug.visible;
     this.ui.begin(dt);
     this.scenes.update(dt);
+    this.overlay?.(dt);
     this.ui.end();
     this.time += dt;
     this.tick++;

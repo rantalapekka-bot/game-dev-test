@@ -46,6 +46,7 @@ import { TitleScene } from './TitleScene';
 import { saveCampaign } from '../save';
 import { RESOURCE_TIPS, updatePlans } from './plans';
 import { drawStory, storyLayout } from './storyBox';
+import { SETTINGS_PANEL, updateSettingsPanel } from './settingsPanel';
 import { VillageScene } from './VillageScene';
 
 /** Screen layout (640x360): top bar, map on the left, the "here and now" panel on the right. */
@@ -174,7 +175,7 @@ export class BoardScene extends Scene {
             tone: 'story',
           },
           {
-            text: `Only some forests, bogs and fields hold anything worth taking; their marks show on the map. Your pack holds ${journey.packSize}. At the moon's end, what you bring home builds up Väinölä, feeds Hiillos and becomes their cards.`,
+            text: `Only some forests, bogs and fields hold anything worth taking; a mark shows how much each holds. Your pack holds ${journey.packSize}. At the moon's end, what you bring home builds up Väinölä, feeds Hiillos and becomes their cards.`,
             tone: 'story',
           },
         ]);
@@ -707,8 +708,9 @@ export class BoardScene extends Scene {
 
   private updatePause(): void {
     const { ui, scenes } = this.engine;
-    const r = rect(220, 120, 200, 100);
+    const r = rect(220, 70, 200, 100);
     ui.panel(r, { title: 'Paused' });
+    updateSettingsPanel(this.engine, 320 - SETTINGS_PANEL.w / 2, r.y + r.h + 8);
     if (ui.button('resume', rect(r.x + 30, r.y + 30, 140, 20), 'Resume (Esc)', { hotkey: 'confirm' })) {
       this.paused = false;
       playLog.event('resume');
