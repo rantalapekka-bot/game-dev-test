@@ -68,6 +68,7 @@ Controls: **mouse** to walk, act and play cards. **E** makes camp or rests at ho
 | `npm run check` | Typecheck, lint and unit tests |
 | `npm run playtest` | Drives the game in headless Chromium and saves screenshots to `screenshots/tmp/` |
 | `npm run balance` | Simulates thousands of duels and prints win rates |
+| `npm run playlog` | Summarises your last play session (logged to `playtests/` while `npm run dev` runs) |
 | `npm run build` | Static production build in `dist/` |
 
 ## Assets and licenses

@@ -1,12 +1,12 @@
 /**
  * Automated smoke playtest: starts the Vite dev server, drives the game in headless Chromium through a whole moon
  * (title, board, workshop, duel), fails on any console error, page error or failed request, and saves screenshots
- * to screenshots/tmp/.
+ * to screenshots/tmp/. It also checks that the play log of the full moon reached playtests/auto/.
  *
  *   npm run playtest            (uses seed "playtest")
  *   npm run playtest -- myseed
  */
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { createServer } from 'vite';
@@ -37,6 +37,17 @@ async function open(query: string, scene: string): Promise<Page> {
   await page.goto(`${base}?seed=${seed}&${query}`);
   await waitScene(page, scene);
   return page;
+}
+
+/** Send the page's waiting play log events, then close it (Playwright's close doesn't fire pagehide). */
+async function closePage(page: Page): Promise<string> {
+  const session = await page.evaluate(() => {
+    window.__game!.log.flush();
+    return window.__game!.log.session;
+  });
+  await page.waitForTimeout(300);
+  await page.close();
+  return session;
 }
 
 async function waitScene(page: Page, scene: string): Promise<void> {
@@ -172,7 +183,14 @@ try {
   await page.keyboard.press('Enter');
   await waitScene(page, 'Title');
   if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the duel');
-  await page.close();
+  const session = await closePage(page);
+
+  // The play log of that moon should be on disk, from the start of the journey to the end of the duel.
+  const logFile = join(process.cwd(), 'playtests', 'auto', `${session}.jsonl`);
+  const types = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).type as string) : [];
+  for (const t of ['session', 'journey.start', 'move', 'night', 'moon.end', 'forge.done', 'duel.start', 'duel.step', 'duel.end'])
+    if (!types.includes(t)) problems.push(`[playlog] ${logFile} has no "${t}" event`);
+  console.log(`Play log: ${logFile} (${types.length} events)`);
 
   for (const id of ['pakkanen', 'hiisi-elk']) {
     console.log(`Duel against ${id}`);
@@ -181,7 +199,7 @@ try {
     await hoverGame(page, 300, 300);
     await page.waitForTimeout(200);
     await shot(page, `11-duel-${id}`);
-    await page.close();
+    await closePage(page);
   }
 } catch (err) {
   problems.push(`[playtest] ${err instanceof Error ? err.stack : String(err)}`);

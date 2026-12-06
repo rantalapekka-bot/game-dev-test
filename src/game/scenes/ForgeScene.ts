@@ -7,6 +7,7 @@ import { cardById, HERO, RECIPES, RESOURCES } from '../data/cards';
 import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
+import { playLog } from '../playlog';
 import { buildDeck, canCraft, craft, recipeFor, type Journey, type Stock } from '../systems/journey';
 import { CAIRNS } from '../world/mapgen';
 import { DuelScene } from './DuelScene';
@@ -33,6 +34,7 @@ export class ForgeScene extends Scene {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     this.music = new Kantele(`${this.j.seed}:forge`, 0.5, 0.4);
     this.engine.audio.playMusic(null, 2);
+    playLog.event('forge.start', { home: { ...this.j.home }, words: [...this.j.words], fragments: this.j.fragments });
   }
 
   /** For the automated playtest: craft everything affordable, cheapest first. */
@@ -85,11 +87,13 @@ export class ForgeScene extends Scene {
       if (ui.button(`craft:${recipe.card}`, rect(258, y - 1, 24, 16), '+', { disabled: !canCraft(this.home, recipe), tooltip: `Craft ${c.name}.` })) {
         craft(this.home, recipe);
         this.crafted.push(recipe.card);
+        playLog.event('craft', { card: recipe.card, left: { ...this.home } });
         this.sfx.gather();
       }
       if (ui.button(`undo:${recipe.card}`, rect(284, y - 1, 22, 16), '-', { disabled: count === 0, tooltip: 'Take it apart again.' })) {
         this.crafted.splice(this.crafted.lastIndexOf(recipe.card), 1);
         for (const r of RESOURCES) this.home[r] += recipeFor(recipe.card).needs[r] ?? 0;
+        playLog.event('uncraft', { card: recipe.card, left: { ...this.home } });
         this.sfx.back();
       }
     });
@@ -124,6 +128,7 @@ export class ForgeScene extends Scene {
     });
     if (ui.button('face', rect(470, 324, 158, 22), 'Face the challenger', { hotkey: 'confirm' })) {
       this.sfx.click();
+      playLog.event('forge.done', { crafted: [...this.crafted], unused: { ...this.home }, deck });
       scenes.replace(
         new DuelScene({ challenger: foe, deck, vitality: HERO.vitality, fragments: j.fragments }, `${j.seed}:moon1`, () => scenes.reset(new TitleScene(j.seed))),
       );

@@ -105,7 +105,7 @@ export function windSamples(sampleRate: number, seconds = 8, seed = 7): Float32A
 
 let windBuffer: AudioBuffer | null = null;
 
-export function startWind(audio: AudioSystem, volume = 0.35): LoopHandle {
+export function startWind(audio: AudioSystem, volume = 0.12): LoopHandle {
   const ctx = audio.context();
   if (!ctx) return { stop: () => {} };
   windBuffer ??= audio.makeBuffer(windSamples(ctx.sampleRate));

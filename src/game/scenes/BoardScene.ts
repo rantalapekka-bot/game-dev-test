@@ -9,6 +9,7 @@ import { Scene } from '../../engine/scene';
 import { bakeBoard, CELL, Dir, drawCampfire, drawCharacter, drawIcon, drawSite, type IconKey } from '../art';
 import { CARDS, RESOURCES, versesFromWords } from '../data/cards';
 import { startWind } from '../music';
+import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import {
@@ -30,6 +31,7 @@ import {
   tileResource,
   type Journey,
   type JourneyMsg,
+  type NightKind,
   type Tone,
 } from '../systems/journey';
 import { CAIRNS, Terrain, TERRAIN_INFO } from '../world/mapgen';
@@ -44,7 +46,7 @@ const MAP_W = SIDE_X;
 const MAP_H = 360 - TOP;
 const STEP_TIME = 0.13;
 /** Opacity of the night overlay (docs/design/style.md: white snow needs more than v0.1's 0.62). */
-const NIGHT = 0.8;
+const NIGHT = 0.92;
 
 const TONE_COLOR: Record<Tone, string> = { info: PAL.dim, good: PAL.green, gold: PAL.gold, bad: PAL.red, omen: PAL.copper };
 
@@ -107,6 +109,13 @@ export class BoardScene extends Scene {
     this.tokenY = journey.pos.y * CELL;
     this.cam.centerOn(this.tokenX + CELL / 2, this.tokenY + CELL / 2);
     this.say(messages);
+    playLog.event('journey.start', {
+      seed: this.seed,
+      challenger: journey.challenger.id,
+      village: [m.village.x, m.village.y],
+      cairns: m.sites.filter((s) => s.kind === 'cairn').map((s) => [s.pos.x, s.pos.y]),
+      ...journeySnap(journey),
+    });
     this.say([{ text: 'Click a tile to walk there. Steps and actions cost stamina; end the day when you are done.', tone: 'info' }]);
     this.refresh();
     this.showBanner(`Day 1 of ${JOURNEY.days}`);
@@ -131,8 +140,7 @@ export class BoardScene extends Scene {
   /** For the automated playtest: end the day the best available way. */
   skipDay(): void {
     const opt = nightOptions(this.j).find((o) => o.enabled)!;
-    this.say(endDay(this.j, opt.kind));
-    this.refresh();
+    this.endDayAs(opt.kind);
   }
 
   /** For the automated playtest: where a tile is on screen. */
@@ -212,7 +220,10 @@ export class BoardScene extends Scene {
     }
     this.updateSidePanel();
     this.updateMap();
-    if (input.pressed('cancel')) scenes.reset(new TitleScene(this.seed));
+    if (input.pressed('cancel')) {
+      playLog.event('journey.abandon', journeySnap(this.j));
+      scenes.reset(new TitleScene(this.seed));
+    }
   }
 
   private updateMap(): void {
@@ -239,8 +250,11 @@ export class BoardScene extends Scene {
     if (this.hoverReachable && !this.busy) this.hoverPath = pathTo(this.reach, j.map.width, p);
     ui.tooltip(this.describeTile(p), `tile:${p.x},${p.y}`, 0.35);
     if (!this.busy && input.mousePressed(0) && this.hoverReachable) {
+      const from = [j.pos.x, j.pos.y];
+      const before = j.stamina;
       const moved = moveTo(j, p, this.reach);
       if (moved) {
+        playLog.event('move', { from, cost: before - j.stamina, steps: moved.path.length, msgs: texts(moved.messages), ...journeySnap(j) });
         this.walking = moved.path;
         this.walkTimer = STEP_TIME * 0.6;
         this.say(moved.messages);
@@ -248,6 +262,19 @@ export class BoardScene extends Scene {
         this.refresh();
       }
     }
+  }
+
+  private endDayAs(kind: NightKind): void {
+    const j = this.j;
+    const day = j.day;
+    const where = journeySnap(j);
+    const msgs = endDay(j, kind);
+    playLog.event('night', { kind, day, pos: where.pos, terrain: where.terrain, staminaLeft: where.stamina, msgs: texts(msgs), nextStamina: j.stamina });
+    if (j.moonOver)
+      playLog.event('moon.end', { home: { ...j.home }, pack: { ...j.pack }, words: [...j.words], fragments: j.fragments, camps: j.camps.size });
+    this.say(msgs);
+    this.showBanner(j.moonOver ? 'The moon ends' : `Day ${j.day} of ${JOURNEY.days}`);
+    this.refresh();
   }
 
   private describeTile(p: GridPos): string {
@@ -338,7 +365,9 @@ export class BoardScene extends Scene {
     if (acts.length === 0) label('Nothing to do here.', PAL.dim);
     for (const a of acts) {
       if (ui.button(`act:${a.id}`, rect(x + 8, y, SIDE_W - 16, 18), `${a.label} (${a.cost})`, { disabled: !a.enabled || this.busy, tooltip: a.tip })) {
-        this.say(doAction(j, a.id));
+        const msgs = doAction(j, a.id);
+        playLog.event('action', { id: a.id, cost: a.cost, msgs: texts(msgs), ...journeySnap(j) });
+        this.say(msgs);
         if (a.id === 'gather' || a.id === 'fish') this.sfx.gather();
         else if (a.id !== 'search') this.sfx.click();
         this.refresh();
@@ -352,12 +381,9 @@ export class BoardScene extends Scene {
     for (const o of nightOptions(j)) {
       const hotkey = o.kind === 'home' || o.kind === 'camp' ? 'endDay' : undefined;
       if (ui.button(`night:${o.kind}`, rect(x + 8, y, SIDE_W - 16, 18), o.label, { disabled: !o.enabled || this.busy, tooltip: o.tip, hotkey })) {
-        const msgs = endDay(j, o.kind);
         if (o.kind === 'camp') this.sfx.camp();
         else this.sfx.click();
-        this.say(msgs);
-        this.showBanner(j.moonOver ? 'The moon ends' : `Day ${j.day} of ${JOURNEY.days}`);
-        this.refresh();
+        this.endDayAs(o.kind);
       }
       y += 21;
     }
@@ -481,12 +507,12 @@ export class BoardScene extends Scene {
     };
     const lights: Light[] = [];
     const tok = scr(this.tokenX + 16, this.tokenY + 14);
-    lights.push({ x: tok.x, y: tok.y, radius: 72 + (Math.floor(this.time * 7) % 2) * 2, intensity: 0.92 });
+    lights.push({ x: tok.x, y: tok.y, radius: 62 + (Math.floor(this.time * 7) % 2) * 2, intensity: 0.95 });
     const v = scr(m.village.x * CELL + 16, m.village.y * CELL + 12);
-    lights.push({ x: v.x, y: v.y, radius: 80, intensity: 0.85 });
+    lights.push({ x: v.x, y: v.y, radius: 72, intensity: 0.9 });
     for (const i of j.camps) {
       const c = scr((i % m.width) * CELL + 16, Math.floor(i / m.width) * CELL + 20);
-      lights.push({ x: c.x, y: c.y, radius: 56, intensity: 0.8 });
+      lights.push({ x: c.x, y: c.y, radius: 50, intensity: 0.85 });
     }
     this.light.render(g, PAL.night, NIGHT, lights);
 

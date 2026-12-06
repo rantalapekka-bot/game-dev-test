@@ -44,11 +44,12 @@ The game is turn-based and board-driven, so we **don't** need physics or platfor
 - **Tweens and timelines:** for the battle cutscene, card flips and dice rolls
 - Audio: music and SFX buses, with audio unlocked on the first input
 - Seeded RNG, save/load and a debug overlay (FPS, the seed, a state inspector, a skip-to-moon cheat)
+- A play log: every dev session is written to `playtests/` as JSON lines (`src/engine/playlog.ts`, `tools/playlog-server.ts`) and summarised by `npm run playlog`, so the AI can review what a human actually did in a playtest
 
 ## Planned layout
 ```
 src/
-  engine/   loop, scenes, input, assets, render, ui, tween, audio, rng, save, debug
+  engine/   loop, scenes, input, assets, render, ui, tween, audio, rng, save, playlog, debug
   game/     data/ (words, verses, challengers, tiles, events), systems/ (journey, economy, battle sim, progression), scenes/
   main.ts
 public/assets/

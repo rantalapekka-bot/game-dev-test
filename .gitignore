@@ -27,3 +27,6 @@ Thumbs.db
 playwright-report/
 test-results/
 screenshots/tmp/
+
+# Play logs from `npm run dev` (summarise with `npm run playlog`)
+playtests/

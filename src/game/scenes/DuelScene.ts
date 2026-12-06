@@ -7,6 +7,7 @@ import { Dir, drawCardArt, drawCharacter, drawNightSky, drawSite, drawWinterGrou
 import { cardById, HERO, type CardDef, type FoeMove } from '../data/cards';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
+import { playLog } from '../playlog';
 import {
   autoPlayRound,
   canPlay,
@@ -100,7 +101,14 @@ export class DuelScene extends Scene {
     this.state = state;
     this.shown = { heroHp: state.hero.hp, heroBlock: 0, foeHp: state.foe.hp, foeBlock: 0 };
     this.intent = state.foe.intent;
-    this.queue.push(...events);
+    playLog.event('duel.start', {
+      challenger: this.input.challenger.id,
+      deck: [...this.input.deck],
+      vitality: this.input.vitality,
+      fragments: this.input.fragments,
+      seed: this.seed,
+    });
+    this.enqueue('start', events);
     this.light = new LightLayer(this.engine.width, this.engine.height);
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     this.engine.audio.playMusic(this.engine.assets.sound('musicDuel'), 1.5);
@@ -122,7 +130,24 @@ export class DuelScene extends Scene {
 
   /** For the automated playtest: play a round with the simple auto-player. */
   autoplayRound(): void {
-    this.queue.push(...autoPlayRound(this.state), ...endRound(this.state));
+    this.enqueue('auto', [...autoPlayRound(this.state), ...endRound(this.state)]);
+  }
+
+  /** Queue rule events for presenting, and log them with the state they left behind. */
+  private enqueue(cause: string, events: DuelEvent[], card?: string): void {
+    this.queue.push(...events);
+    const st = this.state;
+    playLog.event('duel.step', {
+      cause,
+      card,
+      round: st.round,
+      hero: { hp: st.hero.hp, block: st.hero.block, breath: st.hero.breath },
+      foe: { hp: st.foe.hp, block: st.foe.block, strength: st.foe.strength, intent: st.foe.intent.id },
+      hand: [...st.hand],
+      events,
+    });
+    if (events.some((e) => e.type === 'end'))
+      playLog.event('duel.end', { outcome: st.outcome, round: st.round, heroHp: st.hero.hp, foeHp: st.foe.hp, challenger: st.challenger.id });
   }
 
   private present(e: DuelEvent): void {
@@ -268,12 +293,12 @@ export class DuelScene extends Scene {
       }
       // Play after drawing the hand, so the loop above never sees the hand change under it.
       if (play >= 0) {
-        this.queue.push(...playCard(st, play));
+        this.enqueue('play', playCard(st, play), hand[play]);
         this.beat = 0;
       }
       if (ui.button('end-round', rect(548, 320, 84, 24), 'End round', { hotkey: 'endDay', tooltip: `Discard your hand. ${st.challenger.name} acts, then you draw ${HERO.handSize} new cards. (E)` })) {
         this.sfx.click();
-        this.queue.push(...endRound(st));
+        this.enqueue('endRound', endRound(st));
         this.beat = 0;
       }
     }
@@ -391,6 +416,7 @@ export class DuelScene extends Scene {
     ui.draw((g) => g.text(text, r.x + r.w / 2, r.y + 24, { color: won ? PAL.gold : PAL.dim, align: 'center', maxWidth: r.w - 24, shadow: PAL.void }));
     if (ui.button('continue', rect(r.x + 70, r.y + r.h - 28, 120, 20), 'Continue', { hotkey: 'confirm' })) {
       this.sfx.click();
+      playLog.event('duel.leave', { outcome: this.state.outcome });
       this.onDone();
     }
   }

@@ -90,7 +90,17 @@ See `docs/devlog/2026-12-06-first-playtest.md` and `docs/devlog/2026-12-06-phase
       (verses and gear) from a hand each round, and the round then plays out automatically for a few seconds.
 - [x] Keep the simulation pure (`systems/duel.ts`) so it stays testable, and teach the balance tool a simple card-playing policy
 - [x] Replace the autobattle with the duel scene, and the moon-end summary with a workshop where the haul becomes cards
-- [ ] Human playtest of the Phase 2b build (screenshots in `docs/screenshots/v0.2-phase-2b/`)
+- [x] Human playtest of the Phase 2b build (screenshots in `docs/screenshots/v0.2-phase-2b/`). Feedback in
+      [the devlog](devlog/2026-12-06-second-playtest.md).
+
+## Phase 2c: second playtest fixes
+- [x] Darker night on the board (overlay 0.8 → 0.92, smaller light pools)
+- [x] Quieter ambience (wind 0.35 → 0.12, campfire 0.6 → 0.25)
+- [x] Play logs: every `npm run dev` session is written to `playtests/` (gitignored); `npm run playlog` summarises it
+- [ ] Torch balance: 3 Torches (3 wood) lift the win rate against the Wolves from 2% to 76%. Proposal pending.
+- [ ] **Real-time exploring outside the village** (the human's proposal). Design questions pending: what limits a day,
+      how movement works, and whether there are threats outside.
+- [ ] Village improvement didn't come up in play. It's planned for Phase 4; decide whether to bring a first version forward.
 
 ## Phase 3: Assets
 - [ ] Choose the asset sources that match the style guide (see the `asset-sourcing` skill)

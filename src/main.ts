@@ -1,9 +1,11 @@
 import { Engine } from './engine/engine';
 import { LoadingScene } from './engine/loading';
+import { PlayLog, sessionId } from './engine/playlog';
 import type { Scene } from './engine/scene';
 import { MANIFEST } from './game/assets';
 import { challengerById, CHALLENGERS, HERO, STARTING_DECK } from './game/data/cards';
 import { GAME_THEME, PAL } from './game/palette';
+import { setPlayLog } from './game/playlog';
 import { BoardScene } from './game/scenes/BoardScene';
 import { DuelScene } from './game/scenes/DuelScene';
 import { TitleScene } from './game/scenes/TitleScene';
@@ -16,10 +18,19 @@ import { randomSeed } from './game/seed';
  *   ?challenger=id     challenger for the board or duel (wolves, pakkanen, hiisi-elk)
  *   ?origin=2          origin fragments for ?scene=duel
  *   ?debug             show the debug overlay
+ *   ?nolog             don't write a play log (dev server only; see `npm run playlog`)
  */
 const params = new URLSearchParams(location.search);
 const seed = params.get('seed') ?? randomSeed();
 const challengerId = params.get('challenger') ?? undefined;
+
+// Play log: under `npm run dev` every session is written to playtests/ for review. Automated browsers are tagged
+// "auto" and kept apart in playtests/auto/.
+const session = (navigator.webdriver ? 'auto_' : '') + sessionId(new Date(), seed);
+const log = new PlayLog({ session, endpoint: import.meta.env.DEV && !params.has('nolog') ? '/__playlog' : null });
+setPlayLog(log);
+log.attach(window);
+log.event('session', { build: __BUILD__, seed, params: Object.fromEntries(params), auto: navigator.webdriver === true });
 
 const engine = new Engine({ parent: document.getElementById('game')!, background: PAL.void });
 engine.ui.theme = GAME_THEME;
@@ -56,7 +67,7 @@ engine.start(new LoadingScene(MANIFEST, firstScene));
 // Hook for automated playtests (tools/playtest.ts).
 declare global {
   interface Window {
-    __game?: { ready: boolean; seed: string; engine: Engine; scenes: () => string[] };
+    __game?: { ready: boolean; seed: string; engine: Engine; scenes: () => string[]; log: PlayLog };
   }
 }
-window.__game = { ready: true, seed, engine, scenes: () => engine.scenes.names };
+window.__game = { ready: true, seed, engine, scenes: () => engine.scenes.names, log };

@@ -38,7 +38,7 @@ export class Sfx {
     kanteleFlourish(this.audio, [4, 2, 0], 0.15);
   }
   camp(): void {
-    this.play('fire', 0.6);
+    this.play('fire', 0.25);
   }
   hit(heavy = false): void {
     this.play(heavy ? 'impact' : 'hit', 0.7);
