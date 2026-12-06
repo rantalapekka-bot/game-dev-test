@@ -154,6 +154,22 @@ describe('explore', () => {
     expect(['flee', 'out']).toContain(j.threats[0]!.state);
   });
 
+  it('a chasing wolf finds its way around a lake', () => {
+    // The human's v0.5 playtest: a wolf saw them but never bit. Straight-line chasing left it stuck behind water.
+    const j = quiet('wolf-lake');
+    const c = { x: Math.floor(j.map.width / 2), y: 2 };
+    j.map.sites = j.map.sites.filter((s) => Math.hypot(s.pos.x - c.x, s.pos.y - c.y) > 8);
+    for (let y = 0; y <= 6; y++) for (let x = c.x - 4; x <= c.x + 4; x++) j.map.terrain.set(x, y, Terrain.Snow);
+    for (let y = 0; y <= 4; y++) j.map.terrain.set(c.x + 1, y, Terrain.Lake); // a wall, open at the bottom
+    j.pos = { ...c };
+    j.at = { x: c.x + 0.5, y: c.y + 0.5 };
+    j.fog.reveal(c.x, c.y, 4);
+    const home = { x: c.x + 2.5, y: c.y + 0.5 };
+    j.threats.push({ kind: 'wolf', x: home.x, y: home.y, home, state: 'chase', timer: 0, tx: home.x, ty: home.y });
+    const events = run(j, 6);
+    expect(events.some((e) => e.type === 'bite')).toBe(true);
+  });
+
   it('a wisp pulls you in and goes out on touch', () => {
     const j = quiet('wisp');
     standOn(j, Terrain.Snow);

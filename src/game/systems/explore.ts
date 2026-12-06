@@ -1,5 +1,5 @@
 import { FogState } from '../../engine/fog';
-import type { GridPos } from '../../engine/grid';
+import { pathTo, reachable, type GridPos } from '../../engine/grid';
 import { Terrain } from '../world/mapgen';
 import {
   bonfireSpot,
@@ -262,6 +262,22 @@ function wander(j: Journey, t: Threat, speed: number, dt: number): void {
   moveToward(j, t, t.tx, t.ty, speed, dt);
 }
 
+/**
+ * Where a chasing wolf heads next: the apprentice, if they share a tile or stand next to it, else the centre of
+ * the next tile on the shortest path that avoids firelight. Null if there's no such path within reach.
+ */
+function chaseStep(j: Journey, t: Threat): { x: number; y: number } | null {
+  const from = { x: Math.floor(t.x), y: Math.floor(t.y) };
+  if (Math.abs(from.x - j.pos.x) + Math.abs(from.y - j.pos.y) <= 1) return j.at;
+  const lit = (x: number, y: number) => nearFire(j, x + 0.5, y + 0.5, THREATS.wolf.fearFire);
+  const r = reachable(j.map.width, j.map.height, from, THREATS.wolf.giveUp * 2, (x, y) =>
+    passable(j, x, y) && (!lit(x, y) || (x === j.pos.x && y === j.pos.y)) ? 1 : Infinity,
+  );
+  const path = pathTo(r, j.map.width, j.pos);
+  const next = path?.[0];
+  return next ? { x: next.x + 0.5, y: next.y + 0.5 } : null;
+}
+
 function updateThreats(j: Journey, dt: number, events: ExploreEvent[]): void {
   const W = THREATS.wolf;
   const P = THREATS.wisp;
@@ -280,14 +296,19 @@ function updateThreats(j: Journey, dt: number, events: ExploreEvent[]): void {
       } else if (t.state === 'chase') {
         if (safe || playerByFire || d > W.giveUp) t.state = 'roam';
         else {
-          // Step towards the apprentice, but never into the firelight.
-          const before = { x: t.x, y: t.y };
-          moveToward(j, t, j.at.x, j.at.y, W.chaseSpeed, dt);
-          if (nearFire(j, t.x, t.y, W.fearFire)) {
-            t.x = before.x;
-            t.y = before.y;
+          // Run along a path around lakes and the firelight, then straight at the apprentice once close.
+          // (A straight line used to leave wolves stuck behind a lake, in sight but never biting.)
+          const step = chaseStep(j, t);
+          if (!step) t.state = 'roam';
+          else {
+            const before = { x: t.x, y: t.y };
+            moveToward(j, t, step.x, step.y, W.chaseSpeed, dt);
+            if (nearFire(j, t.x, t.y, W.fearFire)) {
+              t.x = before.x;
+              t.y = before.y;
+            }
           }
-          if (dist(t.x, t.y, j.at.x, j.at.y) < THREATS.reach) {
+          if (t.state === 'chase' && dist(t.x, t.y, j.at.x, j.at.y) < THREATS.reach) {
             j.warmth -= W.bite;
             const kd = Math.max(0.01, dist(t.x, t.y, j.at.x, j.at.y));
             slide(j, j.at, ((j.at.x - t.x) / kd) * W.knockback, ((j.at.y - t.y) / kd) * W.knockback);
