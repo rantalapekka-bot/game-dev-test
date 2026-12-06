@@ -134,6 +134,8 @@ export interface Recipe {
   needs: Partial<Record<Resource, number>>;
   /** Smithy level needed (1 if not given; see data/progress.ts). */
   smithy?: number;
+  /** The act from which the workshop shows it (1 if not given): Act III's elements (frost, copper, storm). */
+  act?: number;
 }
 
 /** What the village can make from the apprentice's haul. Each craft adds one copy of the card. */
@@ -192,7 +194,17 @@ export const VERSES: VerseDef[] = [
 ];
 
 /** Words the apprentice can find at runestones; each verse needs two of them. */
-export const WORDS = ['Fire', 'Bind', 'Frost', 'Iron', 'Mend', 'Water', 'Stone', 'Wolf', 'Sleep', 'Dawn'];
+export const WORDS = ['Fire', 'Bind', 'Iron', 'Mend', 'Water', 'Stone', 'Wolf', 'Sleep', 'Dawn'];
+
+/**
+ * Act III's words, found only on the Fells of Pohjola (docs/design/act3.md): Frost at the fells' runestones (the human
+ * moved frost to Act III: "for a being born from warmth and sunlight mastering frost element would be a challenge"),
+ * Copper from Ilmarinen's quest, and Storm at Ukko's offering stone.
+ */
+export const FELL_WORDS = ['Frost', 'Copper', 'Storm'];
+
+/** The words a runestone can hold in an act: Acts I and II share theirs, the fells add Frost. */
+export const runeWords = (act: number): string[] => (act >= 3 ? [...WORDS, 'Frost'] : WORDS);
 
 /** The oldest words, never carved on a stone: only Antero Vipunen can give them (Act II). */
 export const OLD_WORDS = ['Deep', 'Bear'];

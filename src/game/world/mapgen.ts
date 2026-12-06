@@ -78,6 +78,13 @@ export interface MapGenOptions {
 /** The origin of each challenger is split into this many fragments, one per cairn. */
 export const CAIRNS = 3;
 
+/**
+ * Each act has its own land (the human, after the eighth playtest: "travel to a new camp"): Act I the forests around
+ * Väinölä, Act II a camp by Tuonela's black river, Act III a camp on the Fells of Pohjola.
+ */
+export type Land = 'forest' | 'river' | 'fells';
+export const landOf = (moon: number): Land => (moon <= 3 ? 'forest' : moon <= 6 ? 'river' : 'fells');
+
 /** Smooth value noise: random values on a coarse lattice, bilinearly interpolated. */
 function valueNoise(rng: Rng, w: number, h: number, cell: number): (x: number, y: number) => number {
   const gw = Math.ceil(w / cell) + 2;

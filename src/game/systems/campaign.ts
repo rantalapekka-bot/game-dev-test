@@ -69,7 +69,7 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
   return {
     seed,
     moon: 1,
-    challengers: [...drawChallengers(seed, 1, firstChallenger), ...drawChallengers(seed, 2, firstChallenger)],
+    challengers: [1, 2, 3].flatMap((act) => drawChallengers(seed, act, firstChallenger)),
     results: [],
     home: emptyStock(),
     words: [],
@@ -216,6 +216,29 @@ export function forgeStaff(c: Campaign): boolean {
   c.quests.push('vipunen-staff');
   return true;
 }
+
+// ---------------------------------------------------------------- Act III and the finale (docs/design/act3.md)
+
+/**
+ * Act III's quest steps, kept in `quests` with Vipunen's: Ilmarinen's forge found, each Sampo shard found (one a moon),
+ * the old forge read (the third fragment of the Origin of the Long Night) and Ilmarinen's confession heard (the second).
+ * The first fragment is Vipunen's: knowing the word Deep.
+ */
+export const QUESTS = {
+  ilmarinenFound: 'ilmarinen-found',
+  shard: (n: number) => `shard-${n}`,
+  oldForge: 'long-night-3',
+  confession: 'long-night-2',
+} as const;
+
+export const shardsFound = (quests: readonly string[]): number => quests.filter((q) => q.startsWith('shard-')).length;
+
+/** Fragments of the Origin of the Long Night known: Vipunen's (the word Deep), Ilmarinen's confession, the old forge. */
+export const longNightFragments = (c: Pick<Campaign, 'words' | 'quests'>): number =>
+  (c.words.includes(OLD_WORDS[0]!) ? 1 : 0) + (c.quests.includes(QUESTS.confession) ? 1 : 0) + (c.quests.includes(QUESTS.oldForge) ? 1 : 0);
+
+/** The ending of song can be sung at the shore: the whole Origin of the Long Night and all three shards (act3.md §5). */
+export const songOpen = (c: Pick<Campaign, 'words' | 'quests'>): boolean => longNightFragments(c) === 3 && shardsFound(c.quests) === 3;
 
 /** What the villagers know when talked to (data/talk.ts). Lines already heard are kept in `hintsSeen` as `talk:<id>`. */
 export function talkState(c: Campaign): TalkState {

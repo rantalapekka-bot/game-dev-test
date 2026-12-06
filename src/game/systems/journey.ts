@@ -11,7 +11,7 @@ import {
   VERSES,
   versesFromWords,
   OLD_WORDS,
-  WORDS,
+  runeWords,
   type ChallengerDef,
   type Recipe,
   type Resource,
@@ -599,7 +599,7 @@ export function originPerFragment(): number {
 
 /** A new word, preferring one that completes a verse with a word already known. */
 function pickWord(j: Journey): string | undefined {
-  const unknown = WORDS.filter((w) => !j.words.includes(w));
+  const unknown = runeWords(Math.ceil(j.moon / 3)).filter((w) => !j.words.includes(w));
   if (unknown.length === 0) return undefined;
   const partners = unknown.filter((w) => VERSES.some((v) => v.words.includes(w) && v.words.some((o) => o !== w && j.words.includes(o))));
   return partners.length > 0 && j.rng.chance(0.6) ? j.rng.pick(partners) : j.rng.pick(unknown);
