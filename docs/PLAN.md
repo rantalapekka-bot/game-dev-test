@@ -155,7 +155,12 @@ Fixes the human hit in v0.6, the tuning they asked for, and the roadmap's Act I.
 - [x] Autosave as each moon begins, and Continue on the title
 - [x] Väinölä's buildings drawn on the map
 - [x] Balance tool: a moon-3 table; the playtest plays through to the visit
-- [ ] Human playtest of v0.7
+- [x] Human playtest of v0.7 (22 min 34 s, all three duels won). The human's first notes: talents should come right after
+      the duel, Hiillos shouldn't look like a flame, the difficulty is better, and words and cairns are still unclear. See
+      [the devlog](devlog/2026-12-06-sixth-playtest.md).
+- [x] Follow-ups: the talent screen right after a duel that gives a level; Hiillos uses the pack's Boy sprite (the human's
+      pick); cairns tell a line of the challenger's origin and what the Song of Origin deals; words show as verse pairs
+      in the side panel
 
 ## Roadmap to v0.9 (decided 2026-12-06)
 **Goal (the human's):** v0.9 is a **full playable session with most of the core features**. Every build adds new
