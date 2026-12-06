@@ -219,7 +219,7 @@ export const VIPUNEN_BELLY: readonly StoryPage[] = [
   {
     title: 'The Origin of the Long Night',
     text: 'You stay, and keep asking, until he sings one more song, slowly, half asleep.',
-    quote: '"Every thing has an origin, little singer, even the dark. The Long Night was not made. It was taken, as payment, by the Mistress of Pohjola, for something stolen from her. Ask the ones who rowed south..."',
+    quote: '"Every thing has an origin, little singer, even the dark. The sun and the moon did not set. They were taken, as payment, by the Mistress of Pohjola, for something stolen from her. Ask the ones who rowed south..."',
     note: 'He is asleep before the song ends, and spits you out into the snow. This is the first fragment of the Origin of the Long Night.',
   },
 ];
@@ -247,7 +247,7 @@ export function fireSpeaks(wins: number, heardVipunen: boolean): string[] {
     'Three challengers came up the river of the dead, and all three went home beaten.',
   ][Math.max(0, Math.min(3, wins))]!;
   const vipunen = heardVipunen
-    ? 'You think of what Vipunen sang in the dark: the night was taken as payment, for something stolen. Ask the ones who rowed south.'
+    ? 'You think of what Vipunen sang in the dark: the sun and the moon were taken as payment, for something stolen. Ask the ones who rowed south.'
     : 'Nobody has asked Vipunen yet what the dark is made of. Maybe nobody wants to.';
   return [
     `Six moons have passed in the dark. ${tally} That night the bonfire burns strangely: green at the roots, and loud, as if it had something to say.`,
@@ -380,6 +380,6 @@ export const CHALLENGER_ORIGINS: Record<string, [string, string, string]> = {
   tytti: [
     "Tuoni's daughter is small and low, and she washes the clothes of the dead at the river.",
     'Väinämöinen once came for words, and she rowed him across, and her father would not let him go.',
-    'He swam out as a snake through her own iron net. Sing her that, and she lets you pass.',
+    'Väinämöinen swam out as a snake through her own iron net. Sing her that, and she lets you pass.',
   ],
 };

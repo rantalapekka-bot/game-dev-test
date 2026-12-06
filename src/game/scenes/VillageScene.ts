@@ -42,6 +42,8 @@ import { drawStory, storyLayout, type StoryText } from './storyBox';
 const VX = 12;
 const VY = 26;
 /** The gear grid: a column per branch, a row per kind. */
+const HALL_PANEL = rect(150, 34, 340, 244);
+const CARD_PANEL = rect(170, 120, 300, 76);
 const GEAR_GRID = { x: 84, y: 72, w: 176, h: 78, dx: 182, dy: 82 };
 
 /** Places that open a panel in this scene (Hilja and her hut open the lore book instead). */
@@ -79,6 +81,8 @@ export class VillageScene extends Scene {
   constructor(
     private readonly c: Campaign,
     private readonly j: Journey,
+    /** Where the apprentice comes back from (the stone, from the workshop), rather than in from the path. */
+    private readonly from?: PlaceId,
   ) {
     super();
   }
@@ -87,7 +91,12 @@ export class VillageScene extends Scene {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     this.hiillos = new HiillosPanel(this.c, this.sfx);
     this.view = new VillageView(this.c.seed, this.c.buildings);
-    this.you.walkTo(this.view.map, ARRIVE);
+    if (this.from) {
+      // Back from the workshop: at the singing stone, where the apprentice left (the v0.8 playtest).
+      const p = placeById(this.from).stand;
+      this.you.x = p.x;
+      this.you.y = p.y;
+    } else this.you.walkTo(this.view.map, ARRIVE);
     this.music = new Kantele(`${this.c.seed}:village:${this.c.moon}`, 0.5, 0.4);
     this.engine.audio.playMusic(null, 2);
     playLog.event('village.start', this.snap());
@@ -179,7 +188,12 @@ export class VillageScene extends Scene {
     if (dx || dy) this.target = null;
     this.you.update(map, dt, dx, dy);
 
-    const near = PLACES.find((p) => this.you.near(p.stand)) ?? null;
+    // People can be talked to from anywhere beside them, not only from their spot (the v0.8 playtest: E didn't talk).
+    const beside = (p: (typeof PLACES)[number]) => {
+      const h = VillageView.hit(p, this.c.buildings);
+      return isPerson(p.id) && Math.hypot(h.x + h.w / 2 - this.you.x, h.y + h.h - this.you.y) <= 26;
+    };
+    const near = PLACES.find((p) => this.you.near(p.stand)) ?? PLACES.find(beside) ?? null;
     if (this.target && this.you.arrived) {
       const t = this.target;
       this.target = null;
@@ -258,7 +272,10 @@ export class VillageScene extends Scene {
 
   /** The open place's panel, over the darkened village. */
   private updatePanel(open: Panel, dt: number): void {
-    const { ui } = this.engine;
+    const { ui, input } = this.engine;
+    // A click outside a building's card closes it (the v0.8 playtest). The smithy and Hiillos fill the screen.
+    const bounds = open === 'hall' ? HALL_PANEL : open === 'smithy' || open === 'hiillos' ? null : CARD_PANEL;
+    if (bounds && input.mousePressed(0) && !pointInRect(input.mouseX, input.mouseY, bounds)) return this.close();
     ui.draw((g) => g.withAlpha(0.65, () => g.fillRect(0, 22, g.width, 304, PAL.void)));
     switch (open) {
       case 'hall':
@@ -286,7 +303,7 @@ export class VillageScene extends Scene {
   /** The longhouse: every building, raised from here. */
   private updateHall(): void {
     const { ui } = this.engine;
-    const r = rect(150, 34, 340, 244);
+    const r = HALL_PANEL;
     ui.panel(r, { title: 'The longhouse: build up Väinölä' });
     BUILDINGS.forEach((b, i) => this.updateBuilding(b.id, r.x + 12, r.y + 26 + i * 54, r.w - 24));
   }
@@ -294,7 +311,7 @@ export class VillageScene extends Scene {
   /** One building, visited: built or raised right there. */
   private updateBuildingCard(id: BuildingId): void {
     const { ui } = this.engine;
-    const r = rect(170, 120, 300, 76);
+    const r = CARD_PANEL;
     ui.panel(r, { title: buildingById(id).name });
     this.updateBuilding(id, r.x + 12, r.y + 26, r.w - 24);
   }

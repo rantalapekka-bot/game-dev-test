@@ -13,7 +13,7 @@ import { startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
-import { THREATS, tick, waveTorch, type ExploreEvent } from '../systems/explore';
+import { canWave, THREATS, tick, waveTorch, type ExploreEvent } from '../systems/explore';
 import {
   actions,
   bonfireSpot,
@@ -648,7 +648,7 @@ export class BoardScene extends Scene {
 
     // The torch.
     const cd = j.torchCooldown;
-    if (ui.button('wave', rect(x + 8, y + 2, SIDE_W - 16, 18), cd > 0 ? `Wave torch (${cd.toFixed(1)}s)` : 'Wave torch [F]', { disabled: cd > 0, tooltip: `Drive off wolves and put out wisps within ${JOURNEY.torchReach} tiles, until morning. Costs ${JOURNEY.torchCost} warmth, and stops what you're doing.` }))
+    if (ui.button('wave', rect(x + 8, y + 2, SIDE_W - 16, 18), cd > 0 ? `Wave torch (${cd.toFixed(1)}s)` : 'Wave torch [F]', { disabled: !canWave(this.j), tooltip: `Drive off wolves and put out wisps within ${JOURNEY.torchReach} tiles, until morning. Costs ${JOURNEY.torchCost} warmth (not your last), and stops what you're doing.` }))
       this.wave();
     y += 23;
 

@@ -14,11 +14,21 @@ export interface Lore {
   embers: string[];
   /** Chapters of the tale told so far (ids in data/story.ts TALE). */
   tale: string[];
-  /** How much of the book had been read when it was last opened (see `unread`). */
-  seen: number;
+  /** Challengers beaten (ids): their chapter then tells how they went (data/talk.ts, the v0.8 playtest). */
+  beaten: string[];
+  /**
+   * Entries read (see `entries`), so the book can mark what is new since it was last opened (the v0.8 playtest). Books
+   * saved before this had only a count, `seen`.
+   */
+  read: string[];
 }
 
-export const emptyLore = (): Lore => ({ origins: {}, embers: [], tale: [], seen: 0 });
+export const emptyLore = (): Lore => ({ origins: {}, embers: [], tale: [], beaten: [], read: [] });
+
+/** Every entry in the book, as keys: a told chapter of the tale, a verse of Hiillos's, a line of a challenger's origin. */
+export function entries(l: Pick<Lore, 'origins' | 'embers' | 'tale' | 'beaten'>): string[] {
+  return [...l.tale.map((t) => `tale:${t}`), ...l.beaten.map((b) => `beaten:${b}`), ...l.embers.map((e) => `ember:${e}`), ...Object.entries(l.origins).flatMap(([id, lines]) => lines.map((i) => `origin:${id}:${i}`))];
+}
 
 export function loreSlot(storage?: KeyValueStorage | null): SaveSlot<Lore> {
   return storage === undefined ? new SaveSlot('songs-of-origin:lore', 1) : new SaveSlot('songs-of-origin:lore', 1, storage);
@@ -31,7 +41,10 @@ export function loadLore(slot = loreSlot()): Lore {
     for (const [id, lines] of Object.entries(l.origins)) if (Array.isArray(lines)) lore.origins[id] = lines.filter((n) => typeof n === 'number');
   if (Array.isArray(l?.embers)) lore.embers = l.embers.filter((e) => typeof e === 'string');
   if (Array.isArray(l?.tale)) lore.tale = l.tale.filter((e) => typeof e === 'string');
-  if (typeof l?.seen === 'number') lore.seen = l.seen;
+  if (Array.isArray(l?.beaten)) lore.beaten = l.beaten.filter((e) => typeof e === 'string');
+  if (Array.isArray(l?.read)) lore.read = l.read.filter((e) => typeof e === 'string');
+  // An older book kept only how much had been read: if that was all of it, all of it is read.
+  else if (typeof (l as { seen?: unknown } | null)?.seen === 'number' && (l as { seen: number }).seen >= filled(lore)) lore.read = entries(lore);
   return lore;
 }
 
@@ -66,8 +79,8 @@ export function loreProgress(lore: Lore): { found: number; total: number } {
 /** Everything in the book: verses found and chapters of the tale told. */
 const filled = (l: Lore): number => loreProgress(l).found + l.tale.length;
 
-/** Is there something in the book not read yet (since it was last opened)? */
-export const unread = (l: Lore): boolean => filled(l) > l.seen;
+/** Is there something in the book not read yet? */
+export const unread = (l: Lore): boolean => entries(l).some((e) => !l.read.includes(e));
 
 /** Write a chapter of the tale into the book. Returns true if it was new. */
 export function noteTale(l: Lore, id: string): boolean {
@@ -86,10 +99,19 @@ export function recordTale(id: string, slot = loreSlot()): boolean {
   return changed;
 }
 
-/** Mark the shared book as read (it was opened). */
-export function markLoreRead(slot = loreSlot()): void {
-  if (!unread(lore)) return;
-  lore.seen = filled(lore);
+/** Write into the shared book that a challenger was beaten, and save it if that is new. */
+export function recordBeaten(id: string, slot = loreSlot()): boolean {
+  if (lore.beaten.includes(id)) return false;
+  lore.beaten.push(id);
+  slot.save(lore);
+  return true;
+}
+
+/** Mark entries of the shared book as read (their chapter was opened), and save it if any were new. */
+export function markRead(keys: readonly string[], slot = loreSlot()): void {
+  const fresh = keys.filter((k) => !lore.read.includes(k));
+  if (!fresh.length) return;
+  lore.read.push(...fresh);
   slot.save(lore);
 }
 

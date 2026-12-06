@@ -4,7 +4,8 @@ import { Scene } from '../../engine/scene';
 import { drawNightSky, FOE_SPRITES } from '../art';
 import { CHALLENGERS } from '../data/cards';
 import { CHALLENGER_ORIGINS, HIILLOS_VERSES, TALE, type TaleChapter } from '../data/story';
-import { lore, loreProgress, markLoreRead } from '../lore';
+import { CHALLENGER_TALK } from '../data/talk';
+import { lore, loreProgress, markRead } from '../lore';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
 import { Sfx } from '../sfx';
@@ -38,7 +39,9 @@ export class LoreScene extends Scene {
   override enter(): void {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     playLog.event('lore.open', { ...loreProgress(lore), tale: [...lore.tale] });
-    markLoreRead();
+    // Open at the first chapter with something new in it (the v0.8 playtest asked to see what is new).
+    this.chapter = Math.max(0, this.chapters.findIndex((ch) => this.isNew(ch)));
+    markRead(this.keys(this.chapters[this.chapter]!));
   }
 
   /** Where a chapter's row is: 15 pixels a row, with a small gap before Hiillos and before each act's challengers. */
@@ -57,6 +60,18 @@ export class LoreScene extends Scene {
   showChapter(i: number, page = 0): void {
     this.chapter = i;
     this.page = page;
+  }
+
+  /** A chapter's entries in the book (see lore.ts `entries`). */
+  private keys(ch: Chapter): string[] {
+    if (ch.kind === 'tale') return lore.tale.includes(ch.tale.id) ? [`tale:${ch.tale.id}`] : [];
+    if (ch.kind === 'hiillos') return lore.embers.map((e) => `ember:${e}`);
+    return [...(lore.origins[ch.id] ?? []).map((i) => `origin:${ch.id}:${i}`), ...(lore.beaten.includes(ch.id) ? [`beaten:${ch.id}`] : [])];
+  }
+
+  /** Something in the chapter not read yet. */
+  private isNew(ch: Chapter): boolean {
+    return this.keys(ch).some((k) => !lore.read.includes(k));
   }
 
   private label(ch: Chapter): { text: string; known: boolean; count: string } {
@@ -83,8 +98,10 @@ export class LoreScene extends Scene {
       const br = rect(r.x + 10, LoreScene.rowY(this.chapters, i), 170, 14);
       if (ui.button(`chapter:${i}`, br, '', {})) this.select(i);
       const on = i === this.chapter;
+      const fresh = this.isNew(ch);
       ui.draw((g) => {
         if (on) g.strokeRect(br.x, br.y, br.w, br.h, PAL.gold);
+        if (fresh) g.fillRect(br.x + 1, br.y + 5, 3, 3, PAL.amber); // new since the book was last read
         g.text(text, br.x + 6, br.y + 3, { color: on ? PAL.gold : known ? PAL.white : PAL.dim, shadow: PAL.void });
         if (count) g.text(count, br.x + br.w - 6, br.y + 3, { color: PAL.dim, align: 'right', shadow: PAL.void });
       });
@@ -122,6 +139,7 @@ export class LoreScene extends Scene {
   private select(i: number): void {
     if (i === this.chapter) return;
     this.chapter = i;
+    markRead(this.keys(this.chapters[i]!));
     this.page = 0;
     this.sfx.click();
   }
@@ -179,5 +197,13 @@ export class LoreScene extends Scene {
     (CHALLENGER_ORIGINS[ch.id] ?? []).forEach((text, i) => {
       yy += line(found.includes(i) ? text : '. . .  (a cairn not yet read)', found.includes(i) ? PAL.white : PAL.dim, yy) + 10;
     });
+    // How it went when beaten, once it has been (the v0.8 playtest).
+    const beaten = CHALLENGER_TALK[ch.id]?.beaten;
+    if (beaten) {
+      yy += 4;
+      g.text('When it was sung down', x, yy, { color: PAL.copper, shadow: PAL.void });
+      yy += 14;
+      line(lore.beaten.includes(ch.id) ? beaten : '. . .  (not yet beaten)', lore.beaten.includes(ch.id) ? PAL.gold : PAL.dim, yy);
+    }
   }
 }

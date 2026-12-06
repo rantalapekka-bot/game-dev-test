@@ -8,8 +8,9 @@ import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
+import { recordBeaten } from '../lore';
 import { GROWTH } from '../data/progress';
-import { actEnds, actOf, duelInput, fallen, finishMoon, lastMoon, talentPoints, type Campaign } from '../systems/campaign';
+import { actEnds, actOf, challengerOf, duelInput, fallen, finishMoon, lastMoon, talentPoints, type Campaign } from '../systems/campaign';
 import { buildDeck, canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
 import { CAIRNS } from '../world/mapgen';
 import { BoardScene } from './BoardScene';
@@ -144,7 +145,7 @@ export class ForgeScene extends Scene {
     });
     if (ui.button('back', rect(364, 330, 100, 22), 'Back', { tooltip: 'Back to the village. The cards you crafted stay made.' })) {
       this.sfx.back();
-      scenes.replace(new VillageScene(c, j));
+      scenes.replace(new VillageScene(c, j, 'stone'));
     }
     if (ui.button('face', rect(470, 330, 158, 22), 'Face the challenger', { hotkey: 'confirm' })) {
       this.sfx.click();
@@ -154,11 +155,14 @@ export class ForgeScene extends Scene {
       const act = actOf(c.moon);
       let lines: string[] = [];
       const reward = (outcome: 'won' | 'lost'): string[] => {
+        const foe = challengerOf(c).id;
         lines = finishMoon(c, outcome);
         playLog.event('moon.result', { outcome, xp: c.hiillos.xp, home: { ...c.home } });
         if (fallen(c)) return ['The campaign is lost. What you learned stays in the lore book.'];
+        recordBeaten(foe);
         const grow = talentPoints(c.hiillos) > 0 ? ['Next, choose a talent for Hiillos.'] : [];
-        const end = last ? 'That was the last challenger of Act II. That night the bonfire burns strangely...' : `That was the last challenger of Act ${act === 1 ? 'I' : 'II'}. Someone is coming to Väinölä...`;
+        // No act numbers here: the v0.8 playtest found "the last challenge of Act I" broke the spell.
+        const end = last ? 'That night the bonfire burns strangely...' : 'That night, someone comes in from the snow to Väinölä...';
         return [...lines, ...grow, ...(actEnd ? [end] : [])];
       };
       const onward = () => (actEnd ? scenes.reset(new VisitScene(c, act === 1 ? 'act1' : 'act2', lines)) : scenes.replace(new BoardScene(c, false, lines)));

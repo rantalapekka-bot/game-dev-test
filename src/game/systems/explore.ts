@@ -168,9 +168,12 @@ function slide(j: Journey, p: { x: number; y: number }, dx: number, dy: number, 
   if (free(p.x, p.y + dy)) p.y += dy;
 }
 
+/** The torch can be waved: not cooling down, and not with the last of your warmth (the v0.8 playtest: it knocked you out). */
+export const canWave = (j: Journey): boolean => !j.moonOver && j.torchCooldown <= 0 && j.warmth > JOURNEY.torchCost;
+
 /** Wave the torch: wolves within reach flee and stay away until morning. Costs a little warmth; has a cooldown. */
 export function waveTorch(j: Journey): ExploreEvent[] {
-  if (j.moonOver || j.torchCooldown > 0) return [];
+  if (!canWave(j)) return [];
   j.warmth = Math.max(0, j.warmth - JOURNEY.torchCost);
   j.torchCooldown = JOURNEY.torchCooldown;
   const events: ExploreEvent[] = [];
@@ -268,7 +271,10 @@ export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
 
   // Warmth: the ground drains it, wisps make it worse, the village and campfires give it back.
   const spot = bonfireSpot(j);
-  const home = j.bonfireLit && (terrainAt(j, j.pos) === Terrain.Village || dist(j.at.x, j.at.y, spot.x, spot.y) < JOURNEY.bonfireRadius);
+  // The bonfire warms all of Väinölä's ground, the village and its fields (the v0.8 playtest), not only its own tile.
+  const v = j.map.village;
+  const inVillage = Math.abs(j.pos.x - v.x) <= 1 && Math.abs(j.pos.y - v.y) <= 1;
+  const home = j.bonfireLit && (inVillage || dist(j.at.x, j.at.y, spot.x, spot.y) < JOURNEY.bonfireRadius);
   const byFire = j.map.sites.some((s) => s.kind === 'fire' && dist(j.at.x, j.at.y, s.pos.x + 0.5, s.pos.y + 0.5) < JOURNEY.fireRadius);
   // Each source warms only up to its cap, and never takes warmth away; a bite lowers every cap until the next rest.
   const warmUp = (rate: number, cap: number, source: 'home' | 'fire'): void => {

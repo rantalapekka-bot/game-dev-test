@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { KeyValueStorage } from '../src/engine/save';
 import { CHALLENGERS } from '../src/game/data/cards';
 import { CHALLENGER_ORIGINS, HIILLOS_VERSES, TALE } from '../src/game/data/story';
-import { emptyLore, loadLore, loreProgress, loreSlot, noteLore, noteTale, unread } from '../src/game/lore';
+import { emptyLore, entries, loadLore, loreProgress, loreSlot, noteLore, noteTale, unread } from '../src/game/lore';
 
 function memory(): KeyValueStorage {
   const m = new Map<string, string>();
@@ -37,7 +37,7 @@ describe('lore book', () => {
     expect(noteTale(lore, 'long-night')).toBe(false);
     expect(unread(lore)).toBe(true);
     for (const id of lore.tale) expect(TALE.some((t) => t.id === id)).toBe(true);
-    lore.seen = loreProgress(lore).found + lore.tale.length; // opened and read
+    lore.read = entries(lore); // opened and read
     expect(unread(lore)).toBe(false);
     noteLore(lore, { challenger: 'wolves', fragments: 1, embers: [] });
     expect(unread(lore)).toBe(true);
@@ -48,8 +48,17 @@ describe('lore book', () => {
     store.setItem('songs-of-origin:lore', JSON.stringify({ version: 1, savedAt: '', data: { origins: { wolves: [0] }, embers: ['fall'] } }));
     const l = loadLore(loreSlot(store));
     expect(l.tale).toEqual([]);
-    expect(l.seen).toBe(0);
+    expect(l.read).toEqual([]);
     expect(unread(l)).toBe(true);
+  });
+
+  it('reads a book that kept only how much was read: all of it read means every entry read', () => {
+    const store = memory();
+    store.setItem('songs-of-origin:lore', JSON.stringify({ version: 1, savedAt: '', data: { origins: { wolves: [0] }, embers: [], tale: ['long-night'], seen: 2 } }));
+    const l = loadLore(loreSlot(store));
+    expect(unread(l)).toBe(false);
+    noteLore(l, { challenger: 'wolves', fragments: 2, embers: [] });
+    expect(entries(l).filter((e) => !l.read.includes(e))).toEqual(['origin:wolves:1']);
   });
 
   it('is kept between sessions, and a broken save gives an empty book', () => {
