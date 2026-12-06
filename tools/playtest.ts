@@ -88,6 +88,10 @@ try {
   await shot(page, '02-prologue-start');
   const scene = <T,>(src: string) => page.evaluate((code) => new Function('s', 'j', code)(window.__game!.engine.scenes.top, (window.__game!.engine.scenes.top as AnyScene).journey), src) as Promise<T>;
   if (await scene<boolean>('return j.bonfireLit')) problems.push('[prologue] the bonfire starts lit');
+  if (!(await scene<boolean>('return s.storyOpen'))) problems.push('[prologue] the opening text is not in a story box');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  await scene('s.autoStory = true');
   if (!(await scene<boolean>('const t = s.prologueTarget; return !!t && s.walkTo(t.x, t.y)'))) throw new Error('prologue: no forest to walk to');
   await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).journey.route === null, null, { timeout: 20000 });
   await page.keyboard.press('KeyE');
@@ -104,6 +108,9 @@ try {
   console.log('Prologue -> the first moon');
   await page.waitForTimeout(2000);
   await shot(page, '05-board-start');
+  if (!(await scene<boolean>('return s.storyOpen'))) problems.push('[board] the omen is not in a story box');
+  await scene('s.autoStory = true');
+  await page.waitForTimeout(200);
 
   const journey = <T,>(fn: string) => page.evaluate((src) => new Function('s', 'j', src)(window.__game!.engine.scenes.top, (window.__game!.engine.scenes.top as AnyScene).journey), fn) as Promise<T>;
 
@@ -160,6 +167,13 @@ try {
   await page.waitForTimeout(200);
   await shot(page, '10-board-cold-debug');
   await page.keyboard.press('F3');
+
+  console.log('Board: wave the torch with F');
+  const w0 = await scene<number>('return j.warmth');
+  await page.keyboard.press('KeyF');
+  await page.waitForTimeout(100);
+  if ((await scene<number>('return j.torchCooldown')) <= 0) problems.push('[input] F did not wave the torch');
+  if ((await scene<number>('return j.warmth')) >= w0) problems.push('[rules] waving the torch cost no warmth');
 
   console.log('Board: sleep with R');
   await page.keyboard.press('KeyR');

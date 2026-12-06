@@ -12,7 +12,7 @@ import { startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
-import { THREATS, tick, type ExploreEvent } from '../systems/explore';
+import { THREATS, tick, waveTorch, type ExploreEvent } from '../systems/explore';
 import {
   actions,
   bonfireSpot,
@@ -52,7 +52,7 @@ const MAP_H = 360 - TOP;
 const NIGHT = 0.92;
 const STEP_SOUND = 0.32;
 
-const TONE_COLOR: Record<Tone, string> = { info: PAL.dim, good: PAL.green, gold: PAL.gold, bad: PAL.red, omen: PAL.copper };
+const TONE_COLOR: Record<Tone, string> = { info: PAL.dim, good: PAL.green, gold: PAL.gold, bad: PAL.red, omen: PAL.copper, story: PAL.white };
 
 interface Message extends JourneyMsg {
   age: number;
@@ -89,6 +89,14 @@ export class BoardScene extends Scene {
   private hint: 'walk' | 'gather' | 'home' | 'done' = 'walk';
   private tilesWalked = 0;
   private litAt = -1;
+  /** Story and tutorial texts waiting to be read; the world waits while one is open. */
+  private stories: JourneyMsg[] = [];
+  private storyOpened = 0;
+  /** For the automated playtest: close story boxes at once. */
+  autoStory = false;
+  /** Keys held when an action began don't cancel it; only a fresh press does. */
+  private holdKeys = false;
+  private waveFx = 0;
 
   constructor(
     private readonly seed: string,
@@ -125,10 +133,15 @@ export class BoardScene extends Scene {
       ...journeySnap(journey),
     });
     if (this.prologue) {
-      this.say([{ text: 'Walk with WASD or the arrow keys, or click where you want to go.', tone: 'info' }]);
+      this.say([{ text: 'Walk with WASD or the arrow keys, or click where you want to go.', tone: 'story' }]);
       this.showBanner('The Long Night');
     } else {
-      this.say([{ text: 'Walk with WASD or the arrows, or click where to go. E: act here. R: sleep. Stay warm.', tone: 'info' }]);
+      this.say([
+        {
+          text: 'Walk with WASD or the arrows, or click where to go. E acts where you stand, F waves your torch, R sleeps. The cold drains your warmth outside the village. Your pack is only safe once you rest at home, and resting ends the day.',
+          tone: 'story',
+        },
+      ]);
       this.showBanner(`Day 1 of ${JOURNEY.days}`);
     }
     this.engine.audio.playMusic(this.engine.assets.sound('musicBoard'), 2);
@@ -172,8 +185,20 @@ export class BoardScene extends Scene {
     return { x: Math.round(s.x), y: Math.round(s.y) + TOP };
   }
 
+  /** Show messages: story and omen texts in a box to click away, the rest in the log at the bottom of the map. */
   private say(msgs: JourneyMsg[]): void {
+    let joined: JourneyMsg | null = null;
     for (const m of msgs) {
+      if (m.tone === 'story' || m.tone === 'omen') {
+        // Texts that arrive together in the same voice share one box.
+        if (joined && joined.tone === m.tone) joined.text += ` ${m.text}`;
+        else {
+          if (this.stories.length === 0) this.storyOpened = this.time;
+          joined = { ...m };
+          this.stories.push(joined);
+        }
+        continue;
+      }
       this.messages.push({ ...m, age: 0 });
       if (m.tone === 'gold') {
         if (m.text.includes('fragment')) this.sfx.fragment();
@@ -203,6 +228,10 @@ export class BoardScene extends Scene {
     }
     this.updateTopBar();
     if (this.paused) return this.updatePause();
+    if (this.stories.length) {
+      this.updateSidePanel();
+      return this.updateStory();
+    }
     if (this.litAt >= 0) {
       this.updateSidePanel();
       return this.updatePrologueEnd();
@@ -216,10 +245,16 @@ export class BoardScene extends Scene {
       if (a) this.begin(a.id);
     }
     if (input.pressed('rest')) this.sleep(nightOptions(j)[0]!.kind);
+    if (input.pressed('wave')) this.wave();
+    this.waveFx = Math.max(0, this.waveFx - dt);
 
     // Move and step the world.
-    const kx = (input.down('right') ? 1 : 0) - (input.down('left') ? 1 : 0);
-    const ky = (input.down('down') ? 1 : 0) - (input.down('up') ? 1 : 0);
+    let kx = (input.down('right') ? 1 : 0) - (input.down('left') ? 1 : 0);
+    let ky = (input.down('down') ? 1 : 0) - (input.down('up') ? 1 : 0);
+    if (this.holdKeys) {
+      if (kx || ky) kx = ky = 0;
+      else this.holdKeys = false;
+    }
     const before = { ...j.at };
     if (kx || ky) this.how = 'keys';
     else if (!j.route) this.how = 'still';
@@ -244,16 +279,16 @@ export class BoardScene extends Scene {
     const j = this.j;
     if (this.hint === 'walk' && this.tilesWalked >= 2) {
       this.hint = 'gather';
-      this.say([{ text: 'The elders point to a forest nearby (the marker). Stand in it and press E, or click "Gather wood".', tone: 'info' }]);
-    } else if (this.hint === 'gather' && j.pack.wood + j.home.wood >= JOURNEY.bonfireWood) {
+      this.say([{ text: 'The elders point to a forest nearby (the marker). Stand in it and press E, or click "Gather wood".', tone: 'story' }]);
+    } else if (this.hint === 'gather' && j.pack.wood >= JOURNEY.bonfireWood) {
       this.hint = 'home';
-      this.say([{ text: 'Now carry it home. Outside, the cold drains your warmth (the bar at the top). Forests shelter you a little.', tone: 'info' }]);
+      this.say([{ text: 'Now carry it to the bonfire in front of the house. Outside, the cold drains your warmth (the bar at the top). Forests shelter you a little.', tone: 'story' }]);
     }
     const msgs = lightBonfire(j);
     if (msgs.length) {
       this.hint = 'done';
       this.litAt = this.time;
-      this.say(msgs);
+      this.say(msgs.map((m) => ({ ...m, tone: 'story' as const })));
       this.sfx.win();
       this.showBanner('The bonfire burns');
       playLog.event('prologue.done', { seconds: Math.round(this.time), ...journeySnap(j) });
@@ -262,7 +297,7 @@ export class BoardScene extends Scene {
 
   private updatePrologueEnd(): void {
     const { ui, scenes } = this.engine;
-    if (this.time - this.litAt < 2.5) return;
+    if (this.time - this.litAt < 2.5 || this.stories.length) return;
     const r = rect(130, 100, 380, 150);
     ui.panel(r, { title: 'The Long Night' });
     const lines = [
@@ -281,9 +316,44 @@ export class BoardScene extends Scene {
 
   private begin(id: Parameters<typeof startAction>[1]): void {
     if (startAction(this.j, id)) {
+      this.holdKeys = true;
       this.sfx.click();
       playLog.event('action.start', { id, ...journeySnap(this.j) });
     }
+  }
+
+  private wave(): void {
+    for (const e of waveTorch(this.j)) {
+      if (e.type !== 'wave') continue;
+      this.waveFx = 0.4;
+      this.sfx.camp();
+      if (e.scared) this.say([{ text: e.scared > 1 ? 'The wolves flee from the flame.' : 'The wolf flees from the flame.', tone: 'good' }]);
+      playLog.event('wave', { scared: e.scared, ...journeySnap(this.j) });
+    }
+  }
+
+  private updateStory(): void {
+    const { ui, input } = this.engine;
+    const m = this.stories[0]!;
+    const r = rect(60, 120, MAP_W - 120, 110);
+    ui.panel(r, { title: m.tone === 'omen' ? 'Omen' : 'Väinölä' });
+    ui.draw((g) => g.text(m.text, r.x + 12, r.y + 24, { color: m.tone === 'omen' ? PAL.copper : PAL.white, maxWidth: r.w - 24, shadow: PAL.void }));
+    const more = this.stories.length > 1 ? ` (${this.stories.length - 1} more)` : '';
+    const done = ui.button('story', rect(r.x + r.w / 2 - 70, r.y + r.h - 26, 140, 18), `Continue${more}`, { hotkey: 'confirm' }) || input.pressed('interact') || this.autoStory;
+    // A short grace so a key held from the game doesn't skip the text unread.
+    if (done && (this.autoStory || this.time - this.storyOpened > 0.4)) {
+      playLog.event('story', { text: m.text, seconds: Math.round((this.time - this.storyOpened) * 10) / 10 });
+      this.stories.shift();
+      this.messages.push({ ...m, tone: m.tone === 'omen' ? 'omen' : 'info', age: 0 });
+      while (this.messages.length > 4) this.messages.shift();
+      this.storyOpened = this.time;
+      this.sfx.click();
+    }
+  }
+
+  /** For the automated playtest. */
+  get storyOpen(): boolean {
+    return this.stories.length > 0;
   }
 
   /** React to what the rules say happened this step. */
@@ -310,7 +380,8 @@ export class BoardScene extends Scene {
           playLog.event('action.cancel', { id: e.id, ...journeySnap(j) });
           break;
         case 'chased':
-          if (!this.chasedToday) this.say([{ text: 'Wolves! They fear fire. On open snow you can outrun them.', tone: 'bad' }]);
+          if (!this.chasedToday)
+            this.say([{ text: 'A wolf has your scent! Wave your torch (F) to drive it off for the night. It costs a little warmth. On open snow you can also outrun them.', tone: 'story' }]);
           this.chasedToday = true;
           playLog.event('chased', journeySnap(j));
           break;
@@ -331,7 +402,7 @@ export class BoardScene extends Scene {
           break;
         case 'collapse':
           this.sfx.lose();
-          this.say(e.msgs);
+          this.say(e.msgs.map((m) => ({ ...m, tone: 'story' as const })));
           playLog.event('collapse', { day: j.day - 1, msgs: texts(e.msgs), pack: { ...j.pack }, home: { ...j.home } });
           this.newDay();
           break;
@@ -410,7 +481,7 @@ export class BoardScene extends Scene {
       }[site.kind];
       parts.push(site.searched ? `${what} (searched)` : what);
     }
-    if (t === Terrain.Village) parts.push('Home: warm, and your pack is safe here.');
+    if (t === Terrain.Village) parts.push('Home: warm. Rest here to unload your pack safely (that ends the day).');
     return parts.join(' ');
   }
 
@@ -422,7 +493,7 @@ export class BoardScene extends Scene {
       g.fillRect(0, 0, 640, TOP, PAL.night1);
       g.fillRect(0, TOP - 1, 640, 1, '#4a5590');
       drawIcon(g, assets, 'moon', 12, 12);
-      if (this.prologue) g.text(`Bonfire: ${Math.min(JOURNEY.bonfireWood, j.home.wood + (j.bonfireLit ? JOURNEY.bonfireWood : 0))}/${JOURNEY.bonfireWood} wood`, 24, 7, { color: j.bonfireLit ? PAL.gold : PAL.white, shadow: PAL.void });
+      if (this.prologue) g.text(`Bonfire: ${j.bonfireLit ? JOURNEY.bonfireWood : Math.min(JOURNEY.bonfireWood, j.pack.wood)}/${JOURNEY.bonfireWood} wood`, 24, 7, { color: j.bonfireLit ? PAL.gold : PAL.white, shadow: PAL.void });
       else {
         g.text(`Day ${j.day} of ${JOURNEY.days}`, 24, 7, { color: PAL.white, shadow: PAL.void });
         for (let d = 1; d <= JOURNEY.days; d++) {
@@ -491,6 +562,12 @@ export class BoardScene extends Scene {
       y += 21;
     }
 
+    // The torch.
+    const cd = j.torchCooldown;
+    if (ui.button('wave', rect(x + 8, y + 2, SIDE_W - 16, 18), cd > 0 ? `Wave torch (${cd.toFixed(1)}s)` : 'Wave torch [F]', { disabled: cd > 0, tooltip: `Drive off wolves within ${JOURNEY.torchReach} tiles until morning. Costs ${JOURNEY.torchCost} warmth.` }))
+      this.wave();
+    y += 23;
+
     // Ending the day.
     y += 4;
     label('End the day', PAL.dim);
@@ -518,7 +595,7 @@ export class BoardScene extends Scene {
     resRow(j.home, y);
     y += 22;
     if (pointInRect(input.mouseX, input.mouseY, rect(x, packTop, SIDE_W, y - packTop)))
-      ui.tooltip("At the end of the moon the village crafts Hiillos's cards from what is home. Walk home to store your pack. If you collapse from the cold, or the moon ends while you're away, half the pack is lost.", 'side:pack', 0.3);
+      ui.tooltip("At the end of the moon the village crafts Hiillos's cards from what is home. Rest at home to unload your pack (that ends the day). If you collapse from the cold, or the moon ends while you're away, half the pack is lost.", 'side:pack', 0.3);
 
     // Words and verses.
     label(`Words ${j.words.length}`);
@@ -609,7 +686,7 @@ export class BoardScene extends Scene {
     // Wolves (only when in sight).
     const wolfImg = assets.image('wolves');
     for (const t of j.threats) {
-      if (t.kind !== 'wolf' || j.fog.get(Math.floor(t.x), Math.floor(t.y)) !== FogState.Visible) continue;
+      if (t.kind !== 'wolf' || t.state === 'out' || j.fog.get(Math.floor(t.x), Math.floor(t.y)) !== FogState.Visible) continue;
       const frame = t.state === 'roam' ? Math.floor(this.time * 3) % 2 : Math.floor(this.time * 8) % 2;
       const left = t.state === 'chase' ? j.at.x < t.x : t.tx < t.x;
       g.image(wolfImg, frame * 14, 0, 14, 13, Math.round(t.x * CELL - 14), Math.round(t.y * CELL - 18), { scale: 2, flipX: left });
@@ -620,6 +697,14 @@ export class BoardScene extends Scene {
     const ay = Math.round(j.at.y * CELL - 13);
     const flash = this.hurt > 0 && Math.floor(this.time * 20) % 2 === 0;
     drawCharacter(g, assets.image('apprentice'), ax, ay, this.facing, { walkFrame: this.moving ? Math.floor(this.time * 8) : 0 }, { alpha: flash ? 0.4 : 1 });
+    if (this.waveFx > 0) {
+      // The torch swept in a ring of sparks.
+      const rr = Math.round((1 - this.waveFx / 0.4) * JOURNEY.torchReach * CELL);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + this.time * 3;
+        g.fillRect(Math.round(j.at.x * CELL + Math.cos(a) * rr) - 1, Math.round(j.at.y * CELL - 6 + Math.sin(a) * rr) - 1, 3, 3, i % 2 ? PAL.amber : PAL.fire);
+      }
+    }
     if (j.busy) {
       const done = 1 - j.busy.left / j.busy.total;
       g.fillRect(ax - 2, ay - 6, 20, 4, PAL.void);
@@ -642,7 +727,7 @@ export class BoardScene extends Scene {
     };
     const lights: Light[] = [];
     const tok = scr(j.at.x * CELL, j.at.y * CELL - 4);
-    lights.push({ x: tok.x, y: tok.y, radius: 62 + (Math.floor(this.time * 7) % 2) * 2, intensity: 0.95 });
+    lights.push({ x: tok.x, y: tok.y, radius: 62 + (Math.floor(this.time * 7) % 2) * 2 + Math.round(this.waveFx * 60), intensity: 0.95 });
     const v = scr(m.village.x * CELL + 16, m.village.y * CELL + 12);
     const lit = j.bonfireLit ? Math.min(1, this.litAt >= 0 ? (this.time - this.litAt) / 1.5 : 1) : 0;
     lights.push({ x: v.x, y: v.y, radius: 36 + Math.round(36 * lit), intensity: 0.6 + 0.3 * lit });

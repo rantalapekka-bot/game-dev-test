@@ -56,7 +56,8 @@ and slowest in bogs. Lakes and the Long Night can't be entered. The fog lifts ar
 - **Bogs and hills:** fastest. Wet feet, and the wind.
 
 Warmth is the day's budget, and the day lasts as long as you can stay warm. You get warmer at:
-- **Väinölä:** standing in the village warms you up fast. Walking in also stores your pack, as before.
+- **Väinölä:** standing in the village, or right at its bonfire, warms you up fast. The fields around it don't (v5.1:
+  the bonfire's warmth used to reach them, which made gathering next to home free).
 - **Old campfires** on the map: stand next to one to warm up.
 - **Saunas** by the lakes: bathe (a short action) for full warmth.
 - **Sacred groves:** an offering gives honey and some warmth back, once per grove.
@@ -73,20 +74,28 @@ works for a few seconds while warmth keeps draining, and moving cancels the acti
 | **Bathe** | 3 s | At a sauna: full warmth. |
 
 **Ending the day: sleep.** Press **R** or use the side panel:
-- **Rest at home** in Väinölä.
+- **Rest at home** in Väinölä. **This is the only way to unload the pack** (v5.1, the human's call after the third playtest).
+  Walking through the village no longer stores it. So each trip out costs a day, and camping out is how you stay out
+  longer, carrying more at risk.
 - **Make camp** anywhere else. It's **free** and **always** warms you through the night.
 Either way you wake with full warmth where you slept, and the day count goes up. The moon still has **12 days**.
 
 **Collapse.** If warmth reaches zero, the apprentice collapses and is carried home. You wake in Väinölä the next morning,
 and **half the pack is lost** in the snow. It's the same rule as the moon ending away from home, so "one more tree" is a real gamble.
 
-**Threats to avoid** (no fighting; real-time combat may come after a playtest):
+**Threats to avoid** (v5.1: you can drive wolves off, but there's no combat):
 - **Wolves** roam the forests. They chase you if you come close, but won't come near fire or the village. A bite costs
-  a chunk of warmth and knocks you back, and the wolf then slinks off for a while. You're faster than a wolf on open snow,
-  but not in the forest.
+  a chunk of warmth and knocks you back, and then the wolf runs off **until morning**. You're faster than a wolf on open
+  snow, but not in the forest.
+- **Wave your torch (F):** wolves within about 2 tiles flee until morning. It costs a little warmth (4) and has a 3-second
+  cooldown. The human chose this after the third playtest, where the same wolf bit three times at one spot.
 - **Will-o'-wisps** float over the bogs: glowing lights in the dark. Near one, you feel a pull towards it and the cold bites
   harder. Touching one costs warmth, and the wisp goes out until morning.
 - Both reset each morning.
+
+**Story and tutorial texts** (omens, hints, collapse, story beats) appear in a box in the middle of the map. The game
+waits until it's clicked away (Enter, E or the button). Routine feedback, such as what you gathered, stays in the log
+at the bottom.
 
 **What the screen shows:** a warmth bar in the HUD, which blinks when low; the actions here, with their times; how to end
 the day; the pack, home and words; and badges for what can be gathered on nearby tiles. Warmth sources glow in the dark.

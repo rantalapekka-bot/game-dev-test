@@ -113,7 +113,16 @@ See `docs/devlog/2026-12-06-first-playtest.md` and `docs/devlog/2026-12-06-phase
 - [x] Play log and `npm run playlog` record tiles walked (keys or click), actions, threats, warm-ups and collapses
 - [x] **Prologue** (the human's idea): the night falls for good, and the apprentice gathers 3 wood for the village's
       bonfire. Teaches walking, gathering and the cold before the first moon.
-- [ ] Human playtest of real-time exploring; tune `DRAIN`, `SPEED`, `ACTION_TIME` and `THREATS` from the play logs
+- [x] Human playtest of real-time exploring (8 min 37 s). See [the devlog](devlog/2026-12-06-third-playtest.md).
+
+## Phase 2e: third playtest fixes
+- [x] Fix: kantele music played every missed note at once after the tab had been hidden
+- [x] Unload the pack only by resting at home (the human's call); the prologue's wood goes straight to the bonfire
+- [x] Close the bonfire loophole (its warmth reached the fields around home); 25% more drain; 3 campfires instead of 4
+- [x] Wave your torch (F) to drive wolves off until morning; a wolf that bites also leaves for the day
+- [x] Story and tutorial texts in click-away boxes that pause the game
+- [x] An action ignores movement keys already held when it starts (12 actions were cancelled in the playtest)
+- [ ] Human playtest of Phase 2e; tune from the play logs
 
 ## Phase 3: Assets
 - [ ] Choose the asset sources that match the style guide (see the `asset-sourcing` skill)

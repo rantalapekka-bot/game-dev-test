@@ -40,6 +40,7 @@ input.bind('cancel', 'Escape');
 input.bind('endDay', 'KeyE');
 input.bind('interact', 'KeyE', 'Space');
 input.bind('rest', 'KeyR');
+input.bind('wave', 'KeyF');
 input.bind('left', 'ArrowLeft', 'KeyA');
 input.bind('right', 'ArrowRight', 'KeyD');
 input.bind('up', 'ArrowUp', 'KeyW');

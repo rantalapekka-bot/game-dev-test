@@ -144,7 +144,7 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
   // Saunas stand by the lakes, as they should; if there are too few lakes, anywhere will do.
   place('sauna', opts.saunas ?? 2, 5, 8, lakeside);
   place('sauna', opts.saunas ?? 2, 5, 8);
-  place('fire', opts.fires ?? 4, 5, 6);
+  place('fire', opts.fires ?? 3, 5, 6);
   place('runestone', opts.runestones ?? 6, 4, 4);
   place('grove', opts.groves ?? 3, 4, 5);
 

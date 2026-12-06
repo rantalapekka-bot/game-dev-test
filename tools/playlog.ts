@@ -102,7 +102,7 @@ function report(file: string): void {
   let dayLines: string[] = [];
   let walk: { tiles: number; keys: number; click: number; to: number[]; terrain: string; warmth: number } | null = null;
   let minWarmth = 100;
-  const totals = { tiles: 0, keys: 0, click: 0, routes: 0, bites: 0, wisps: 0, chases: 0, collapses: 0, cancelled: 0 };
+  const totals = { tiles: 0, keys: 0, click: 0, routes: 0, bites: 0, wisps: 0, chases: 0, collapses: 0, cancelled: 0, waves: 0, scared: 0 };
   const actionCount: Record<string, number> = {};
   const nights: Record<string, number> = {};
   const flushWalk = () => {
@@ -158,6 +158,21 @@ function report(file: string): void {
       case 'route':
         totals.routes++;
         break;
+      case 'prologue.start':
+        p();
+        p(`PROLOGUE: the bonfire's forest at ${at(e.forest)}`);
+        break;
+      case 'prologue.done':
+        endOfDay('Prologue', e.t, `bonfire lit after ${dur(e.seconds * 1000)}`);
+        break;
+      case 'wave':
+        totals.waves++;
+        totals.scared += e.scared;
+        line(`waved the torch at ${at(e.pos)}: ${e.scared} wolves fled, warmth ${e.warmth}`);
+        break;
+      case 'story':
+        line(`read "${String(e.text).slice(0, 50)}..." for ${e.seconds}s`);
+        break;
       case 'action':
         actionCount[e.id] = (actionCount[e.id] ?? 0) + 1;
         line(`${e.id} at ${at(e.pos)} ${e.terrain}, warmth ${e.warmth}: ${e.msgs.join(' ')}`);
@@ -196,7 +211,7 @@ function report(file: string): void {
         break;
       case 'moon.end':
         p(`Moon ends. Home: ${stock(e.home)}. Pack: ${stock(e.pack)}. Words: ${e.words.join(', ') || 'none'}. Fragments: ${e.fragments}.`);
-        p(`  Walked ${totals.tiles} tiles (keys ${totals.keys}, click ${totals.click} over ${totals.routes} routes). Wolves: chased ${totals.chases}, bitten ${totals.bites}. Wisps touched ${totals.wisps}. Actions cancelled ${totals.cancelled}.`);
+        p(`  Walked ${totals.tiles} tiles (keys ${totals.keys}, click ${totals.click} over ${totals.routes} routes). Wolves: chased ${totals.chases}, bitten ${totals.bites}. Torch waved ${totals.waves} times (${totals.scared} wolves fled). Wisps touched ${totals.wisps}. Actions cancelled ${totals.cancelled}.`);
         p(`  Actions: ${Object.entries(actionCount).map(([k, n]) => `${k} x${n}`).join(', ') || 'none'}. Nights: ${Object.entries(nights).map(([k, n]) => `${k} x${n}`).join(', ')}.`);
         break;
       case 'journey.abandon':

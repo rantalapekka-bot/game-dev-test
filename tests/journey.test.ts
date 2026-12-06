@@ -92,6 +92,16 @@ describe('journey', () => {
     expect(j.pos).toEqual(where);
   });
 
+  it('only resting at home unloads the pack, and that ends the day', () => {
+    const { journey: j } = newJourney('unload');
+    j.pack.iron = 2;
+    expect(nightOptions(j)[0]!.label).toBe('Unload and rest');
+    endDay(j, 'home');
+    expect(j.home.iron).toBe(2);
+    expect(j.pack.iron).toBe(0);
+    expect(j.day).toBe(2);
+  });
+
   it('collapsing from cold carries you home, banks half the pack and ends the day', () => {
     const { journey: j } = newJourney('collapse');
     standOn(j, Terrain.Forest);
@@ -136,12 +146,16 @@ describe('journey', () => {
     const f = prologueForest(j)!;
     expect(j.map.terrain.get(f.x, f.y)).toBe(Terrain.Forest);
     expect(j.map.stock.get(f.x, f.y)).toBeGreaterThanOrEqual(JOURNEY.bonfireWood);
-    j.home.wood = 2;
+    j.pack.wood = 2;
     expect(lightBonfire(j)).toEqual([]);
-    j.home.wood = 4;
+    j.pack.wood = 4;
+    standOn(j, Terrain.Forest);
+    expect(lightBonfire(j)).toEqual([]); // the wood has to be brought to the village
+    j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
+    j.pos = { ...j.map.village };
     expect(lightBonfire(j)).toHaveLength(1);
     expect(j.bonfireLit).toBe(true);
-    expect(j.home.wood).toBe(1);
+    expect(j.pack.wood).toBe(1);
   });
 
   it('crafting spends home resources; the deck has crafts, verses and the origin song', () => {

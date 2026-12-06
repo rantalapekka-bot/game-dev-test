@@ -23,8 +23,8 @@ import { spawnThreats, type Threat } from './explore';
  *
  * Warmth is the day's budget: it drains outside the village (faster on bogs and hills, slower in forest) and comes back
  * at home, by campfires, in saunas and at groves. Actions take a few seconds. Sleeping ends the day: at home, or in a
- * camp anywhere (free, and always warm). If warmth runs out, the apprentice collapses, is carried home, and loses half
- * the pack. Positions are in tiles (fractions allowed): tile (3, 4) spans x 3..4 and y 4..5.
+ * camp anywhere (free, and always warm). The pack is only unloaded by sleeping at home, so each trip out costs a day.
+ * If warmth runs out, the apprentice collapses, is carried home, and loses half the pack. Positions are in tiles (fractions allowed): tile (3, 4) spans x 3..4 and y 4..5.
  */
 export const JOURNEY = {
   days: 12,
@@ -39,18 +39,24 @@ export const JOURNEY = {
   fireWarmRate: 20,
   /** How close (in tiles, from the fire's centre) a campfire warms you. */
   fireRadius: 1.6,
+  /** How close the village bonfire warms you: only its own tile, so the fields around home aren't free to work. */
+  bonfireRadius: 0.8,
+  /** Waving the torch: warmth it costs, seconds before it can be waved again, and how far it scares wolves (tiles). */
+  torchCost: 4,
+  torchCooldown: 3,
+  torchReach: 2.2,
   /** Wood the prologue's bonfire needs. */
   bonfireWood: 3,
 };
 
 /** Warmth lost per second on each kind of ground. */
 export const DRAIN: Record<Terrain, number> = {
-  [Terrain.Snow]: 3,
-  [Terrain.Field]: 2.5,
-  [Terrain.Forest]: 1.8,
-  [Terrain.Bog]: 4,
-  [Terrain.Hill]: 4,
-  [Terrain.Lake]: 3,
+  [Terrain.Snow]: 3.8,
+  [Terrain.Field]: 3.2,
+  [Terrain.Forest]: 2.3,
+  [Terrain.Bog]: 5,
+  [Terrain.Hill]: 5,
+  [Terrain.Lake]: 3.8,
   [Terrain.Village]: 0,
   [Terrain.Darkness]: 3,
 };
@@ -74,7 +80,8 @@ export type Stock = Record<Resource, number>;
 export const emptyStock = (): Stock => ({ wood: 0, food: 0, iron: 0, honey: 0 });
 export const stockTotal = (s: Stock): number => RESOURCES.reduce((n, r) => n + s[r], 0);
 
-export type Tone = 'info' | 'good' | 'gold' | 'bad' | 'omen';
+/** 'story' and 'omen' are shown in a box that waits to be clicked away; the rest go to the message log. */
+export type Tone = 'info' | 'good' | 'gold' | 'bad' | 'omen' | 'story';
 export interface JourneyMsg {
   text: string;
   tone: Tone;
@@ -110,6 +117,8 @@ export interface Journey {
   moonOver: boolean;
   /** The village bonfire. Unlit only in the prologue, when the village gives no warmth until it burns. */
   bonfireLit: boolean;
+  /** Seconds until the torch can be waved again. */
+  torchCooldown: number;
 }
 
 export function newJourney(seed: string, challengerId?: string): { journey: Journey; messages: JourneyMsg[] } {
@@ -137,13 +146,14 @@ export function newJourney(seed: string, challengerId?: string): { journey: Jour
     fished: new Set(),
     moonOver: false,
     bonfireLit: true,
+    torchCooldown: 0,
   };
   j.fog.reveal(j.pos.x, j.pos.y, JOURNEY.sight + 1);
   spawnThreats(j);
   return {
     journey: j,
     messages: [
-      { text: `Omen: ${challenger.name} will come when the moon ends, in ${JOURNEY.days} days.`, tone: 'omen' },
+      { text: `${challenger.name} will come when the moon ends, in ${JOURNEY.days} days.`, tone: 'omen' },
       { text: `Its origin lies in ${CAIRNS} cairns, marked on your map. Bring home wood, iron and words.`, tone: 'omen' },
     ],
   };
@@ -306,7 +316,8 @@ export type NightKind = 'home' | 'camp';
 
 /** How the day can end here: rest at home, or make camp anywhere else (free, and always warm). */
 export function nightOptions(j: Journey): { kind: NightKind; label: string; enabled: boolean; tip: string }[] {
-  if (atHome(j)) return [{ kind: 'home', label: 'Rest at home', enabled: true, tip: 'Sleep by the hearth. You wake warm.' }];
+  if (atHome(j))
+    return [{ kind: 'home', label: stockTotal(j.pack) ? 'Unload and rest' : 'Rest at home', enabled: true, tip: 'Unload your pack where it is safe, and sleep by the hearth. You wake warm.' }];
   return [{ kind: 'camp', label: 'Make camp', enabled: true, tip: 'Sleep here by a small fire. You wake warm, and start tomorrow from here.' }];
 }
 
@@ -316,6 +327,7 @@ export function endDay(j: Journey, kind: NightKind): JourneyMsg[] {
   if (!opt || !opt.enabled || j.moonOver) return [];
   const msgs: JourneyMsg[] = [];
   if (kind === 'camp') msgs.push({ text: 'You make camp. The fire keeps the cold away all night.', tone: 'good' });
+  else msgs.push(...bankPack(j));
   return [...msgs, ...nextDay(j)];
 }
 
@@ -338,6 +350,7 @@ function nextDay(j: Journey): JourneyMsg[] {
   j.warmth = JOURNEY.warmth;
   j.busy = null;
   j.route = null;
+  j.torchCooldown = 0;
   for (const t of j.threats) resetThreat(t);
   if (j.day > JOURNEY.days) return endMoon(j);
   if (j.day === JOURNEY.days) return [{ text: `The last day of the moon. ${j.challenger.name} is near.`, tone: 'omen' }];
@@ -370,13 +383,19 @@ function endMoon(j: Journey): JourneyMsg[] {
 /** Where the village bonfire burns: in front of the house, on the field below it. */
 export const bonfireSpot = (j: Journey): { x: number; y: number } => ({ x: j.map.village.x + 0.5, y: j.map.village.y + 1.5 });
 
+/** In the village, or standing at the bonfire. */
+export function nearHome(j: Journey): boolean {
+  const s = bonfireSpot(j);
+  return atHome(j) || Math.hypot(j.at.x - s.x, j.at.y - s.y) < JOURNEY.bonfireRadius;
+}
+
 /** The night falls for good: the bonfire is out and the land is quiet, with only the cold to face. */
 export function startPrologue(j: Journey): JourneyMsg[] {
   j.bonfireLit = false;
   j.threats = [];
   return [
     { text: 'The sun sinks behind the forest, and it does not rise again.', tone: 'omen' },
-    { text: `The village bonfire is cold. Bring ${JOURNEY.bonfireWood} wood home to light it before the frost takes Väinölä.`, tone: 'omen' },
+    { text: `The village bonfire is cold. Bring ${JOURNEY.bonfireWood} wood to it before the frost takes Väinölä.`, tone: 'omen' },
   ];
 }
 
@@ -395,10 +414,10 @@ export function prologueForest(j: Journey): GridPos | null {
   return best;
 }
 
-/** Light the bonfire once enough wood is home. */
+/** Light the bonfire when the apprentice brings enough wood to the village. */
 export function lightBonfire(j: Journey): JourneyMsg[] {
-  if (j.bonfireLit || j.home.wood < JOURNEY.bonfireWood) return [];
-  j.home.wood -= JOURNEY.bonfireWood;
+  if (j.bonfireLit || j.pack.wood < JOURNEY.bonfireWood || !nearHome(j)) return [];
+  j.pack.wood -= JOURNEY.bonfireWood;
   j.bonfireLit = true;
   return [{ text: 'The bonfire catches and roars up into the dark. Väinölä is warm again, for now.', tone: 'gold' }];
 }

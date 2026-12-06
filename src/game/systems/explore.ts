@@ -2,7 +2,6 @@ import { FogState } from '../../engine/fog';
 import type { GridPos } from '../../engine/grid';
 import { Terrain } from '../world/mapgen';
 import {
-  bankPack,
   bonfireSpot,
   collapse,
   doAction,
@@ -36,8 +35,9 @@ export const THREATS = {
     fearFire: 2.2,
     bite: 20,
     knockback: 1,
-    /** Seconds it slinks off after a bite. */
-    retreat: 6,
+    /** Tiles per second when fleeing (after a bite or from the torch); it's gone until morning once out of sight. */
+    fleeSpeed: 3,
+    fleeTime: 2.5,
   },
   wisp: {
     drift: 0.5,
@@ -61,8 +61,8 @@ export interface Threat {
   x: number;
   y: number;
   home: { x: number; y: number };
-  /** roam: wandering near home; chase: after the apprentice; retreat: slinking off; out: a wisp gone until morning. */
-  state: 'roam' | 'chase' | 'retreat' | 'out';
+  /** roam: wandering near home; chase: after the apprentice; flee: a wolf running off; out: gone until morning. */
+  state: 'roam' | 'chase' | 'flee' | 'out';
   timer: number;
   /** Where it's wandering to. */
   tx: number;
@@ -77,6 +77,7 @@ export type ExploreEvent =
   | { type: 'bite' }
   | { type: 'wispTouch' }
   | { type: 'chased' }
+  | { type: 'wave'; scared: number }
   | { type: 'warming'; source: 'home' | 'fire' }
   | { type: 'collapse'; msgs: JourneyMsg[] };
 
@@ -132,10 +133,30 @@ function slide(j: Journey, p: { x: number; y: number }, dx: number, dy: number, 
   if (free(p.x, p.y + dy)) p.y += dy;
 }
 
+/** Wave the torch: wolves within reach flee and stay away until morning. Costs a little warmth; has a cooldown. */
+export function waveTorch(j: Journey): ExploreEvent[] {
+  if (j.moonOver || j.torchCooldown > 0) return [];
+  j.warmth = Math.max(0, j.warmth - JOURNEY.torchCost);
+  j.torchCooldown = JOURNEY.torchCooldown;
+  let scared = 0;
+  for (const t of j.threats)
+    if (t.kind === 'wolf' && (t.state === 'roam' || t.state === 'chase') && dist(t.x, t.y, j.at.x, j.at.y) < JOURNEY.torchReach) {
+      flee(t);
+      scared++;
+    }
+  return [{ type: 'wave', scared }];
+}
+
+function flee(t: Threat): void {
+  t.state = 'flee';
+  t.timer = THREATS.wolf.fleeTime;
+}
+
 /** Advance the journey by dt seconds. Returns what happened, for the scene to show and play. */
 export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
   if (j.moonOver) return [];
   const events: ExploreEvent[] = [];
+  j.torchCooldown = Math.max(0, j.torchCooldown - dt);
 
   // Where the apprentice wants to go: keys first, then a click route.
   let mx = input.x;
@@ -194,7 +215,7 @@ export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
 
   // Warmth: the ground drains it, wisps make it worse, the village and campfires give it back.
   const spot = bonfireSpot(j);
-  const home = j.bonfireLit && (terrainAt(j, j.pos) === Terrain.Village || dist(j.at.x, j.at.y, spot.x, spot.y) < JOURNEY.fireRadius);
+  const home = j.bonfireLit && (terrainAt(j, j.pos) === Terrain.Village || dist(j.at.x, j.at.y, spot.x, spot.y) < JOURNEY.bonfireRadius);
   const byFire = j.map.sites.some((s) => s.kind === 'fire' && dist(j.at.x, j.at.y, s.pos.x + 0.5, s.pos.y + 0.5) < JOURNEY.fireRadius);
   if (home) {
     j.warmth += JOURNEY.homeWarmRate * dt;
@@ -214,7 +235,7 @@ export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
   return events;
 }
 
-/** Keep the tile position in step, lift the fog, and bank the pack on reaching home. */
+/** Keep the tile position in step and lift the fog. (The pack is only unloaded by resting at home.) */
 function enterTile(j: Journey, events: ExploreEvent[]): void {
   const x = Math.floor(j.at.x);
   const y = Math.floor(j.at.y);
@@ -223,10 +244,6 @@ function enterTile(j: Journey, events: ExploreEvent[]): void {
   j.fog.fadeVisible();
   j.fog.reveal(x, y, JOURNEY.sight);
   events.push({ type: 'tile', pos: { x, y } });
-  if (terrainAt(j, j.pos) === Terrain.Village) {
-    const msgs = bankPack(j);
-    if (msgs.length) events.push({ type: 'msgs', msgs });
-  }
 }
 
 function moveToward(j: Journey, t: Threat, x: number, y: number, speed: number, dt: number): number {
@@ -253,10 +270,13 @@ function updateThreats(j: Journey, dt: number, events: ExploreEvent[]): void {
     const d = dist(t.x, t.y, j.at.x, j.at.y);
     if (t.kind === 'wolf') {
       const playerByFire = nearFire(j, j.at.x, j.at.y, W.fearFire);
-      if (t.state === 'retreat') {
+      if (t.state === 'out') continue;
+      if (t.state === 'flee') {
+        // Run straight away from the apprentice, then vanish until morning.
         t.timer -= dt;
-        moveToward(j, t, t.home.x, t.home.y, W.roamSpeed * 1.5, dt);
-        if (t.timer <= 0) t.state = 'roam';
+        const k = Math.max(0.01, d);
+        moveToward(j, t, t.x + ((t.x - j.at.x) / k) * 3, t.y + ((t.y - j.at.y) / k) * 3, W.fleeSpeed, dt);
+        if (t.timer <= 0) t.state = 'out';
       } else if (t.state === 'chase') {
         if (safe || playerByFire || d > W.giveUp) t.state = 'roam';
         else {
@@ -277,8 +297,7 @@ function updateThreats(j: Journey, dt: number, events: ExploreEvent[]): void {
               j.busy = null;
             }
             j.route = null;
-            t.state = 'retreat';
-            t.timer = W.retreat;
+            flee(t);
             events.push({ type: 'bite' });
           }
         }

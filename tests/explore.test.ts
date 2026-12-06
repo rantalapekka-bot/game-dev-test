@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { THREATS, tick, type ExploreEvent } from '../src/game/systems/explore';
+import { THREATS, tick, waveTorch, type ExploreEvent } from '../src/game/systems/explore';
 import { DRAIN, JOURNEY, newJourney, routeTo, SPEED, startAction, type Journey } from '../src/game/systems/journey';
 import { Terrain } from '../src/game/world/mapgen';
 import { standOn } from './helpers';
@@ -110,7 +110,36 @@ describe('explore', () => {
     expect(j.warmth).toBe(JOURNEY.warmth);
   });
 
-  it('a wolf in sight gives chase and bites, then slinks off', () => {
+  it('walking into the village keeps the pack (only resting unloads it)', () => {
+    const j = quiet('walk-home');
+    j.at = { x: j.map.village.x + 1.5, y: j.map.village.y + 0.5 };
+    j.pos = { x: j.map.village.x + 1, y: j.map.village.y };
+    j.pack.wood = 3;
+    run(j, 0.4, { x: -1, y: 0 });
+    expect(j.pos).toEqual(j.map.village);
+    expect(j.pack.wood).toBe(3);
+    expect(j.home.wood).toBe(0);
+  });
+
+  it('waving the torch drives off nearby wolves until morning, for a little warmth', () => {
+    const j = quiet('torch');
+    standOn(j, Terrain.Snow);
+    const home = { x: j.at.x + 1.5, y: j.at.y };
+    const far = { x: j.at.x + 6, y: j.at.y };
+    j.threats.push({ kind: 'wolf', x: home.x, y: home.y, home, state: 'chase', timer: 0, tx: home.x, ty: home.y });
+    j.threats.push({ kind: 'wolf', x: far.x, y: far.y, home: far, state: 'roam', timer: 0, tx: far.x, ty: far.y });
+    const w = j.warmth;
+    expect(waveTorch(j)).toEqual([{ type: 'wave', scared: 1 }]);
+    expect(j.warmth).toBe(w - JOURNEY.torchCost);
+    expect(waveTorch(j)).toEqual([]); // cooling down
+    run(j, THREATS.wolf.fleeTime + 0.1);
+    expect(j.threats[0]!.state).toBe('out');
+    expect(j.threats[1]!.state).not.toBe('out');
+    run(j, 5);
+    expect(j.threats[0]!.state).toBe('out'); // stays away for the rest of the day
+  });
+
+  it('a wolf in sight gives chase and bites, then runs off for the day', () => {
     const j = quiet('wolf');
     standOn(j, Terrain.Snow);
     j.fog.reveal(j.pos.x, j.pos.y, 3);
@@ -122,7 +151,7 @@ describe('explore', () => {
     expect(events.some((e) => e.type === 'chased')).toBe(true);
     expect(events.some((e) => e.type === 'bite')).toBe(true);
     expect(j.warmth).toBeLessThan(before - THREATS.wolf.bite + 1);
-    expect(j.threats[0]!.state).toBe('retreat');
+    expect(['flee', 'out']).toContain(j.threats[0]!.state);
   });
 
   it('a wisp pulls you in and goes out on touch', () => {
