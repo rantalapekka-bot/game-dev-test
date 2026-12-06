@@ -23,6 +23,7 @@ These need no license entry, but are listed so it's always clear what is origina
 | Old Hilja's hut in the village | `public/assets/generated/elder-hut.png` | `tools/art/generate.py`: **derived** from the pack's thatched house (CC0): its roof joined to its door gable, without the window gable between. |
 | The singing stone in the village | `public/assets/generated/singing-stone.png` | `tools/art/generate.py`, drawn from scratch with colours from the pack's palette |
 | The Swan of Tuonela (sprite and portrait) | `public/assets/generated/swan.png`, `swan-face.png` | `tools/art/generate.py`, drawn from scratch with colours from the pack's palette; the portrait is framed like the pack's facesets |
+| The Pike's Mother (sprite and portrait) | `public/assets/generated/pike.png`, `pike-face.png` | `tools/art/generate.py`, drawn from scratch with colours from the pack's palette; replaced the pack's fish after the eighth playtest |
 | Pixel font with ä and ö | `src/engine/font-default.ts` | Hand-authored in code |
 | Kantele music, wind, footsteps, word chimes | `src/game/music.ts`, `src/game/sfx.ts`, `src/engine/audio.ts` | Generated at runtime (Karplus–Strong plucked string, filtered noise, synth) |
 

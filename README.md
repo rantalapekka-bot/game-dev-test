@@ -126,7 +126,7 @@ Also in the game, under **Credits** on the title screen ([src/game/data/credits.
 - **Art, music and sound effects:** [Ninja Adventure Asset Pack](https://pixel-boy.itch.io/ninja-adventure-asset-pack)
   by Pixel-boy and AAA (CC0).
 - **Made for this game:** Hiisi's elk (from the pack's horse), Old Hilja's hut (from the pack's house), the Swan of
-  Tuonela, the singing stone and the map pieces are drawn in code. The kantele music, wind, footsteps and chimes are
+  Tuonela, the Pike's Mother, the singing stone and the map pieces are drawn in code. The kantele music, wind, footsteps and chimes are
   synthesised in the browser. The pixel font was made by hand.
 - **Built with** TypeScript, Vite, Vitest and Playwright.
 

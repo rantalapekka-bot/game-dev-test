@@ -270,7 +270,7 @@ Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to 
       mythical").
 - [ ] **Travel to a new camp each act** (the human: "Lets do travel to a new camp to begin with, but I wouldn't close
       out a world map either"): different lands per act, with their own threats, so the maps stop repeating.
-- [ ] The Pike's Mother needs art that looks like a pike.
+- [x] The Pike's Mother needs art that looks like a pike (drawn in tools/art/generate.py, an AI draft).
 - [ ] Workshop cards for earth, light and water (the elements exist, but nothing craftable uses them).
 - [ ] Finish the audio (step 6): files imported, not wired (see memory/notes).
 

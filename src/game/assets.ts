@@ -40,8 +40,9 @@ export const IMAGES = {
   elk: `${G}elk.png`,
   elkFace: `${G}elk-face.png`,
   // Act I's other three and Act II's six (see FOE_SPRITES in art.ts).
-  pike: `${N}Actor/Monster/Fish/SpriteSheet.png`,
-  pikeFace: `${N}Actor/Monster/Fish/Faceset.png`,
+  // Our own pike (tools/art/generate.py): the pack's fish looked nothing like one (the eighth playtest).
+  pike: `${G}pike.png`,
+  pikeFace: `${G}pike-face.png`,
   serpent: `${N}Actor/Monster/Snake4/Snake4.png`,
   serpentFace: `${N}Actor/Monster/Snake4/Faceset.png`,
   hounds: `${N}Actor/Animal/DogBlack/SpriteSheet.png`,

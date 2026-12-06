@@ -10,6 +10,8 @@ Writes public/assets/generated/:
   singing-stone.png  the village's singing stone, where the challengers come: drawn from scratch
   swan.png        the Swan of Tuonela, a black swan on the river of the dead, 2 frames side view: drawn from scratch
   swan-face.png   its portrait, framed like the pack's facesets: drawn from scratch
+  pike.png        the Pike's Mother, an old pike, 2 frames side view: drawn from scratch
+  pike-face.png   its portrait: drawn from scratch
 and PROVENANCE.md, which says what each file is made from. Everything is deterministic (fixed seeds), so running
 the script again gives identical files. Inputs are read from public/assets/ninja-adventure/ (see import-ninja.py).
 """
@@ -358,6 +360,58 @@ def swan_face() -> Image.Image:
     return c.im
 
 
+def pike_frame(flex: int) -> Canvas:
+    """The Pike's Mother: a huge old pike, long and olive with pale spots, a flat toothy snout, the fins far back by
+    the forked tail, facing left (the human, after the eighth playtest: the pack's fish "looks nothing like a pike").
+    `flex` bends the tail up (-1) or down (1) and opens the jaw. 36x16."""
+    c = Canvas(36, 16)
+    c.ellipse(19, 8, 12.5, 3.6, 'moss2')               # the long body
+    c.ellipse(19, 6.6, 11.5, 1.8, 'moss1')             # the dark back
+    c.ellipse(17, 10, 10, 1.4, 'reed2')                # the pale belly
+    c.rect(2, 6, 7, 3, 'moss2')                        # the long flat snout
+    c.rect(2, 6, 6, 1, 'moss1')
+    jaw = 10 if flex else 9
+    c.rect(3, jaw, 6, 1, 'reed2')                      # the lower jaw, dropped when it lunges
+    for x in (3, 5, 7):                                # teeth
+        c.put(x, jaw - 1, 'white')
+    c.put(9, 7, 'gold')                                # a cold yellow eye
+    c.put(9, 6, 'outline')
+    for i, x in enumerate(range(12, 30, 3)):           # pale spots along the flank
+        c.put(x, 7 + i % 2, 'reed1')
+        c.put(x + 1, 8 - i % 2, 'straw')
+    for x, y in ((25, 4), (26, 3), (27, 3), (27, 4), (28, 4), (26, 4)):   # the dorsal fin, far back
+        c.put(x, y, 'moss1')
+    for x, y in ((25, 11), (26, 12), (27, 12), (26, 11), (27, 11)):      # the fin beneath it
+        c.put(x, y, 'moss1')
+    c.rect(12, 10, 2, 2, 'moss1')                      # a pectoral fin
+    t = flex
+    for x, y in ((31, 6), (32, 5), (33, 4), (34, 3), (33, 5), (34, 4), (35, 3)):   # the forked tail, upper lobe
+        c.put(x, y + t, 'moss2')
+    for x, y in ((31, 9), (32, 10), (33, 11), (34, 12), (33, 10), (34, 11), (35, 12)):  # lower lobe
+        c.put(x, y + t, 'moss2')
+    c.rect(30, 7 + t, 2, 2, 'moss2')
+    c.outline()
+    for x in (1, 2, 11, 12, 13, 22, 23, 33):           # ripples under the ice-hole water
+        c.put(x, 15, 'waterLight')
+    return c
+
+
+def pike_sheet() -> Image.Image:
+    out = Canvas(72, 16)
+    out.paste(pike_frame(0), 0, 0)
+    out.paste(pike_frame(1), 36, 0)
+    return out.im
+
+
+def pike_face() -> Image.Image:
+    """The head at twice the size, on the dark ground the pack's facesets use."""
+    head = pike_frame(1).im.crop((0, 2, 17, 14)).resize((34, 24), Image.NEAREST)
+    c = Canvas(38, 38)
+    c.rect(0, 0, 38, 38, 'outline')
+    c.im.alpha_composite(head, (2, 7))
+    return c.im
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     pieces = [('bog-a', bog(1)), ('bog-b', bog(2)), ('field-a', field(3, False)), ('field-b', field(4, True)),
@@ -373,6 +427,8 @@ def main() -> None:
     singing_stone().im.save(OUT / 'singing-stone.png')
     swan_sheet().save(OUT / 'swan.png')
     swan_face().save(OUT / 'swan-face.png')
+    pike_sheet().save(OUT / 'pike.png')
+    pike_face().save(OUT / 'pike-face.png')
     order = ', '.join(f'{i}: {n}' for i, (n, _) in enumerate(pieces))
     (OUT / 'PROVENANCE.md').write_text(f"""# Generated art
 
@@ -387,6 +443,8 @@ Re-run the script to rebuild these files; it is deterministic.
 | singing-stone.png | The village's singing stone | Drawn from scratch by the script, using colours from the pack's Palette.png |
 | swan.png | The Swan of Tuonela, 2 frames side view | Drawn from scratch by the script, using colours from the pack's Palette.png |
 | swan-face.png | Swan portrait | Drawn from scratch by the script, framed like the pack's facesets |
+| pike.png | The Pike's Mother, 2 frames side view | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| pike-face.png | Pike portrait | Drawn from scratch by the script, framed like the pack's facesets |
 | elder-hut.png | Old Hilja's hut in the village | Derived from `ninja-adventure/Backgrounds/Tilesets/TilesetHouse.png` (CC0): the thatched house's roof joined to its door gable, without the window gable between |
 """, encoding='utf-8')
     print('Wrote', ', '.join(p.name for p in sorted(OUT.iterdir())))
