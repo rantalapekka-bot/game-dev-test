@@ -122,7 +122,21 @@ See `docs/devlog/2026-12-06-first-playtest.md` and `docs/devlog/2026-12-06-phase
 - [x] Wave your torch (F) to drive wolves off until morning; a wolf that bites also leaves for the day
 - [x] Story and tutorial texts in click-away boxes that pause the game
 - [x] An action ignores movement keys already held when it starts (12 actions were cancelled in the playtest)
-- [ ] Human playtest of Phase 2e; tune from the play logs
+- [x] Human playtest of Phase 2e (10 min 31 s). Feedback: gathering still far too easy, a wolf saw them but never bit,
+      and the human asked for village development, a skill tree and the second Act I fight. See
+      [the devlog](devlog/2026-12-06-fourth-playtest.md).
+
+## Phase 2f: the first growth loop (fourth playtest)
+- [x] Fix: chasing wolves follow a path around lakes and firelight (a straight-line chase got stuck behind water)
+- [x] Fix: an action is lost if a wisp drags the apprentice off its tile (it used to "finish" on the wrong tile)
+- [x] Scarcity (the human's choice): pack 6, resource nodes on about 1 in 3 forest and bog tiles, 3 of the village's 8 fields,
+      and fishing holes. All are marked on tiles you've seen, and placed anew each moon.
+- [x] Campaign state that lasts between moons: the storehouse, words, buildings, and Hiillos's XP, talents and wounds (`systems/campaign.ts`)
+- [x] The village scene at the moon's end: four buildings (smithy, sauna, ski-maker, lookout cairn), the feast, and the talent tree
+- [x] XP, levels and a 3×3 talent tree (Body, Voice, Kantele) that changes the duel (`HeroMods` in `systems/duel.ts`)
+- [x] Moon 2: the next Act I challenger, 25% stronger; a loss wounds Hiillos unless the sauna heals them; the build ends after duel 2
+- [x] Balance tool: a moon 2 table with each talent build
+- [ ] Human playtest of Phase 2f; tune from the play logs
 
 ## Phase 3: Assets
 - [ ] Choose the asset sources that match the style guide (see the `asset-sourcing` skill)

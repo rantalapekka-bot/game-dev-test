@@ -3,38 +3,42 @@ import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import type { ImageKey } from '../assets';
 import { drawCardArt, drawIcon, drawNightSky, FOE_SPRITES, type IconKey } from '../art';
-import { cardById, HERO, RECIPES, RESOURCES } from '../data/cards';
+import { cardById, RECIPES, RESOURCES } from '../data/cards';
 import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
-import { buildDeck, canCraft, craft, recipeFor, type Journey, type Stock } from '../systems/journey';
+import { duelInput, finishMoon, lastMoon, type Campaign } from '../systems/campaign';
+import { buildDeck, canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
 import { CAIRNS } from '../world/mapgen';
+import { BoardScene } from './BoardScene';
 import { DuelScene } from './DuelScene';
 import { TitleScene } from './TitleScene';
+import { VillageScene } from './VillageScene';
 
 /**
- * The village workshop on the last night of the moon: turn what was brought home into Hiillos's cards,
- * look over the deck, then face the challenger.
+ * The village workshop on the last night of the moon: turn the storehouse into Hiillos's cards for this duel,
+ * look over the deck, then face the challenger. What isn't crafted stays in the storehouse.
  */
 export class ForgeScene extends Scene {
   readonly name = 'Forge';
   private crafted: string[] = [];
-  private home!: Stock;
   private sfx!: Sfx;
   private music!: Kantele;
   private time = 0;
 
-  constructor(private readonly j: Journey) {
+  constructor(
+    private readonly c: Campaign,
+    private readonly j: Journey,
+  ) {
     super();
   }
 
   override enter(): void {
-    this.home = { ...this.j.home };
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
-    this.music = new Kantele(`${this.j.seed}:forge`, 0.5, 0.4);
+    this.music = new Kantele(`${this.c.seed}:forge`, 0.5, 0.4);
     this.engine.audio.playMusic(null, 2);
-    playLog.event('forge.start', { home: { ...this.j.home }, words: [...this.j.words], fragments: this.j.fragments });
+    playLog.event('forge.start', { home: { ...this.c.home }, words: [...this.c.words], fragments: this.j.fragments, smithy: this.c.buildings.smithy });
   }
 
   /** For the automated playtest: craft everything affordable, cheapest first. */
@@ -42,101 +46,121 @@ export class ForgeScene extends Scene {
     for (let again = true; again; ) {
       again = false;
       for (const r of RECIPES)
-        if (craft(this.home, r)) {
+        if (smithyAllows(r, this.c.buildings.smithy) && craft(this.c.home, r)) {
           this.crafted.push(r.card);
           again = true;
         }
     }
   }
 
+  private uncraft(card: string): void {
+    this.crafted.splice(this.crafted.lastIndexOf(card), 1);
+    for (const r of RESOURCES) this.c.home[r] += recipeFor(card).needs[r] ?? 0;
+  }
+
   update(dt: number): void {
     const { ui, scenes, assets, input } = this.engine;
     this.time += dt;
     this.music.update(this.engine.audio);
-    const j = this.j;
+    const { c, j } = this;
+    const home = c.home;
 
-    // Home resources.
-    ui.panel(rect(12, 34, 190, 58), { title: 'Brought home' });
+    // The storehouse.
+    ui.panel(rect(12, 26, 300, 40), { title: 'Storehouse' });
     ui.draw((g) =>
       RESOURCES.forEach((r, i) => {
-        const cx = 34 + i * 44;
-        drawIcon(g, assets, r as IconKey, cx, 70);
-        g.text(`${this.home[r]}`, cx + 11, 65, { color: this.home[r] > 0 ? PAL.white : PAL.dim, shadow: PAL.void });
+        const cx = 34 + i * 70;
+        drawIcon(g, assets, r as IconKey, cx, 52);
+        g.text(`${home[r]} ${r}`, cx + 11, 47, { color: home[r] > 0 ? PAL.white : PAL.dim, shadow: PAL.void });
       }),
     );
 
-    // Recipes.
-    ui.panel(rect(12, 100, 300, 210), { title: 'The workshop' });
+    // Recipes. The bigger smithy's are shown, locked, until it's built.
+    ui.panel(rect(12, 70, 300, 236), { title: `The workshop (smithy level ${c.buildings.smithy})` });
     RECIPES.forEach((recipe, i) => {
-      const c = cardById(recipe.card);
-      const y = 118 + i * 31;
+      const card = cardById(recipe.card);
+      const y = 88 + i * 27;
       const count = this.crafted.filter((x) => x === recipe.card).length;
-      ui.draw((g) => {
-        drawCardArt(g, assets, c.icon as ImageKey, 20, y);
-        g.text(`${c.name}${count ? ` x${count}` : ''}`, 50, y, { color: count ? PAL.gold : PAL.white, shadow: PAL.void });
-        g.text(`${c.cost} breath: ${c.text}`, 50, y + 12, { color: PAL.dim, shadow: PAL.void, maxWidth: 160 });
-        let nx = 214;
-        for (const r of RESOURCES) {
-          const n = recipe.needs[r];
-          if (!n) continue;
-          drawIcon(g, assets, r as IconKey, nx, y + 6, 12);
-          g.text(`${n}`, nx + 7, y + 1, { color: this.home[r] >= n ? PAL.white : PAL.red, shadow: PAL.void });
-          nx += 22;
-        }
-      });
-      if (ui.button(`craft:${recipe.card}`, rect(258, y - 1, 24, 16), '+', { disabled: !canCraft(this.home, recipe), tooltip: `Craft ${c.name}.` })) {
-        craft(this.home, recipe);
+      const allowed = smithyAllows(recipe, c.buildings.smithy);
+      ui.draw((g) =>
+        g.withAlpha(allowed ? 1 : 0.5, () => {
+          drawCardArt(g, assets, card.icon as ImageKey, 20, y);
+          g.text(`${card.name} (${card.cost} breath)${count ? ` x${count}` : ''}`, 50, y, { color: count ? PAL.gold : PAL.white, shadow: PAL.void });
+          g.text(allowed ? card.text : `Needs smithy level ${recipe.smithy}.`, 50, y + 11, { color: PAL.dim, shadow: PAL.void, maxWidth: 204 });
+          let nx = 214;
+          for (const r of RESOURCES) {
+            const n = recipe.needs[r];
+            if (!n) continue;
+            drawIcon(g, assets, r as IconKey, nx, y + 6, 12);
+            g.text(`${n}`, nx + 7, y + 1, { color: home[r] >= n ? PAL.white : PAL.red, shadow: PAL.void });
+            nx += 22;
+          }
+        }),
+      );
+      if (ui.button(`craft:${recipe.card}`, rect(258, y - 1, 24, 16), '+', { disabled: !allowed || !canCraft(home, recipe), tooltip: `Craft ${card.name}.` })) {
+        craft(home, recipe);
         this.crafted.push(recipe.card);
-        playLog.event('craft', { card: recipe.card, left: { ...this.home } });
+        playLog.event('craft', { card: recipe.card, left: { ...home } });
         this.sfx.gather();
       }
       if (ui.button(`undo:${recipe.card}`, rect(284, y - 1, 22, 16), '-', { disabled: count === 0, tooltip: 'Take it apart again.' })) {
-        this.crafted.splice(this.crafted.lastIndexOf(recipe.card), 1);
-        for (const r of RESOURCES) this.home[r] += recipeFor(recipe.card).needs[r] ?? 0;
-        playLog.event('uncraft', { card: recipe.card, left: { ...this.home } });
+        this.uncraft(recipe.card);
+        playLog.event('uncraft', { card: recipe.card, left: { ...home } });
         this.sfx.back();
       }
     });
 
     // The deck.
     const deck = buildDeck(this.crafted, j.words, j.fragments);
-    ui.panel(rect(322, 34, 306, 276), { title: `Hiillos's deck: ${deck.length} cards` });
+    ui.panel(rect(322, 26, 306, 280), { title: `Hiillos's deck: ${deck.length} cards` });
     const counts = new Map<string, number>();
     for (const id of deck) counts.set(id, (counts.get(id) ?? 0) + 1);
     let row = 0;
     for (const [id, n] of counts) {
-      const c = cardById(id);
+      const card = cardById(id);
       const x = 330 + (row % 2) * 148;
-      const y = 52 + Math.floor(row / 2) * 30;
+      const y = 44 + Math.floor(row / 2) * 30;
       row++;
       ui.draw((g) => {
-        drawCardArt(g, assets, c.icon as ImageKey, x, y);
-        const color = c.source === 'verse' ? PAL.gold : c.source === 'origin' ? PAL.copper : c.source === 'craft' ? PAL.green : PAL.white;
-        g.text(`${c.name}`, x + 28, y + 2, { color, shadow: PAL.void, maxWidth: 116 });
-        g.text(`x${n}  (${c.cost})`, x + 28, y + 13, { color: PAL.dim, shadow: PAL.void });
+        drawCardArt(g, assets, card.icon as ImageKey, x, y);
+        const color = card.source === 'verse' ? PAL.gold : card.source === 'origin' ? PAL.copper : card.source === 'craft' ? PAL.green : PAL.white;
+        g.text(`${card.name}`, x + 28, y + 2, { color, shadow: PAL.void, maxWidth: 116 });
+        g.text(`x${n}  (${card.cost})`, x + 28, y + 13, { color: PAL.dim, shadow: PAL.void });
       });
-      if (pointInRect(input.mouseX, input.mouseY, rect(x, y, 144, 26))) ui.tooltip(`${c.name} (${c.cost} breath): ${c.text}`, `deck:${id}`, 0.2);
+      if (pointInRect(input.mouseX, input.mouseY, rect(x, y, 144, 26))) ui.tooltip(`${card.name} (${card.cost} breath): ${card.text}`, `deck:${id}`, 0.2);
     }
 
     // The challenger, and going to meet it.
-    const foe = j.challenger;
+    const duel = duelInput(c, deck, j.fragments);
+    const foe = duel.challenger;
     ui.draw((g) => {
-      g.image(assets.image(FOE_SPRITES[foe.id]!.face), 0, 0, 38, 38, 12, 318);
-      g.text(foe.name, 56, 320, { color: PAL.copper, shadow: PAL.void });
-      const weak = `Weak to ${foe.weaknesses.join(', ')}${foe.resists.length ? `; resists ${foe.resists.join(', ')}` : ''}. Origin ${j.fragments}/${CAIRNS}. Hiillos: ${HERO.vitality} vitality.`;
-      g.text(weak, 56, 333, { color: PAL.dim, shadow: PAL.void, maxWidth: 380 });
+      g.image(assets.image(FOE_SPRITES[foe.id]!.face), 0, 0, 38, 38, 12, 314);
+      g.text(`${foe.name}: ${foe.vitality} vitality`, 56, 314, { color: PAL.copper, shadow: PAL.void });
+      const weak = `Weak to ${foe.weaknesses.join(', ')}${foe.resists.length ? `; resists ${foe.resists.join(', ')}` : ''}. Origin ${j.fragments}/${CAIRNS}. Hiillos: ${duel.vitality} vitality.`;
+      g.text(weak, 56, 326, { color: PAL.dim, shadow: PAL.void, maxWidth: 300 });
     });
-    if (ui.button('face', rect(470, 324, 158, 22), 'Face the challenger', { hotkey: 'confirm' })) {
+    if (ui.button('back', rect(364, 330, 100, 22), 'Back', { tooltip: 'Back to the village. The cards crafted here are taken apart again.' })) {
+      for (const card of [...this.crafted]) this.uncraft(card);
+      this.sfx.back();
+      scenes.replace(new VillageScene(c, j));
+    }
+    if (ui.button('face', rect(470, 330, 158, 22), 'Face the challenger', { hotkey: 'confirm' })) {
       this.sfx.click();
-      playLog.event('forge.done', { crafted: [...this.crafted], unused: { ...this.home }, deck });
-      scenes.replace(
-        new DuelScene({ challenger: foe, deck, vitality: HERO.vitality, fragments: j.fragments }, `${j.seed}:moon1`, () => scenes.reset(new TitleScene(j.seed))),
-      );
+      playLog.event('forge.done', { crafted: [...this.crafted], unused: { ...home }, deck });
+      const last = lastMoon(c);
+      let lines: string[] = [];
+      const reward = (outcome: 'won' | 'lost'): string[] => {
+        lines = finishMoon(c, outcome);
+        playLog.event('moon.result', { outcome, xp: c.hiillos.xp, wounded: c.hiillos.wounded, home: { ...c.home } });
+        return last ? [...lines, 'This is as far as this build goes: the third moon of Act I comes later.'] : lines;
+      };
+      const next = () => (last ? scenes.reset(new TitleScene(c.seed)) : scenes.replace(new BoardScene(c, false, lines)));
+      scenes.replace(new DuelScene(duel, `${c.seed}:moon${c.moon}`, next, reward));
     }
   }
 
   render(g: Gfx): void {
-    drawNightSky(g, g.height, this.time, `forge:${this.j.seed}`);
-    g.text('Väinölä, the last night of the moon', g.width / 2, 10, { color: PAL.gold, align: 'center', shadow: PAL.void });
+    drawNightSky(g, g.height, this.time, `forge:${this.c.seed}`);
+    g.text('Väinölä, the last night of the moon', g.width / 2, 8, { color: PAL.gold, align: 'center', shadow: PAL.void });
   }
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { THREATS, tick, waveTorch, type ExploreEvent } from '../src/game/systems/explore';
 import { DRAIN, JOURNEY, newJourney, routeTo, SPEED, startAction, type Journey } from '../src/game/systems/journey';
-import { Terrain } from '../src/game/world/mapgen';
-import { standOn } from './helpers';
+import { NODES, Terrain } from '../src/game/world/mapgen';
+import { standOn, standOnNode } from './helpers';
 
 const STEP = 1 / 60;
 const still = { x: 0, y: 0 };
@@ -75,18 +75,31 @@ describe('explore', () => {
 
   it('an action finishes after its time, and moving cancels it', () => {
     const j = quiet('act');
-    standOn(j, Terrain.Forest);
+    standOnNode(j, Terrain.Forest);
     startAction(j, 'gather');
     const done = run(j, 3.1);
     expect(done.some((e) => e.type === 'actionDone' && e.id === 'gather')).toBe(true);
-    expect(j.pack.wood).toBe(3);
-    standOn(j, Terrain.Bog);
+    expect(j.pack.wood).toBe(NODES.amount);
+    standOnNode(j, Terrain.Bog);
     startAction(j, 'gather');
     run(j, 1);
     const moved = run(j, 0.1, { x: 0, y: 1 });
     expect(moved.some((e) => e.type === 'actionCancelled')).toBe(true);
     expect(j.busy).toBeNull();
     expect(j.pack.iron).toBe(0);
+  });
+
+  it('an action is lost if something drags the apprentice off its tile', () => {
+    // Found by the playtest: a wisp pulled the apprentice off a forest mid-gather, and the gather "finished" on snow.
+    const j = quiet('dragged');
+    standOnNode(j, Terrain.Forest);
+    startAction(j, 'gather');
+    run(j, 1);
+    j.at.y += 1; // pulled into the next tile
+    const events = run(j, 3);
+    expect(events.some((e) => e.type === 'actionCancelled')).toBe(true);
+    expect(events.some((e) => e.type === 'actionDone')).toBe(false);
+    expect(j.busy).toBeNull();
   });
 
   it('a click route walks the apprentice there', () => {

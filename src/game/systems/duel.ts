@@ -1,5 +1,5 @@
 import { Rng } from '../../engine/rng';
-import { cardById, HERO, type CardDef, type ChallengerDef, type FoeMove, type Tag } from '../data/cards';
+import { cardById, HERO, type CardDef, type CardEffect, type ChallengerDef, type FoeMove, type Tag } from '../data/cards';
 
 /**
  * The contest as a round-based card duel. Pure and deterministic: the same input and seed always give the same
@@ -17,7 +17,31 @@ export interface DuelInput {
   vitality: number;
   /** Origin fragments found (0-3): powers the Song of Origin. */
   fragments: number;
+  /** Bonuses from Hiillos's talents and the village (systems/campaign.ts). */
+  mods?: Partial<HeroMods>;
 }
+
+/** What talents and buildings change in a duel. */
+export interface HeroMods {
+  /** Extra breath on the first round. */
+  firstBreath: number;
+  /** Extra damage for Ember Strike. */
+  strikeBonus: number;
+  /** Extra damage and block for iron cards. */
+  ironBonus: number;
+  /** Multiplier for verses' damage, block and healing. */
+  verseMult: number;
+  /** Extra Song of Origin damage per fragment. */
+  originBonus: number;
+  /** Healing at the start of every round after the first. */
+  regen: number;
+  /** The challenger's first attack is halved. */
+  lull: boolean;
+  /** Extra healing from healing cards. */
+  healBonus: number;
+}
+
+export const NO_MODS: HeroMods = { firstBreath: 0, strikeBonus: 0, ironBonus: 0, verseMult: 1, originBonus: 0, regen: 0, lull: false, healBonus: 0 };
 
 export interface HeroState {
   hp: number;
@@ -54,6 +78,9 @@ export interface DuelState {
   exhausted: string[];
   outcome: Outcome;
   rng: Rng;
+  mods: HeroMods;
+  /** Has the challenger attacked yet (for Lull)? */
+  foeHasAttacked: boolean;
 }
 
 export type Target = 'hero' | 'foe';
@@ -97,6 +124,8 @@ export function startDuel(input: DuelInput, seed: string): { state: DuelState; e
     exhausted: [],
     outcome: 'ongoing',
     rng,
+    mods: { ...NO_MODS, ...input.mods },
+    foeHasAttacked: false,
   };
   state.foe.intent = pickMove(state, null);
   const events: DuelEvent[] = [{ type: 'intent', move: state.foe.intent }];
@@ -134,8 +163,13 @@ function startRound(state: DuelState): DuelEvent[] {
   state.round++;
   const h = state.hero;
   h.block = 0;
-  h.breath = Math.max(0, HERO.breath - h.chill);
+  h.breath = Math.max(0, HERO.breath - h.chill + (state.round === 1 ? state.mods.firstBreath : 0));
   const events: DuelEvent[] = [{ type: 'round', round: state.round }];
+  if (state.round > 1 && state.mods.regen > 0 && h.hp < h.maxHp) {
+    const healed = Math.min(state.mods.regen, h.maxHp - h.hp);
+    h.hp += healed;
+    events.push({ type: 'heal', target: 'hero', amount: healed });
+  }
   if (h.chill > 0) events.push({ type: 'status', target: 'hero', text: `Chilled: -${h.chill} breath` });
   h.chill = 0;
   events.push({ type: 'draw', cards: draw(state, HERO.handSize) });
@@ -170,13 +204,35 @@ export function canPlay(state: DuelState, handIndex: number): boolean {
   return state.outcome === 'ongoing' && id !== undefined && cardById(id).cost <= state.hero.breath;
 }
 
+/**
+ * An effect's amount after Hiillos's talents and the village, before the challenger's weaknesses: damage per hit,
+ * block or healing. Zero for effects without an amount.
+ */
+export function effectAmount(state: DuelState, card: CardDef, e: CardEffect): number {
+  const m = state.mods;
+  const verse = card.source === 'verse' ? m.verseMult : 1;
+  const iron = card.tags.includes('iron') ? m.ironBonus : 0;
+  switch (e.kind) {
+    case 'damage':
+      return Math.round((e.amount + iron + (card.id === 'strike' ? m.strikeBonus : 0)) * verse);
+    case 'origin':
+      return (e.perFragment + m.originBonus) * state.fragments;
+    case 'block':
+      return Math.round((e.amount + iron) * verse);
+    case 'heal':
+      return Math.round((e.amount + m.healBonus) * verse);
+    default:
+      return 0;
+  }
+}
+
 /** Damage a card would deal right now (for previews and the balance policy). */
 export function cardDamage(state: DuelState, card: CardDef): number {
   const { mult } = tagMultiplier(card.tags, state.challenger);
   let total = 0;
   for (const e of card.effects) {
-    if (e.kind === 'damage') total += Math.round(e.amount * mult) * (e.hits ?? 1);
-    if (e.kind === 'origin') total += Math.round(e.perFragment * state.fragments * mult);
+    if (e.kind === 'damage') total += Math.round(effectAmount(state, card, e) * mult) * (e.hits ?? 1);
+    if (e.kind === 'origin') total += Math.round(effectAmount(state, card, e) * mult);
   }
   return total;
 }
@@ -194,19 +250,21 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
     switch (e.kind) {
       case 'damage':
       case 'origin': {
-        const base = e.kind === 'damage' ? e.amount : e.perFragment * state.fragments;
+        const base = effectAmount(state, card, e);
         for (let i = 0; i < (e.kind === 'damage' ? (e.hits ?? 1) : 1); i++) {
           const { dealt, blocked } = hit(foe, Math.round(base * mult));
           events.push({ type: 'damage', target: 'foe', amount: dealt, blocked, weak, resisted });
         }
         break;
       }
-      case 'block':
-        hero.block += e.amount;
-        events.push({ type: 'block', target: 'hero', amount: e.amount });
+      case 'block': {
+        const amount = effectAmount(state, card, e);
+        hero.block += amount;
+        events.push({ type: 'block', target: 'hero', amount });
         break;
+      }
       case 'heal': {
-        const healed = Math.min(e.amount, hero.maxHp - hero.hp);
+        const healed = Math.min(effectAmount(state, card, e), hero.maxHp - hero.hp);
         hero.hp += healed;
         events.push({ type: 'heal', target: 'hero', amount: healed });
         break;
@@ -238,7 +296,8 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
 export function foeAttackAmount(state: DuelState, base: number): number {
   const f = state.foe;
   const weaken = f.weakenLeft > 0 ? f.weakenPct : 0;
-  return Math.max(0, Math.round((base + f.strength) * (1 - weaken)));
+  const lull = state.mods.lull && !state.foeHasAttacked ? 0.5 : 1;
+  return Math.max(0, Math.round((base + f.strength) * (1 - weaken) * lull));
 }
 
 /** Total damage the telegraphed move would do before block. */
@@ -287,6 +346,7 @@ export function endRound(state: DuelState): DuelEvent[] {
       }
     }
     if (attacked && foe.weakenLeft > 0) foe.weakenLeft--;
+    if (attacked) state.foeHasAttacked = true;
   }
   checkEnd(state, events);
   if (state.outcome !== 'ongoing') return events;
@@ -327,8 +387,8 @@ function chooseCard(state: DuelState): number {
     let s = Math.max(0, dmg - foe.block * 0.5);
     const threat = Math.max(0, incomingDamage(state) - hero.block);
     for (const e of c.effects) {
-      if (e.kind === 'block') s += Math.min(e.amount, threat) * 1.1;
-      if (e.kind === 'heal') s += Math.min(e.amount, hero.maxHp - hero.hp) * (hero.hp < hero.maxHp * 0.5 ? 1.2 : 0.4);
+      if (e.kind === 'block') s += Math.min(effectAmount(state, c, e), threat) * 1.1;
+      if (e.kind === 'heal') s += Math.min(effectAmount(state, c, e), hero.maxHp - hero.hp) * (hero.hp < hero.maxHp * 0.5 ? 1.2 : 0.4);
       if (e.kind === 'breath') s += 8;
       if (e.kind === 'draw') s += 3;
       if (e.kind === 'stun') s += incomingDamage(state) * 0.9;

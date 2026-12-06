@@ -10,6 +10,7 @@ import {
   passable,
   SPEED,
   terrainAt,
+  walkSpeed,
   type ActionId,
   type Journey,
   type JourneyMsg,
@@ -187,7 +188,7 @@ export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
   }
 
   // Walk, plus any wisp's pull.
-  const speed = SPEED[terrainAt(j, j.pos)] || SPEED[Terrain.Snow];
+  const speed = walkSpeed(j, terrainAt(j, j.pos)) || SPEED[Terrain.Snow];
   let vx = mx * speed;
   let vy = my * speed;
   let lured = 0;
@@ -203,7 +204,11 @@ export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
   if (vx !== 0 || vy !== 0) slide(j, j.at, vx * dt, vy * dt);
   enterTile(j, events);
 
-  // A timed action ticks on while standing still.
+  // A timed action ticks on while standing still. Dragged off its tile (a wisp's pull), it's lost.
+  if (j.busy && (j.busy.tile.x !== j.pos.x || j.busy.tile.y !== j.pos.y)) {
+    events.push({ type: 'actionCancelled', id: j.busy.id });
+    j.busy = null;
+  }
   if (j.busy) {
     j.busy.left -= dt;
     if (j.busy.left <= 0) {

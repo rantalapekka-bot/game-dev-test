@@ -1,0 +1,128 @@
+/**
+ * Growth content: Väinölä's buildings, Hiillos's talents and the XP that buys them. Rules live in
+ * systems/campaign.ts; see docs/design/mechanics.md ("Growth" and "The village of Väinölä").
+ * Numbers are first guesses for the fourth playtest, checked with `npm run balance`.
+ */
+import type { Resource } from './cards';
+
+export type BuildingId = 'smithy' | 'sauna' | 'skis' | 'lookout';
+
+export interface BuildingLevel {
+  cost: Partial<Record<Resource, number>>;
+  /** What this level does, shown in the village. */
+  text: string;
+}
+
+export interface BuildingDef {
+  id: BuildingId;
+  name: string;
+  /** Level 1 is free and already standing (the smithy), or the first thing to build. */
+  startLevel: number;
+  levels: BuildingLevel[];
+}
+
+export const BUILDINGS: BuildingDef[] = [
+  {
+    id: 'smithy',
+    name: 'Smithy',
+    startLevel: 1,
+    levels: [
+      { cost: {}, text: 'Makes torches, shields, spears and wards.' },
+      { cost: { iron: 4, wood: 3 }, text: 'A bigger forge: Forged Axe and Iron Shield.' },
+    ],
+  },
+  {
+    id: 'sauna',
+    name: 'Sauna',
+    startLevel: 0,
+    levels: [
+      { cost: { wood: 4 }, text: "Heals Hiillos's wounds between moons." },
+      { cost: { wood: 5, iron: 2 }, text: '+1 breath on the first round of each duel.' },
+    ],
+  },
+  {
+    id: 'skis',
+    name: 'Ski-maker',
+    startLevel: 0,
+    levels: [
+      { cost: { wood: 3 }, text: 'Skis: walk 30% faster on open snow and fields.' },
+      { cost: { wood: 4, iron: 2 }, text: 'A sledge: carry 3 more.' },
+    ],
+  },
+  {
+    id: 'lookout',
+    name: 'Lookout cairn',
+    startLevel: 0,
+    levels: [
+      { cost: { wood: 3, iron: 1 }, text: 'Each moon, see the land around the village.' },
+      { cost: { wood: 4, iron: 2 }, text: 'Each moon, runestones and groves are marked on the map.' },
+    ],
+  },
+];
+
+export function buildingById(id: BuildingId): BuildingDef {
+  const b = BUILDINGS.find((x) => x.id === id);
+  if (!b) throw new Error(`unknown building: ${id}`);
+  return b;
+}
+
+/** Cards a smithy level unlocks (level 1 makes the basic recipes in data/cards.ts). */
+export const SMITHY_CARDS: Record<number, string[]> = { 2: ['forged-axe', 'iron-shield'] };
+
+// ---------------------------------------------------------------- Hiillos
+
+export type Branch = 'body' | 'voice' | 'kantele';
+
+export type TalentId =
+  | 'tough-hide' | 'heavy-hands' | 'iron-mastery'
+  | 'deep-breath' | 'verse-power' | 'origin-singer'
+  | 'soothing-tune' | 'lull' | 'mending-hands';
+
+export interface TalentDef {
+  id: TalentId;
+  name: string;
+  branch: Branch;
+  /** 1 to 3: each tier needs the one above it in the same branch. */
+  tier: number;
+  text: string;
+}
+
+export const BRANCHES: { id: Branch; name: string; text: string }[] = [
+  { id: 'body', name: 'Body', text: 'The warrior: vitality, strength, weapons.' },
+  { id: 'voice', name: 'Voice', text: 'The singer: breath, verses, origins.' },
+  { id: 'kantele', name: 'Kantele', text: 'The sustain: healing, slowing the foe.' },
+];
+
+export const TALENTS: TalentDef[] = [
+  { id: 'tough-hide', name: 'Tough Hide', branch: 'body', tier: 1, text: '+10 vitality.' },
+  { id: 'heavy-hands', name: 'Heavy Hands', branch: 'body', tier: 2, text: 'Ember Strike deals 1 more.' },
+  { id: 'iron-mastery', name: 'Iron Mastery', branch: 'body', tier: 3, text: 'Iron cards deal and block 3 more.' },
+  { id: 'deep-breath', name: 'Deep Breath', branch: 'voice', tier: 1, text: '+1 breath on the first round.' },
+  { id: 'verse-power', name: 'Verse Power', branch: 'voice', tier: 2, text: 'Verses are 50% stronger.' },
+  { id: 'origin-singer', name: 'Origin Singer', branch: 'voice', tier: 3, text: 'The Song of Origin deals 3 more per fragment.' },
+  { id: 'soothing-tune', name: 'Soothing Tune', branch: 'kantele', tier: 1, text: 'Heal 2 at the start of each round.' },
+  { id: 'lull', name: 'Lull', branch: 'kantele', tier: 2, text: "The challenger's first attack is halved." },
+  { id: 'mending-hands', name: 'Mending Hands', branch: 'kantele', tier: 3, text: 'Healing cards heal 3 more.' },
+];
+
+export function talentById(id: TalentId): TalentDef {
+  const t = TALENTS.find((x) => x.id === id);
+  if (!t) throw new Error(`unknown talent: ${id}`);
+  return t;
+}
+
+export const GROWTH = {
+  /** Total XP needed to reach each level (index 0 is level 1). One talent point per level after the first. */
+  levels: [0, 10, 25, 45, 70, 100],
+  /** XP for a duel. */
+  winXp: 15,
+  lossXp: 6,
+  /** XP from feeding Hiillos at the hearth, per unit. */
+  feast: { food: 1, honey: 3 } as Partial<Record<Resource, number>>,
+  /** A lost duel wounds Hiillos: this much less vitality in the next duel, unless the sauna heals it. */
+  wound: 15,
+  /** How much stronger the challengers grow each moon (vitality). */
+  moonScale: 0.25,
+  /** Moons playable in this build (Act I has three; the third comes later). */
+  moonsInBuild: 2,
+};

@@ -12,6 +12,7 @@ import {
   autoPlayRound,
   canPlay,
   cardDamage,
+  effectAmount,
   endRound,
   foeAttackAmount,
   playCard,
@@ -92,9 +93,13 @@ export class DuelScene extends Scene {
     private readonly input: DuelInput,
     private readonly seed: string,
     private readonly onDone: () => void,
+    /** Called once when the duel ends (the campaign's XP and wounds); its lines are shown with the result. */
+    private readonly reward?: (outcome: 'won' | 'lost') => string[],
   ) {
     super();
   }
+
+  private rewardLines: string[] | null = null;
 
   override enter(): void {
     const { state, events } = startDuel(this.input, this.seed);
@@ -319,8 +324,8 @@ export class DuelScene extends Scene {
     for (const e of c.effects) {
       if (e.kind === 'damage') out.push({ text: `Deal ${Math.round(dmg / (e.hits ?? 1))}${e.hits ? ` x${e.hits}` : ''}${weak ? '!' : ''}`, color: dmgColor });
       if (e.kind === 'origin') out.push({ text: st.fragments ? `Deal ${dmg}` : 'No fragments', color: st.fragments ? dmgColor : PAL.dim });
-      if (e.kind === 'block') out.push({ text: `Block ${e.amount}`, color: PAL.ice });
-      if (e.kind === 'heal') out.push({ text: `Heal ${e.amount}`, color: PAL.green });
+      if (e.kind === 'block') out.push({ text: `Block ${effectAmount(st, c, e)}`, color: PAL.ice });
+      if (e.kind === 'heal') out.push({ text: `Heal ${effectAmount(st, c, e)}`, color: PAL.green });
       if (e.kind === 'breath') out.push({ text: `+${e.amount} breath`, color: PAL.ice });
       if (e.kind === 'draw') out.push({ text: `Draw ${e.amount}`, color: PAL.white });
       if (e.kind === 'weaken') out.push({ text: `Foe -${Math.round(e.pct * 100)}% x${e.rounds}`, color: PAL.amber });
@@ -407,14 +412,20 @@ export class DuelScene extends Scene {
   private updateResult(): void {
     const { ui } = this.engine;
     const won = this.state.outcome === 'won';
-    const r = rect(190, 110, 260, 110);
+    this.rewardLines ??= this.reward?.(won ? 'won' : 'lost') ?? [];
+    const r = rect(170, 80, 300, 110 + this.rewardLines.length * 16);
     ui.panel(r, { title: won ? 'Victory' : 'Defeat' });
     const name = this.state.challenger.name;
     const text = won
       ? `${name} is driven back into the dark. Hiillos stands with ${this.state.hero.hp} vitality left after ${this.state.round} rounds.`
-      : `Hiillos falls. ${name} goes on into the land. (Prototype: this ends the moon.)`;
-    ui.draw((g) => g.text(text, r.x + r.w / 2, r.y + 24, { color: won ? PAL.gold : PAL.dim, align: 'center', maxWidth: r.w - 24, shadow: PAL.void }));
-    if (ui.button('continue', rect(r.x + 70, r.y + r.h - 28, 120, 20), 'Continue', { hotkey: 'confirm' })) {
+      : `Hiillos falls. ${name} goes on into the land, and the village pays for it.`;
+    const extra = this.rewardLines;
+    ui.draw((g) => {
+      let y = r.y + 24;
+      y += g.text(text, r.x + r.w / 2, y, { color: won ? PAL.gold : PAL.dim, align: 'center', maxWidth: r.w - 24, shadow: PAL.void }) + 8;
+      for (const l of extra) y += g.text(l, r.x + r.w / 2, y, { color: PAL.white, align: 'center', maxWidth: r.w - 24, shadow: PAL.void }) + 4;
+    });
+    if (ui.button('continue', rect(r.x + r.w / 2 - 60, r.y + r.h - 28, 120, 20), 'Continue', { hotkey: 'confirm' })) {
       this.sfx.click();
       playLog.event('duel.leave', { outcome: this.state.outcome });
       this.onDone();

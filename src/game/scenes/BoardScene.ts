@@ -38,9 +38,10 @@ import {
   type NightKind,
   type Tone,
 } from '../systems/journey';
+import { challengerOf, moonSetup, type Campaign } from '../systems/campaign';
 import { CAIRNS, Terrain, TERRAIN_INFO } from '../world/mapgen';
-import { ForgeScene } from './ForgeScene';
 import { TitleScene } from './TitleScene';
+import { VillageScene } from './VillageScene';
 
 /** Screen layout (640x360): top bar, map on the left, the "here and now" panel on the right. */
 const TOP = 24;
@@ -99,16 +100,23 @@ export class BoardScene extends Scene {
   private waveFx = 0;
 
   constructor(
-    private readonly seed: string,
-    private readonly challengerId?: string,
+    private readonly campaign: Campaign,
     /** Play the prologue: the night falls, and the village needs wood for its bonfire. */
     private readonly prologue = false,
+    /** Story to tell before the moon's omen (how the last duel went). */
+    private readonly intro: string[] = [],
   ) {
     super();
   }
 
+  private get seed(): string {
+    return this.campaign.seed;
+  }
+
   override enter(): void {
-    const { journey, messages } = newJourney(this.seed, this.challengerId);
+    const c = this.campaign;
+    // The prologue stands apart from the campaign: its wood goes to the bonfire, not the storehouse.
+    const { journey, messages } = this.prologue ? newJourney(this.seed, challengerOf(c).id) : newJourney(this.seed, challengerOf(c).id, moonSetup(c));
     this.j = journey;
     const m = journey.map;
     this.cam = new Camera(MAP_W, MAP_H, m.width * CELL, m.height * CELL);
@@ -120,11 +128,14 @@ export class BoardScene extends Scene {
       this.say(startPrologue(journey));
       this.target = prologueForest(journey);
       playLog.event('prologue.start', { seed: this.seed, forest: this.target && [this.target.x, this.target.y] });
-    } else this.say(messages);
+    } else this.say([...this.intro.map((text) => ({ text, tone: 'story' as const })), ...messages]);
     const sites = (k: string) => m.sites.filter((s) => s.kind === k).map((s) => [s.pos.x, s.pos.y]);
     playLog.event('journey.start', {
       seed: this.seed,
+      moon: journey.moon,
       challenger: journey.challenger.id,
+      buildings: { ...c.buildings },
+      hiillos: { xp: c.hiillos.xp, talents: [...c.hiillos.talents], wounded: c.hiillos.wounded },
       village: [m.village.x, m.village.y],
       cairns: sites('cairn'),
       fires: sites('fire'),
@@ -136,13 +147,18 @@ export class BoardScene extends Scene {
       this.say([{ text: 'Walk with WASD or the arrow keys, or click where you want to go.', tone: 'story' }]);
       this.showBanner('The Long Night');
     } else {
-      this.say([
-        {
-          text: 'Walk with WASD or the arrows, or click where to go. E acts where you stand, F waves your torch, R sleeps. The cold drains your warmth outside the village. Your pack is only safe once you rest at home, and resting ends the day.',
-          tone: 'story',
-        },
-      ]);
-      this.showBanner(`Day 1 of ${JOURNEY.days}`);
+      if (journey.moon === 1)
+        this.say([
+          {
+            text: 'Walk with WASD or the arrows, or click where to go. E acts where you stand, F waves your torch, R sleeps. The cold drains your warmth outside the village. Your pack is only safe once you rest at home, and resting ends the day.',
+            tone: 'story',
+          },
+          {
+            text: `Only some forests, bogs and fields hold anything worth taking; their marks show on the map. Your pack holds ${journey.packSize}. At the moon's end, what you bring home builds up Väinölä, feeds Hiillos and becomes their cards.`,
+            tone: 'story',
+          },
+        ]);
+      this.showBanner(journey.moon === 1 ? `Day 1 of ${JOURNEY.days}` : `Moon ${journey.moon}`);
     }
     this.engine.audio.playMusic(this.engine.assets.sound('musicBoard'), 2);
     this.wind = startWind(this.engine.audio);
@@ -310,7 +326,7 @@ export class BoardScene extends Scene {
     });
     if (ui.button('moon1', rect(r.x + 100, r.y + r.h - 28, 180, 20), 'Begin the first moon', { hotkey: 'confirm' })) {
       this.sfx.click();
-      scenes.replace(new BoardScene(this.seed, this.challengerId));
+      scenes.replace(new BoardScene(this.campaign));
     }
   }
 
@@ -495,10 +511,10 @@ export class BoardScene extends Scene {
       drawIcon(g, assets, 'moon', 12, 12);
       if (this.prologue) g.text(`Bonfire: ${j.bonfireLit ? JOURNEY.bonfireWood : Math.min(JOURNEY.bonfireWood, j.pack.wood)}/${JOURNEY.bonfireWood} wood`, 24, 7, { color: j.bonfireLit ? PAL.gold : PAL.white, shadow: PAL.void });
       else {
-        g.text(`Day ${j.day} of ${JOURNEY.days}`, 24, 7, { color: PAL.white, shadow: PAL.void });
+        g.text(`Moon ${j.moon}  Day ${j.day}`, 24, 7, { color: PAL.white, shadow: PAL.void });
         for (let d = 1; d <= JOURNEY.days; d++) {
           const c = d < j.day ? PAL.night3 : d === j.day ? PAL.amber : '#3a4270';
-          g.fillRect(104 + (d - 1) * 7, 9, 5, 7, c);
+          g.fillRect(110 + (d - 1) * 7, 9, 5, 7, c);
         }
       }
       // Warmth: amber when warm, ember, then red and blinking when the cold is close.
@@ -588,14 +604,14 @@ export class BoardScene extends Scene {
       });
     };
     const packTop = y;
-    label(`Pack ${stockTotal(j.pack)}/${JOURNEY.packSize}`);
+    label(`Pack ${stockTotal(j.pack)}/${j.packSize}`);
     resRow(j.pack, y);
     y += 18;
     label('Home (safe)');
     resRow(j.home, y);
     y += 22;
     if (pointInRect(input.mouseX, input.mouseY, rect(x, packTop, SIDE_W, y - packTop)))
-      ui.tooltip("At the end of the moon the village crafts Hiillos's cards from what is home. Rest at home to unload your pack (that ends the day). If you collapse from the cold, or the moon ends while you're away, half the pack is lost.", 'side:pack', 0.3);
+      ui.tooltip("At the end of the moon, what is home builds up the village, feeds Hiillos and becomes their cards. What you don't use stays in the storehouse. Rest at home to unload your pack (that ends the day). If you collapse from the cold, or the moon ends while you're away, half the pack is lost.", 'side:pack', 0.3);
 
     // Words and verses.
     label(`Words ${j.words.length}`);
@@ -623,21 +639,21 @@ export class BoardScene extends Scene {
     const { ui, scenes } = this.engine;
     const j = this.j;
     const r = rect(150, 90, 340, 170);
-    ui.panel(r, { title: 'The moon ends' });
+    ui.panel(r, { title: j.moon === 1 ? 'The first moon ends' : `Moon ${j.moon} ends` });
     const lines = [
       `${j.challenger.name} comes to the singing stone at Väinölä.`,
       `Home: ${RESOURCES.map((res) => `${j.home[res]} ${res}`).join(', ')}.`,
       `Words: ${j.words.length ? j.words.join(', ') : 'none'}.`,
       `Origin fragments: ${j.fragments}/${CAIRNS}.`,
-      "Tonight the village works your haul into Hiillos's cards.",
+      "Tonight: build, feast with Hiillos, and craft their cards.",
     ];
     ui.draw((g) => {
       let y = r.y + 22;
       for (const l of lines) y += g.text(l, r.x + 12, y, { color: PAL.white, maxWidth: r.w - 24, shadow: PAL.void }) + 4;
     });
-    if (ui.button('forge', rect(r.x + 90, r.y + r.h - 28, 160, 20), 'To the workshop', { hotkey: 'confirm' })) {
+    if (ui.button('forge', rect(r.x + 90, r.y + r.h - 28, 160, 20), 'To the village', { hotkey: 'confirm' })) {
       this.sfx.click();
-      scenes.replace(new ForgeScene(j));
+      scenes.replace(new VillageScene(this.campaign, j));
     }
   }
 
@@ -662,18 +678,19 @@ export class BoardScene extends Scene {
     const fire = bonfireSpot(j);
     drawBonfire(g, Math.round(fire.x * CELL), Math.round(fire.y * CELL + 6), this.time, j.bonfireLit);
 
-    // What can be gathered where: on the tiles in sight, and the hovered one.
+    // Resource nodes and fishing holes, on every tile seen (they're rare, so routes are planned around them).
     for (let y = vis.y0; y <= vis.y1; y++)
       for (let x = vis.x0; x <= vis.x1; x++) {
-        const hovered = this.hover?.x === x && this.hover.y === y;
-        if (!hovered && j.fog.get(x, y) !== FogState.Visible) continue;
-        const res = tileResource(j, { x, y });
+        if (!j.fog.isKnown(x, y)) continue;
+        const res = tileResource(j, { x, y }) ?? (canFish(j, { x, y }) ? { resource: 'food' as const, amount: 2 } : null);
         if (!res) continue;
         const bx = x * CELL + 14;
         const by = y * CELL + 20;
-        g.withAlpha(0.8, () => g.fillRect(bx, by, 17, 11, PAL.void));
-        drawIcon(g, assets, res.resource, bx + 5, by + 5, 10);
-        g.text(`${res.amount}`, bx + 11, by + 1, { color: PAL.white });
+        g.withAlpha(j.fog.get(x, y) === FogState.Visible ? 1 : 0.6, () => {
+          g.withAlpha(0.8, () => g.fillRect(bx, by, 17, 11, PAL.void));
+          drawIcon(g, assets, res.resource, bx + 5, by + 5, 10);
+          g.text(`${res.amount}`, bx + 11, by + 1, { color: PAL.white });
+        });
       }
 
     // The click route.

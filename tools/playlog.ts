@@ -88,7 +88,7 @@ function report(file: string): void {
   p(`  build ${s?.build ?? '?'}, seed ${s?.seed ?? '?'}, length ${dur(last)} (${dur(awayTime(es))} with the window in the background)`);
   if (s?.params && Object.keys(s.params).length) p(`  URL params: ${JSON.stringify(s.params)}`);
 
-  const phase = { board: 0, forge: 0, duel: 0 };
+  const phase = { board: 0, village: 0, forge: 0, duel: 0 };
   let phaseName: keyof typeof phase | null = null;
   let phaseStart = 0;
   const enterPhase = (n: keyof typeof phase | null, t: number) => {
@@ -140,7 +140,8 @@ function report(file: string): void {
       case 'journey.start':
         enterPhase('board', e.t);
         p();
-        p(`JOURNEY vs ${e.challenger}: village at ${at(e.village)}, cairns at ${(e.cairns as number[][]).map(at).join(' ')}`);
+        p(`JOURNEY${e.moon ? ` (moon ${e.moon})` : ''} vs ${e.challenger}: village at ${at(e.village)}, cairns at ${(e.cairns as number[][]).map(at).join(' ')}`);
+        if (e.hiillos) p(`  Hiillos: ${e.hiillos.xp} XP, talents ${e.hiillos.talents.join(', ') || 'none'}${e.hiillos.wounded ? ', wounded' : ''}; buildings ${Object.entries(e.buildings).map(([k, v]) => `${k} ${v}`).join(', ')}`);
         if (e.fires) p(`  campfires at ${(e.fires as number[][]).map(at).join(' ')}; saunas at ${(e.saunas as number[][]).map(at).join(' ')}`);
         dayStart = e.t;
         dayLines = [];
@@ -218,6 +219,26 @@ function report(file: string): void {
         endOfDay(`Day ${e.day} (unfinished)`, e.t, 'Journey abandoned (left from the pause menu).');
         enterPhase(null, e.t);
         break;
+      case 'village.start':
+        enterPhase('village', e.t);
+        p();
+        p(`VILLAGE (moon ${e.moon}) with ${stock(e.home)}; Hiillos level ${e.level}, ${e.xp} XP`);
+        break;
+      case 'build':
+        p(`  built ${e.building} level ${e.level} (left: ${stock(e.left)})`);
+        break;
+      case 'feast':
+        p(`  fed Hiillos 1 ${e.resource}: ${e.xp} XP, level ${e.level}`);
+        break;
+      case 'talent':
+        p(`  learned ${e.talent}`);
+        break;
+      case 'village.done':
+        p(`  left the village with ${stock(e.home)}; talents ${e.talents.join(', ') || 'none'}`);
+        break;
+      case 'moon.result':
+        p(`MOON RESULT: ${e.outcome}, Hiillos ${e.xp} XP${e.wounded ? ', wounded' : ''}; storehouse ${stock(e.home)}`);
+        break;
       case 'forge.start':
         enterPhase('forge', e.t);
         p();
@@ -294,7 +315,7 @@ function report(file: string): void {
   }
   if (phaseName) enterPhase(null, last);
   p();
-  p(`Time: board ${dur(phase.board)}, workshop ${dur(phase.forge)}, duel ${dur(phase.duel)}.`);
+  p(`Time: board ${dur(phase.board)}, village ${dur(phase.village)}, workshop ${dur(phase.forge)}, duel ${dur(phase.duel)}.`);
   console.log(out.join('\n'));
 }
 

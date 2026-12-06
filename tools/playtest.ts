@@ -142,6 +142,8 @@ try {
   if (reached.x !== forest.x || reached.y !== forest.y) problems.push(`[rules] click route ended at ${reached.x},${reached.y}, not ${forest.x},${forest.y}`);
 
   console.log('Board: gather with E');
+  // Keep the threats away for this step (they're checked on their own below): a bite would cancel the gather.
+  await journey('for (const t of j.threats) t.state = "out"');
   await hoverGame(page, 300, 330);
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(1500);
@@ -185,7 +187,7 @@ try {
   await page.evaluate(() => {
     const s = window.__game!.engine.scenes.top as AnyScene;
     const j = s.journey;
-    Object.assign(j.home, { wood: 4, food: 2, iron: 3, honey: 1 });
+    Object.assign(j.home, { wood: 12, food: 12, iron: 6, honey: 1 });
     j.words.push('Fire', 'Bind', 'Frost', 'Iron');
     j.fragments = 2;
     while (!j.moonOver) s.skipDay();
@@ -193,10 +195,28 @@ try {
   await page.waitForTimeout(500);
   await shot(page, '11-moon-end');
   await page.keyboard.press('Enter');
+
+  console.log('Village: build, feast and learn');
+  await waitScene(page, 'Village');
+  await page.waitForTimeout(300);
+  await shot(page, '12-village');
+  const camp = <T,>(fn: string) => page.evaluate((src) => new Function('s', 'c', src)(window.__game!.engine.scenes.top, (window.__game!.engine.scenes.top as AnyScene).c), fn) as Promise<T>;
+  // Feed with the mouse once, then let the hook spend the rest.
+  const xp0 = await camp<number>('return c.hiillos.xp');
+  await clickGame(page, 66, 304);
+  await page.waitForTimeout(150);
+  if ((await camp<number>('return c.hiillos.xp')) !== xp0 + 1) problems.push('[village] clicking "Feed 1 food" gave no XP');
+  await camp('s.autoSpend()');
+  await page.waitForTimeout(300);
+  await shot(page, '13-village-spent');
+  const spent = await camp<{ talents: number; built: number }>('return { talents: c.hiillos.talents.length, built: Object.values(c.buildings).reduce((a, b) => a + b, 0) }');
+  if (spent.talents < 1) problems.push('[village] no talent learned after the feast');
+  if (spent.built < 2) problems.push('[village] nothing built');
+  await page.keyboard.press('Enter');
   await waitScene(page, 'Forge');
   await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).autoCraft());
   await page.waitForTimeout(300);
-  await shot(page, '12-workshop');
+  await shot(page, '14-workshop');
 
   console.log('Duel');
   await page.keyboard.press('Enter');
@@ -206,7 +226,7 @@ try {
   await page.waitForTimeout(300);
   await hoverGame(page, 150, 300);
   await page.waitForTimeout(200);
-  await shot(page, '13-duel-start');
+  await shot(page, '15-duel-start');
   // Play the leftmost card with the mouse, then end the round with E.
   const hand0 = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).duel.hand.length as number);
   await clickGame(page, 60, 300);
@@ -216,29 +236,57 @@ try {
   await page.waitForTimeout(400);
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(450);
-  await shot(page, '14-duel-foe-acts');
-  for (let i = 0; i < 30; i++) {
+  await shot(page, '16-duel-foe-acts');
+  const finishDuel = async () => {
+    for (let i = 0; i < 30; i++) {
+      await idle();
+      const done = await page.evaluate(() => {
+        const s = window.__game!.engine.scenes.top as AnyScene;
+        if (s.duel.outcome !== 'ongoing') return true;
+        s.autoplayRound();
+        return false;
+      });
+      if (done) break;
+    }
     await idle();
-    const done = await page.evaluate(() => {
-      const s = window.__game!.engine.scenes.top as AnyScene;
-      if (s.duel.outcome !== 'ongoing') return true;
-      s.autoplayRound();
-      return false;
-    });
-    if (done) break;
-  }
-  await idle();
+    await page.waitForTimeout(300);
+  };
+  await finishDuel();
+  await shot(page, '17-duel-result');
+  await page.keyboard.press('Enter');
+
+  console.log('Moon 2');
+  await waitScene(page, 'Board');
+  await page.waitForTimeout(400);
+  await shot(page, '18-moon2-start');
+  const moon2 = await journey<{ moon: number; story: boolean; wood: number }>('return { moon: j.moon, story: s.storyOpen, wood: j.home.wood }');
+  if (moon2.moon !== 2) problems.push(`[campaign] expected moon 2 after the first duel, got ${moon2.moon}`);
+  if (!moon2.story) problems.push('[campaign] moon 2 did not open with the duel result and the omen');
+  await scene('s.autoStory = true');
+  await page.evaluate(() => {
+    const s = window.__game!.engine.scenes.top as AnyScene;
+    while (!s.journey.moonOver) s.skipDay();
+  });
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Village');
   await page.waitForTimeout(300);
-  await shot(page, '15-duel-result');
+  await shot(page, '19-moon2-village');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Forge');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Duel');
+  await finishDuel();
+  await shot(page, '20-duel2-result');
   await page.keyboard.press('Enter');
   await waitScene(page, 'Title');
-  if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the duel');
+  if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the second duel');
   const { session, types: logged } = await closePage(page);
 
   // The play log of that moon should be on disk, from the start of the journey to the end of the duel.
   const logFile = join(process.cwd(), 'playtests', 'auto', `${session}.jsonl`);
   const types = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).type as string) : [];
-  for (const t of ['session', 'journey.start', 'tile', 'route', 'action', 'night', 'moon.end', 'forge.done', 'duel.start', 'duel.step', 'duel.end'])
+  for (const t of ['session', 'journey.start', 'tile', 'route', 'action', 'night', 'moon.end', 'village.start', 'feast', 'village.done', 'forge.done', 'duel.start', 'duel.step', 'duel.end', 'moon.result'])
     if (!types.includes(t)) problems.push(`[playlog] ${logFile} has no "${t}" event`);
   console.log(`Play log: ${logFile} (${types.length} events)`);
   if (types.length !== logged.length) problems.push(`[playlog] the page logged ${logged.length} events but ${types.length} reached disk`);
@@ -251,7 +299,7 @@ try {
     await page.waitForTimeout(1500);
     await hoverGame(page, 300, 300);
     await page.waitForTimeout(200);
-    await shot(page, `16-duel-${id}`);
+    await shot(page, `21-duel-${id}`);
     await closePage(page);
   }
 } catch (err) {

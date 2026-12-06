@@ -1,0 +1,189 @@
+import { Rng } from '../../engine/rng';
+import { CHALLENGERS, HERO, RESOURCES, challengerById, type ChallengerDef, type Resource } from '../data/cards';
+import { BUILDINGS, GROWTH, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
+import type { DuelInput, HeroMods, Outcome } from './duel';
+import { emptyStock, type MoonSetup, type Stock } from './journey';
+
+/**
+ * The campaign: what lasts from moon to moon. The storehouse, the words known, Väinölä's buildings and Hiillos's
+ * growth (XP, level, talents, wounds). Pure rules over plain data, like the journey and the duel.
+ *
+ * At the end of each moon, in the village: build, feast (food becomes XP) and learn talents. Then the workshop
+ * turns materials into cards for this moon's duel only, and what's left stays in the storehouse.
+ */
+
+export interface Hiillos {
+  xp: number;
+  talents: TalentId[];
+  /** Lost the last duel: less vitality in the next one, unless the sauna heals it. */
+  wounded: boolean;
+}
+
+export interface Campaign {
+  seed: string;
+  /** The moon being played, from 1. */
+  moon: number;
+  /** Act I's challengers in the order they come. */
+  challengers: string[];
+  results: Outcome[];
+  home: Stock;
+  words: string[];
+  buildings: Record<BuildingId, number>;
+  hiillos: Hiillos;
+}
+
+/** Act I's pool (plot.md): the Wolves of Pohjola, Pakkanen and Hiisi's Elk, in a random order. */
+export function newCampaign(seed: string, firstChallenger?: string): Campaign {
+  const order = new Rng(`campaign:${seed}`).shuffle(CHALLENGERS.map((c) => c.id));
+  if (firstChallenger && order.includes(firstChallenger)) {
+    order.splice(order.indexOf(firstChallenger), 1);
+    order.unshift(firstChallenger);
+  }
+  return {
+    seed,
+    moon: 1,
+    challengers: order,
+    results: [],
+    home: emptyStock(),
+    words: [],
+    buildings: Object.fromEntries(BUILDINGS.map((b) => [b.id, b.startLevel])) as Record<BuildingId, number>,
+    hiillos: { xp: 0, talents: [], wounded: false },
+  };
+}
+
+export const challengerOf = (c: Campaign): ChallengerDef => challengerById(c.challengers[(c.moon - 1) % c.challengers.length]!);
+
+/** What this moon's journey starts with. */
+export function moonSetup(c: Campaign): MoonSetup {
+  return {
+    moon: c.moon,
+    home: c.home,
+    words: c.words,
+    packBonus: c.buildings.skis >= 2 ? 3 : 0,
+    skis: c.buildings.skis >= 1,
+    lookout: c.buildings.lookout,
+  };
+}
+
+/** Is this the last moon in this build? */
+export const lastMoon = (c: Campaign): boolean => c.moon >= GROWTH.moonsInBuild;
+
+// ---------------------------------------------------------------- buildings
+
+export type Cost = Partial<Record<Resource, number>>;
+
+export const affordable = (home: Stock, cost: Cost): boolean => RESOURCES.every((r) => home[r] >= (cost[r] ?? 0));
+
+/** The cost of the next level, or null if the building is at its top level. */
+export function nextLevel(c: Campaign, id: BuildingId): { level: number; cost: Cost; text: string } | null {
+  const b = buildingById(id);
+  const level = c.buildings[id];
+  const next = b.levels[level];
+  return next ? { level: level + 1, cost: next.cost, text: next.text } : null;
+}
+
+export function canBuild(c: Campaign, id: BuildingId): boolean {
+  const n = nextLevel(c, id);
+  return !!n && affordable(c.home, n.cost);
+}
+
+export function build(c: Campaign, id: BuildingId): boolean {
+  const n = nextLevel(c, id);
+  if (!n || !affordable(c.home, n.cost)) return false;
+  for (const r of RESOURCES) c.home[r] -= n.cost[r] ?? 0;
+  c.buildings[id] = n.level;
+  if (id === 'sauna') c.hiillos.wounded = false;
+  return true;
+}
+
+// ---------------------------------------------------------------- Hiillos's growth
+
+/** Level from XP: 1 at the start, one more at each threshold. */
+export function levelOf(xp: number): number {
+  let level = 1;
+  for (let i = 1; i < GROWTH.levels.length; i++) if (xp >= GROWTH.levels[i]!) level = i + 1;
+  return level;
+}
+
+/** XP progress within the current level, for a bar: [into the level, the level's span], or null at the top. */
+export function levelProgress(xp: number): [number, number] | null {
+  const level = levelOf(xp);
+  const from = GROWTH.levels[level - 1]!;
+  const to = GROWTH.levels[level];
+  return to === undefined ? null : [xp - from, to - from];
+}
+
+export const talentPoints = (h: Hiillos): number => levelOf(h.xp) - 1 - h.talents.length;
+
+/** Add XP. Returns the levels gained. */
+export function gainXp(c: Campaign, xp: number): number {
+  const before = levelOf(c.hiillos.xp);
+  c.hiillos.xp += xp;
+  return levelOf(c.hiillos.xp) - before;
+}
+
+/** Feed Hiillos one food or honey at the hearth. Returns the levels gained, or null if there's none to give. */
+export function feast(c: Campaign, r: Resource): number | null {
+  const xp = GROWTH.feast[r];
+  if (!xp || c.home[r] < 1) return null;
+  c.home[r]--;
+  return gainXp(c, xp);
+}
+
+export function canLearn(c: Campaign, id: TalentId): boolean {
+  const t = talentById(id);
+  if (c.hiillos.talents.includes(id) || talentPoints(c.hiillos) < 1) return false;
+  return t.tier === 1 || TALENTS.some((o) => o.branch === t.branch && o.tier === t.tier - 1 && c.hiillos.talents.includes(o.id));
+}
+
+export function learn(c: Campaign, id: TalentId): boolean {
+  if (!canLearn(c, id)) return false;
+  c.hiillos.talents.push(id);
+  return true;
+}
+
+/** Hiillos's vitality for the next duel. */
+export function vitality(c: Campaign): number {
+  const h = c.hiillos;
+  return HERO.vitality + (h.talents.includes('tough-hide') ? 10 : 0) - (h.wounded ? GROWTH.wound : 0);
+}
+
+/** What talents and buildings change in the duel. */
+export function heroMods(c: Campaign): Partial<HeroMods> {
+  const has = (t: TalentId) => c.hiillos.talents.includes(t);
+  return {
+    firstBreath: (has('deep-breath') ? 1 : 0) + (c.buildings.sauna >= 2 ? 1 : 0),
+    strikeBonus: has('heavy-hands') ? 1 : 0,
+    ironBonus: has('iron-mastery') ? 3 : 0,
+    verseMult: has('verse-power') ? 1.5 : 1,
+    originBonus: has('origin-singer') ? 3 : 0,
+    regen: has('soothing-tune') ? 2 : 0,
+    lull: has('lull'),
+    healBonus: has('mending-hands') ? 3 : 0,
+  };
+}
+
+/** The challengers grow stronger as the moons pass. */
+export function scaledChallenger(def: ChallengerDef, moon: number): ChallengerDef {
+  return { ...def, vitality: Math.round(def.vitality * (1 + GROWTH.moonScale * (moon - 1))) };
+}
+
+export function duelInput(c: Campaign, deck: string[], fragments: number): DuelInput {
+  return { challenger: scaledChallenger(challengerOf(c), c.moon), deck, vitality: vitality(c), fragments, mods: heroMods(c) };
+}
+
+/** After the duel: XP, a wound if lost (the sauna heals it), and on to the next moon. Returns what to tell the player. */
+export function finishMoon(c: Campaign, outcome: Outcome): string[] {
+  c.results.push(outcome);
+  const won = outcome === 'won';
+  const xp = won ? GROWTH.winXp : GROWTH.lossXp;
+  const levels = gainXp(c, xp);
+  const lines = [`Hiillos gains ${xp} XP${levels ? ` and reaches level ${levelOf(c.hiillos.xp)}` : ''}.`];
+  if (levels) lines.push('Spend talent points in the village at the end of the next moon.');
+  if (!won) {
+    c.hiillos.wounded = c.buildings.sauna < 1;
+    lines.push(c.hiillos.wounded ? `Hiillos is wounded: ${GROWTH.wound} less vitality in the next duel. A sauna would heal it.` : "The village sauna heals Hiillos's wounds.");
+  }
+  c.moon++;
+  return lines;
+}

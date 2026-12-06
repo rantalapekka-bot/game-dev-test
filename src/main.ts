@@ -7,6 +7,7 @@ import { challengerById, CHALLENGERS, HERO, STARTING_DECK } from './game/data/ca
 import { GAME_THEME, PAL } from './game/palette';
 import { setPlayLog } from './game/playlog';
 import { BoardScene } from './game/scenes/BoardScene';
+import { newCampaign } from './game/systems/campaign';
 import { DuelScene } from './game/scenes/DuelScene';
 import { TitleScene } from './game/scenes/TitleScene';
 import { randomSeed } from './game/seed';
@@ -49,10 +50,13 @@ engine.debug.visible = params.has('debug');
 
 function firstScene(): Scene {
   switch (params.get('scene')) {
-    case 'board':
-      return new BoardScene(seed, challengerId);
+    case 'board': {
+      const campaign = newCampaign(seed, challengerId);
+      campaign.moon = Math.max(1, Number(params.get('moon') ?? 1));
+      return new BoardScene(campaign);
+    }
     case 'prologue':
-      return new BoardScene(seed, challengerId, true);
+      return new BoardScene(newCampaign(seed, challengerId), true);
     case 'duel':
     case 'contest': {
       const challenger = challengerId ? challengerById(challengerId) : CHALLENGERS[0]!;

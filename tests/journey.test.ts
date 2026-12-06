@@ -20,8 +20,8 @@ import {
   startPrologue,
   stockTotal,
 } from '../src/game/systems/journey';
-import { CAIRNS, Terrain } from '../src/game/world/mapgen';
-import { standOn } from './helpers';
+import { CAIRNS, NODES, Terrain } from '../src/game/world/mapgen';
+import { standOn, standOnNode } from './helpers';
 
 describe('journey', () => {
   it('starts at home, warm, with the cairns marked and threats out on the land', () => {
@@ -36,18 +36,18 @@ describe('journey', () => {
 
   it('gathering takes the whole tile, once the action has run', () => {
     const { journey: j } = newJourney('gather');
-    expect(standOn(j, Terrain.Forest)).toBe(true);
+    expect(standOnNode(j, Terrain.Forest)).toBe(true);
     expect(startAction(j, 'gather')).toBe(true);
     expect(j.busy?.left).toBe(3);
     expect(startAction(j, 'gather')).toBe(false); // already busy
     doAction(j, 'gather');
-    expect(j.pack.wood).toBe(3);
+    expect(j.pack.wood).toBe(NODES.amount);
     expect(actions(j).some((a) => a.id === 'gather')).toBe(false);
   });
 
   it('a full pack stops gathering', () => {
     const { journey: j } = newJourney('full');
-    standOn(j, Terrain.Forest);
+    standOnNode(j, Terrain.Forest);
     j.pack.food = JOURNEY.packSize;
     expect(actions(j).find((a) => a.id === 'gather')?.enabled).toBe(false);
   });

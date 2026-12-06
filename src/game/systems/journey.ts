@@ -14,7 +14,7 @@ import {
   type Recipe,
   type Resource,
 } from '../data/cards';
-import { besideLake, CAIRNS, generateBoard, Terrain, type BoardMap, type Site } from '../world/mapgen';
+import { CAIRNS, generateBoard, Terrain, type BoardMap, type Site } from '../world/mapgen';
 import { spawnThreats, type Threat } from './explore';
 
 /**
@@ -29,7 +29,12 @@ import { spawnThreats, type Threat } from './explore';
 export const JOURNEY = {
   days: 12,
   warmth: 100,
-  packSize: 10,
+  /** What the pack holds (the sledge adds to it). Was 10 until the fourth playtest found gathering too easy. */
+  packSize: 6,
+  /** How much faster skis are on open snow and fields. */
+  skiSpeed: 1.3,
+  /** How far around the village the lookout cairn shows the land each moon. */
+  lookoutSight: 6,
   sight: 3,
   scoutSight: 7,
   /** Warmth a grove's offering gives back. */
@@ -89,8 +94,23 @@ export interface JourneyMsg {
 
 export type ActionId = keyof typeof ACTION_TIME;
 
+/** What the campaign brings into a moon (systems/campaign.ts). Without it, a journey stands alone. */
+export interface MoonSetup {
+  moon: number;
+  /** The storehouse, shared with the campaign: what is banked stays banked between moons. */
+  home: Stock;
+  /** Words known, shared with the campaign. */
+  words: string[];
+  packBonus: number;
+  skis: boolean;
+  /** The lookout cairn's level. */
+  lookout: number;
+}
+
 export interface Journey {
   seed: string;
+  /** Which moon of the campaign (1 = the first). */
+  moon: number;
   map: BoardMap;
   fog: FogGrid;
   rng: Rng;
@@ -102,7 +122,7 @@ export interface Journey {
   /** The tile the apprentice stands on (kept in step with `at`). */
   pos: GridPos;
   /** An action under way, finishing when `left` reaches zero. */
-  busy: { id: ActionId; left: number; total: number } | null;
+  busy: { id: ActionId; left: number; total: number; tile: GridPos } | null;
   /** Tiles still to walk through after a click, nearest first. */
   route: GridPos[] | null;
   threats: Threat[];
@@ -119,15 +139,21 @@ export interface Journey {
   bonfireLit: boolean;
   /** Seconds until the torch can be waved again. */
   torchCooldown: number;
+  packSize: number;
+  skis: boolean;
+  /** The lookout cairn marks runestones and groves on the map. */
+  markLore: boolean;
 }
 
-export function newJourney(seed: string, challengerId?: string): { journey: Journey; messages: JourneyMsg[] } {
-  const map = generateBoard(seed);
-  const rng = new Rng(`journey:${seed}`);
+export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
+  const moon = setup?.moon ?? 1;
+  const map = generateBoard(seed, { moon });
+  const rng = new Rng(moon === 1 ? `journey:${seed}` : `journey:${seed}:${moon}`);
   const pickRng = rng.fork('challenger');
   const challenger = (challengerId && CHALLENGERS.find((c) => c.id === challengerId)) || pickRng.pick(CHALLENGERS);
   const j: Journey = {
     seed,
+    moon,
     map,
     fog: new FogGrid(map.width, map.height),
     rng: rng.fork('events'),
@@ -140,23 +166,34 @@ export function newJourney(seed: string, challengerId?: string): { journey: Jour
     route: null,
     threats: [],
     pack: emptyStock(),
-    home: emptyStock(),
-    words: [],
+    home: setup?.home ?? emptyStock(),
+    words: setup?.words ?? [],
     fragments: 0,
     fished: new Set(),
     moonOver: false,
     bonfireLit: true,
     torchCooldown: 0,
+    packSize: JOURNEY.packSize + (setup?.packBonus ?? 0),
+    skis: setup?.skis ?? false,
+    markLore: (setup?.lookout ?? 0) >= 2,
   };
-  j.fog.reveal(j.pos.x, j.pos.y, JOURNEY.sight + 1);
+  j.fog.reveal(j.pos.x, j.pos.y, (setup?.lookout ?? 0) >= 1 ? JOURNEY.lookoutSight : JOURNEY.sight + 1);
   spawnThreats(j);
+  const when = moon === 1 ? '' : `The ${ORDINAL[moon] ?? `${moon}th`} moon rises. `;
   return {
     journey: j,
     messages: [
-      { text: `${challenger.name} will come when the moon ends, in ${JOURNEY.days} days.`, tone: 'omen' },
+      { text: `${when}${challenger.name} will come when the moon ends, in ${JOURNEY.days} days.`, tone: 'omen' },
       { text: `Its origin lies in ${CAIRNS} cairns, marked on your map. Bring home wood, iron and words.`, tone: 'omen' },
     ],
   };
+}
+
+const ORDINAL: Record<number, string> = { 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth' };
+
+/** Walking speed on a kind of ground, with skis if the village has made them. */
+export function walkSpeed(j: Journey, t: Terrain): number {
+  return SPEED[t] * (j.skis && (t === Terrain.Snow || t === Terrain.Field) ? JOURNEY.skiSpeed : 1);
 }
 
 export const tileIndex = (j: Journey, p: GridPos): number => p.y * j.map.width + p.x;
@@ -169,15 +206,16 @@ export function passable(j: Journey, x: number, y: number): boolean {
   return j.map.terrain.inBounds(x, y) && SPEED[j.map.terrain.get(x, y)] > 0;
 }
 
-/** Places shown through the fog: home, and the cairns the omen points to. */
+/** Places shown through the fog: home, the cairns the omen points to, and with the lookout, runestones and groves. */
 export function landmarks(j: Journey): GridPos[] {
-  return [j.map.village, ...j.map.sites.filter((s) => s.kind === 'cairn').map((s) => s.pos)];
+  const shown = (s: Site) => s.kind === 'cairn' || (j.markLore && (s.kind === 'runestone' || s.kind === 'grove'));
+  return [j.map.village, ...j.map.sites.filter(shown).map((s) => s.pos)];
 }
 
 /** A walking route to a tile (for click-to-move), fastest first, or null if it can't be reached. */
 export function routeTo(j: Journey, target: GridPos): GridPos[] | null {
   if (!passable(j, target.x, target.y)) return null;
-  const r = reachable(j.map.width, j.map.height, j.pos, Infinity, (x, y) => (passable(j, x, y) ? 1 / SPEED[j.map.terrain.get(x, y)] : Infinity));
+  const r = reachable(j.map.width, j.map.height, j.pos, Infinity, (x, y) => (passable(j, x, y) ? 1 / walkSpeed(j, j.map.terrain.get(x, y)) : Infinity));
   return pathTo(r, j.map.width, target);
 }
 
@@ -191,7 +229,7 @@ export function bankPack(j: Journey): JourneyMsg[] {
 }
 
 function addToPack(j: Journey, r: Resource, n: number): number {
-  const got = Math.max(0, Math.min(n, JOURNEY.packSize - stockTotal(j.pack)));
+  const got = Math.max(0, Math.min(n, j.packSize - stockTotal(j.pack)));
   j.pack[r] += got;
   return got;
 }
@@ -220,13 +258,13 @@ export function tileResource(j: Journey, p: GridPos): { resource: Resource; amou
 }
 
 export function canFish(j: Journey, p: GridPos): boolean {
-  return besideLake(j.map, p.x, p.y) && !j.fished.has(tileIndex(j, p));
+  return j.map.fishing.has(tileIndex(j, p)) && !j.fished.has(tileIndex(j, p));
 }
 
 /** The actions possible on the current tile (only the ones that make sense here are listed). */
 export function actions(j: Journey): ActionInfo[] {
   const list: ActionInfo[] = [];
-  const room = JOURNEY.packSize - stockTotal(j.pack);
+  const room = j.packSize - stockTotal(j.pack);
   const full = 'Your pack is full. Take it home.';
   const res = tileResource(j, j.pos);
   if (res)
@@ -247,7 +285,7 @@ export function actions(j: Journey): ActionInfo[] {
 export function startAction(j: Journey, id: ActionId): boolean {
   const a = actions(j).find((x) => x.id === id);
   if (!a || !a.enabled || j.moonOver || j.busy) return false;
-  j.busy = { id, left: a.time, total: a.time };
+  j.busy = { id, left: a.time, total: a.time, tile: { ...j.pos } };
   j.route = null;
   return true;
 }
@@ -393,6 +431,9 @@ export function nearHome(j: Journey): boolean {
 export function startPrologue(j: Journey): JourneyMsg[] {
   j.bonfireLit = false;
   j.threats = [];
+  // The elders send the apprentice to the nearest forest, which holds just enough for the bonfire.
+  const forest = nearestForest(j, () => true);
+  if (forest) j.map.stock.set(forest.x, forest.y, Math.max(JOURNEY.bonfireWood, j.map.stock.get(forest.x, forest.y)));
   return [
     { text: 'The sun sinks behind the forest, and it does not rise again.', tone: 'omen' },
     { text: `The village bonfire is cold. Bring ${JOURNEY.bonfireWood} wood to it before the frost takes Väinölä.`, tone: 'omen' },
@@ -401,12 +442,16 @@ export function startPrologue(j: Journey): JourneyMsg[] {
 
 /** The forest the elders point to: the nearest one by walking time that holds enough wood. */
 export function prologueForest(j: Journey): GridPos | null {
-  const r = reachable(j.map.width, j.map.height, j.map.village, Infinity, (x, y) => (passable(j, x, y) ? 1 / SPEED[j.map.terrain.get(x, y)] : Infinity));
+  return nearestForest(j, (p) => j.map.stock.get(p.x, p.y) >= JOURNEY.bonfireWood);
+}
+
+function nearestForest(j: Journey, ok: (p: GridPos) => boolean): GridPos | null {
+  const r = reachable(j.map.width, j.map.height, j.map.village, Infinity, (x, y) => (passable(j, x, y) ? 1 / walkSpeed(j, j.map.terrain.get(x, y)) : Infinity));
   let best: GridPos | null = null;
   let bestCost = Infinity;
   for (const [i, cost] of r.cost) {
     const p = { x: i % j.map.width, y: Math.floor(i / j.map.width) };
-    if (terrainAt(j, p) === Terrain.Forest && j.map.stock.get(p.x, p.y) >= JOURNEY.bonfireWood && cost < bestCost) {
+    if (terrainAt(j, p) === Terrain.Forest && ok(p) && cost < bestCost) {
       best = p;
       bestCost = cost;
     }
@@ -439,6 +484,9 @@ export function recipeFor(cardId: string): Recipe {
   if (!r) throw new Error(`no recipe for ${cardId}`);
   return r;
 }
+
+/** Can this recipe be made with the smithy at this level? */
+export const smithyAllows = (recipe: Recipe, smithy: number): boolean => (recipe.smithy ?? 1) <= smithy;
 
 /** Hiillos's deck for the duel: the starting cards, what was crafted, the verses known and the origin song. */
 export function buildDeck(crafted: string[], words: string[], fragments: number): string[] {

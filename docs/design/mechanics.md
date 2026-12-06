@@ -1,6 +1,8 @@
-# Mechanics (draft v5)
+# Mechanics (draft v6)
 
-**Status:** draft v5 (2026-12-06): after the second playtest the journey became **real-time**, with warmth as the
+**Status:** draft v6 (2026-12-06): after the fourth playtest, gathering became scarce (rare resource nodes, a pack of 6),
+and the first **village buildings**, **Hiillos's XP, levels and talents**, and a **second moon** were added (see
+"v6: the first growth loop" under Growth). Draft v5 came after the second playtest: the journey became the journey became **real-time**, with warmth as the
 day's limit (see the Journey section). Draft v4 came after the first playtest. The human decided on a **stamina pool** for the day and a
 **round-based card duel** for the contest (see the Phase 2b section of PLAN.md). Both are built in the Phase 2b prototype.
 v3 added longer, richer days with a bigger map, the old heroes met on the map, and village development.
@@ -100,7 +102,12 @@ at the bottom.
 **What the screen shows:** a warmth bar in the HUD, which blinks when low; the actions here, with their times; how to end
 the day; the pack, home and words; and badges for what can be gathered on nearby tiles. Warmth sources glow in the dark.
 
-**Pack:** up to **10** resources. **What's in the pack is at risk until you bring it home** (walking into the village stores it).
+**Pack:** up to **6** resources (v6; it was 10), 9 with the sledge.
+
+**Resource nodes (v6):** only about **1 in 3** forest and bog tiles holds anything, **2** each, and **3** of the 8 fields
+around the village. About 1 in 3 tiles beside a lake has a fishing hole (2 food). Nodes are marked on every tile you've
+seen, so routes are planned around them. They are placed anew each moon. The fourth playtest found gathering everywhere
+far too generous (48 wood, 16 food, 17 iron in one moon). **What's in the pack is at risk until you bring it home** (walking into the village stores it).
 
 **Push your luck:** when the moon ends, wherever you are, the apprentice is carried home by the spirits, but
 **half the unbanked pack is lost**. Do you head home safely, or risk one more site?
@@ -188,6 +195,27 @@ around half the time, and a balanced moon wins most of the time.
   (more warmth, an extra pack slot, better dice).
 - **The village grows** through its buildings.
 
+### v6: the first growth loop (built for the fourth playtest)
+The human's choices: scarcer materials (a pack of 6 and rare nodes), four buildings, the **feast** (food becomes XP),
+and a **3×3 talent tree**. The numbers live in `src/game/data/progress.ts`, and the rules in `src/game/systems/campaign.ts`.
+- **At the end of each moon, in the village** (before the workshop): build, feast, and learn talents.
+- **XP:** a won duel gives 15, a lost one 6. At the hearth, each food fed to Hiillos gives 1 XP and each honey 3.
+  Food fed there can't become Trail Bread, which is the trade-off. Levels come at 10, 25, 45, 70 and 100 XP, with **one talent point per level**.
+- **Talents**, three tiers per branch, each needing the one above it:
+
+  | Body | Voice | Kantele |
+  |------|-------|---------|
+  | Tough Hide: +10 vitality | Deep Breath: +1 breath on round 1 | Soothing Tune: heal 2 each round |
+  | Heavy Hands: Ember Strike +1 | Verse Power: verses +50% | Lull: the first attack is halved |
+  | Iron Mastery: iron cards +3 | Origin Singer: Song of Origin +3 per fragment | Mending Hands: healing cards +3 |
+- **Between moons:** the storehouse (unspent materials), words, buildings and Hiillos's growth carry over. **Crafted cards
+  are for one duel only.** Fragments belong to their challenger. The fog, cairns, runestones, groves and nodes are new each moon,
+  but the land, campfires and saunas stay.
+- **Moon 2** brings another challenger from the Act I pool (the order is drawn per campaign), with **25% more vitality**.
+- **A lost duel** gives XP too, but wounds Hiillos (15 less vitality in the next duel) unless the village has a sauna.
+  The campaign goes on.
+- This build ends after the second duel. The third moon of Act I, hope and villagers come later.
+
 ## The village of Väinölä
 A small settlement you build up over the campaign. Every building costs materials, many have 2 or 3 levels, and the
 **village scene visibly grows** as you build: lights in windows, smoke from chimneys, people in the yard.
@@ -202,7 +230,7 @@ That's a strong visual reward in a game about bringing back the light.
 | **Smokehouse and jetty** | Produces **food** passively every moon. |
 | **Woodcutters' hut** | Produces **wood** passively every moon. |
 | **Ski-maker** | Makes the apprentice's tools: skis, then a sledge (more pack space), then better skis. |
-| **Lookout cairn** | Reveals the fog around the village. At level 2, reveals the challenger's first weakness at the Omen. |
+| **Lookout cairn** | Reveals the fog around the village. At level 2, reveals the challenger's first weakness at the Omen. *(v6 built instead: level 2 marks runestones and groves, because the weaknesses are already shown.)* |
 | **Guest hall** | Makes visitors come more often and improves what they offer. |
 | **Rune hall** | Lets you compose 3-word verses, and lets you keep more verses. |
 
@@ -210,6 +238,12 @@ That's a strong visual reward in a game about bringing back the light.
   moon when hope is high and food is enough. It loses villagers to fevers and hunger. This keeps the
   economy small but alive. *(This is the first to be cut if it adds too much complexity in playtests.)*
 - The number of buildings is kept at about 10, with at most 3 levels each.
+- **Built in v6 (the human picked four), two levels each.** Costs are first guesses:
+  - **Smithy** (level 1 at the start). Level 2 (4 iron, 3 wood): Forged Axe (3 iron + 1 wood: deal 15 iron) and Iron Shield (2 iron + 1 wood: block 14).
+  - **Sauna.** Level 1 (4 wood): heals wounds. Level 2 (5 wood, 2 iron): +1 breath on round 1.
+  - **Ski-maker.** Level 1 (3 wood): 30% faster on snow and fields. Level 2 (4 wood, 2 iron): a sledge, +3 pack.
+  - **Lookout cairn.** Level 1 (3 wood, 1 iron): see 6 tiles around the village each moon. Level 2 (4 wood, 2 iron): runestones and groves marked.
+- *Not built yet:* the village doesn't visibly grow on the map yet, and there are no villagers or hope.
 
 ## Resources (at most about 6)
 | Resource | Source | Used for |

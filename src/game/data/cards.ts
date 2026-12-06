@@ -56,6 +56,9 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     card({ id: 'pine-shield', name: 'Pine Shield', cost: 1, effects: [{ kind: 'block', amount: 9 }], tags: [], icon: 'armor', source: 'craft', text: 'Block 9.' }),
     card({ id: 'iron-spear', name: 'Bog-Iron Spear', cost: 1, effects: [{ kind: 'damage', amount: 10 }], tags: ['iron'], icon: 'weapon', source: 'craft', text: 'Deal 10 iron.' }),
     card({ id: 'iron-ward', name: 'Iron Ward', cost: 1, effects: [{ kind: 'block', amount: 8 }, { kind: 'damage', amount: 4 }], tags: ['iron'], icon: 'guard', source: 'craft', text: 'Block 8. Deal 4 iron.' }),
+    // The smithy at level 2.
+    card({ id: 'forged-axe', name: 'Forged Axe', cost: 1, effects: [{ kind: 'damage', amount: 15 }], tags: ['iron'], icon: 'weapon', source: 'craft', text: 'Deal 15 iron.' }),
+    card({ id: 'iron-shield', name: 'Iron Shield', cost: 1, effects: [{ kind: 'block', amount: 14 }], tags: ['iron'], icon: 'armor', source: 'craft', text: 'Block 14.' }),
     card({ id: 'trail-bread', name: 'Trail Bread', cost: 0, effects: [{ kind: 'heal', amount: 5 }], tags: [], icon: 'dish', source: 'craft', text: 'Heal 5.' }),
     card({ id: 'honey-mead', name: 'Honey Mead', cost: 0, effects: [{ kind: 'breath', amount: 2 }, { kind: 'draw', amount: 1 }], tags: [], icon: 'heal', source: 'craft', exhaust: true, text: '+2 breath, draw 1. Once per duel.' }),
     // Verses: two lost words each.
@@ -81,6 +84,8 @@ export const STARTING_DECK = ['strike', 'strike', 'strike', 'strike', 'strike', 
 export interface Recipe {
   card: string;
   needs: Partial<Record<Resource, number>>;
+  /** Smithy level needed (1 if not given; see data/progress.ts). */
+  smithy?: number;
 }
 
 /** What the village can make from the apprentice's haul. Each craft adds one copy of the card. */
@@ -91,6 +96,8 @@ export const RECIPES: Recipe[] = [
   { card: 'iron-ward', needs: { iron: 1, wood: 1 } },
   { card: 'trail-bread', needs: { food: 1 } },
   { card: 'honey-mead', needs: { honey: 1 } },
+  { card: 'forged-axe', needs: { iron: 3, wood: 1 }, smithy: 2 },
+  { card: 'iron-shield', needs: { iron: 2, wood: 1 }, smithy: 2 },
 ];
 
 export interface VerseDef {

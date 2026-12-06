@@ -49,8 +49,10 @@ export interface BoardMap {
   terrain: Grid<Terrain>;
   village: GridPos;
   sites: Site[];
-  /** Resources left on each tile (gathering spots run low). */
+  /** Resources left on each tile: only resource nodes hold any, and gathering takes them all. */
   stock: Grid<number>;
+  /** Tiles (index) beside a lake where the ice can be fished. */
+  fishing: Set<number>;
 }
 
 export interface MapGenOptions {
@@ -62,6 +64,8 @@ export interface MapGenOptions {
   groves?: number;
   fires?: number;
   saunas?: number;
+  /** Which moon of the campaign (1 = the first): lore sites and resource nodes are placed anew each moon. */
+  moon?: number;
 }
 
 /** The origin of each challenger is split into this many fragments, one per cairn. */
@@ -87,8 +91,13 @@ function valueNoise(rng: Rng, w: number, h: number, cell: number): (x: number, y
   };
 }
 
-/** Resources each kind of tile holds at the start (gathering takes them all at once). */
-const STOCK: Partial<Record<Terrain, number>> = { [Terrain.Forest]: 3, [Terrain.Bog]: 2, [Terrain.Field]: 2 };
+/**
+ * Resource nodes: only some forest, bog and field tiles hold anything (the fourth playtest found gathering everywhere
+ * far too generous). Each node holds `amount`; a share `chance` of forest and bog tiles are nodes, and `fields` of the
+ * eight fields around the village. Fishing holes are a share of the tiles beside a lake.
+ */
+export const NODES = { chance: 1 / 3, amount: 2, fields: 3, fishing: 1 / 3 };
+const NODE_TERRAIN: readonly Terrain[] = [Terrain.Forest, Terrain.Bog];
 
 const manhattan = (a: GridPos, b: GridPos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
@@ -125,6 +134,7 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
     const inside = p.x > 0 && p.y > 0 && p.y < height - 1;
     if (inside && manhattan(p, village) >= 4 && (t === Terrain.Snow || t === Terrain.Forest || t === Terrain.Hill)) candidates.push(p);
   }
+  const moon = opts.moon ?? 1;
   const siteRng = rng.fork('sites');
   siteRng.shuffle(candidates);
   const lakeside = (p: GridPos) =>
@@ -139,18 +149,29 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
       sites.push({ kind, pos: p, searched: false });
     }
   };
-  // Cairns first: far out and far apart, so finding the origin means a real journey.
-  place('cairn', CAIRNS, 7, 8);
-  // Saunas stand by the lakes, as they should; if there are too few lakes, anywhere will do.
+  // Warmth stays where it is from moon to moon. Saunas stand by the lakes, as they should; if there are too few
+  // lakes, anywhere will do.
   place('sauna', opts.saunas ?? 2, 5, 8, lakeside);
   place('sauna', opts.saunas ?? 2, 5, 8);
   place('fire', opts.fires ?? 3, 5, 6);
+  // The lore scatters anew each moon. Cairns first: far out and far apart, so finding the origin is a real journey.
+  rng.fork(`sites:${moon}`).shuffle(candidates);
+  place('cairn', CAIRNS, 7, 8);
   place('runestone', opts.runestones ?? 6, 4, 4);
   place('grove', opts.groves ?? 3, 4, 5);
 
-  const stock = new Grid<number>(width, height, (x, y) => STOCK[terrain.get(x, y)] ?? 0);
+  const nodeRng = rng.fork(`nodes:${moon}`);
+  const stock = new Grid<number>(width, height, (x, y) => (NODE_TERRAIN.includes(terrain.get(x, y)) && nodeRng.chance(NODES.chance) ? NODES.amount : 0));
+  const ring: GridPos[] = [];
+  for (let y = village.y - 1; y <= village.y + 1; y++) for (let x = village.x - 1; x <= village.x + 1; x++) if (terrain.get(x, y) === Terrain.Field) ring.push({ x, y });
+  for (const p of nodeRng.shuffle(ring).slice(0, NODES.fields)) stock.set(p.x, p.y, NODES.amount);
+  const fishing = new Set<number>();
+  for (const i of walk.cost.keys()) {
+    const p = { x: i % width, y: Math.floor(i / width) };
+    if (lakeside(p) && nodeRng.chance(NODES.fishing)) fishing.add(i);
+  }
 
-  return { seed, width, height, terrain, village, sites, stock };
+  return { seed, width, height, terrain, village, sites, stock, fishing };
 }
 
 /** Is any of the 4 neighbours a lake (for fishing)? */

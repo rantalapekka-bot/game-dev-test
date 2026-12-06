@@ -5,8 +5,10 @@
  *   npm run balance            (500 duels per cell)
  *   npm run balance -- 2000
  */
-import { CHALLENGERS, HERO, STARTING_DECK } from '../src/game/data/cards';
-import { simulateDuel } from '../src/game/systems/duel';
+import { CHALLENGERS, HERO, STARTING_DECK, type ChallengerDef } from '../src/game/data/cards';
+import type { TalentId } from '../src/game/data/progress';
+import { heroMods, newCampaign, scaledChallenger, vitality } from '../src/game/systems/campaign';
+import { simulateDuel, type DuelInput } from '../src/game/systems/duel';
 
 const runs = Number(process.argv[2] ?? 500);
 
@@ -23,16 +25,25 @@ const LOADOUTS: { name: string; extra: string[]; fragments: number }[] = [
   { name: 'strong (7 crafts, 3 verses, 3 frag)', extra: ['iron-spear', 'iron-spear', 'iron-ward', 'pine-shield', 'torch', 'trail-bread', 'honey-mead', 'dawn-song', 'stone-skin', 'wolf-hush', 'origin'], fragments: 3 },
 ];
 
-console.log(`Duel balance: ${runs} duels per cell, Hiillos vitality ${HERO.vitality}\n`);
+/** The second moon: the challenger is stronger, and Hiillos has a level or two of talents (data/progress.ts). */
+const BUILDS: { name: string; talents: TalentId[]; sauna?: number }[] = [
+  { name: 'no talents', talents: [] },
+  { name: 'body: hide + hands', talents: ['tough-hide', 'heavy-hands'] },
+  { name: 'voice: breath + verses', talents: ['deep-breath', 'verse-power'] },
+  { name: 'kantele: tune + lull', talents: ['soothing-tune', 'lull'] },
+  { name: 'body 3 + sauna 2', talents: ['tough-hide', 'heavy-hands', 'iron-mastery'], sauna: 2 },
+];
+
 const header = ['loadout'.padEnd(38), ...CHALLENGERS.map((c) => c.id.padStart(18))].join('');
-console.log(header);
-for (const l of LOADOUTS) {
+
+/** One row: win rate, rounds and HP left against each challenger. */
+function row(name: string, input: (challenger: ChallengerDef) => DuelInput): void {
   const cells = CHALLENGERS.map((challenger) => {
     let wins = 0;
     let rounds = 0;
     let hpLeft = 0;
     for (let i = 0; i < runs; i++) {
-      const s = simulateDuel({ challenger, deck: [...STARTING_DECK, ...l.extra], vitality: HERO.vitality, fragments: l.fragments }, `bal${i}`);
+      const s = simulateDuel(input(challenger), `bal${i}`);
       if (s.outcome === 'won') {
         wins++;
         hpLeft += s.hero.hp;
@@ -42,7 +53,28 @@ for (const l of LOADOUTS) {
     const pct = Math.round((wins / runs) * 100);
     return `${pct}% r${(rounds / runs).toFixed(1)} hp${wins ? Math.round(hpLeft / wins) : 0}`.padStart(18);
   });
-  console.log([l.name.padEnd(38), ...cells].join(''));
+  console.log([name.padEnd(38), ...cells].join(''));
 }
+
+console.log(`Duel balance: ${runs} duels per cell, Hiillos vitality ${HERO.vitality}`);
+console.log('\nMOON 1, no talents');
+console.log(header);
+for (const l of LOADOUTS) row(l.name, (challenger) => ({ challenger, deck: [...STARTING_DECK, ...l.extra], vitality: HERO.vitality, fragments: l.fragments }));
+
+const balanced = LOADOUTS.find((l) => l.name.startsWith('balanced'))!;
+const grow = Math.round((scaledChallenger(CHALLENGERS[0]!, 2).vitality / CHALLENGERS[0]!.vitality - 1) * 100);
+console.log(`\nMOON 2 (challengers +${grow}% vitality), the balanced loadout`);
+console.log(header);
+for (const b of BUILDS) {
+  const c = newCampaign('balance');
+  c.moon = 2;
+  c.hiillos.talents = b.talents;
+  c.buildings.sauna = b.sauna ?? 0;
+  row(b.name, (challenger) => ({ challenger: scaledChallenger(challenger, 2), deck: [...STARTING_DECK, ...balanced.extra], vitality: vitality(c), fragments: balanced.fragments, mods: heroMods(c) }));
+}
+const smithy = ['forged-axe', 'iron-shield', 'pine-shield', 'torch', 'trail-bread', 'chain-of-embers', 'origin'];
+row('smithy 2 cards, no talents', (challenger) => ({ challenger: scaledChallenger(challenger, 2), deck: [...STARTING_DECK, ...smithy], vitality: HERO.vitality, fragments: 2 }));
+
 console.log('\nEach cell: win rate, average rounds, average HP left when winning.');
 console.log('Target: nothing ~10-25%, one-sided play ~40-60%, balanced ~65-80%, strong ~90%+.');
+console.log('Moon 2: no talents should be harder than moon 1; each 2-talent build should bring it back to about moon 1.');
