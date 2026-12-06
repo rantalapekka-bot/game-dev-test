@@ -308,6 +308,8 @@ try {
   const moon2 = await journey<{ moon: number; story: boolean; wood: number }>('return { moon: j.moon, story: s.storyOpen, wood: j.home.wood }');
   if (moon2.moon !== 2) problems.push(`[campaign] expected moon 2 after the first duel, got ${moon2.moon}`);
   if (!moon2.story) problems.push('[campaign] moon 2 did not open with the duel result and the omen');
+  const saved = await page.evaluate(() => localStorage.getItem('songs-of-origin:campaign'));
+  if (!saved || JSON.parse(saved).data.moon !== 2) problems.push('[save] no autosave of the campaign at the start of moon 2');
   await scene('s.autoStory = true');
   await page.evaluate(() => {
     const s = window.__game!.engine.scenes.top as AnyScene;
@@ -355,6 +357,8 @@ try {
   await page.keyboard.press('Enter');
   await waitScene(page, 'Title');
   if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the visit');
+  if (await page.evaluate(() => localStorage.getItem('songs-of-origin:campaign'))) problems.push('[save] the save was not cleared at the end of the act');
+  await shot(page, '20d-title-after-act');
   const { session, types: logged } = await closePage(page);
 
   // The play log of that moon should be on disk, from the start of the journey to the end of the duel.
@@ -376,6 +380,19 @@ try {
     await shot(page, `21-duel-${id}`);
     await closePage(page);
   }
+
+  console.log('Title with a saved campaign: Continue');
+  page = await open('', 'Title');
+  await page.evaluate((sd) => localStorage.setItem('songs-of-origin:campaign', JSON.stringify({ version: 1, savedAt: '', data: { seed: sd, moon: 2 } })), seed);
+  await page.reload();
+  await waitScene(page, 'Title');
+  await page.waitForTimeout(300);
+  await shot(page, '01b-title-continue');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Board');
+  const continued = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).journey.moon as number);
+  if (continued !== 2) problems.push(`[save] Continue started moon ${continued}, not the saved moon 2`);
+  await closePage(page);
 } catch (err) {
   problems.push(`[playtest] ${err instanceof Error ? err.stack : String(err)}`);
 } finally {

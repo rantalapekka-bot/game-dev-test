@@ -1,0 +1,29 @@
+import { SaveSlot, type KeyValueStorage } from '../engine/save';
+import { newCampaign, type Campaign } from './systems/campaign';
+
+/**
+ * The autosave: the campaign as it stood when the current moon began. Continuing replays that moon from its start
+ * (the map and events come from the seed, so it's the same moon).
+ */
+const KEY = 'songs-of-origin:campaign';
+const VERSION = 1;
+
+function slot(storage?: KeyValueStorage | null): SaveSlot<Campaign> {
+  return storage === undefined ? new SaveSlot<Campaign>(KEY, VERSION) : new SaveSlot<Campaign>(KEY, VERSION, storage);
+}
+
+export function saveCampaign(c: Campaign, storage?: KeyValueStorage | null): boolean {
+  return slot(storage).save(c);
+}
+
+/** The saved campaign, or null. Fields added after it was saved get their starting values. */
+export function loadCampaign(storage?: KeyValueStorage | null): Campaign | null {
+  const data = slot(storage).load();
+  if (!data || typeof data.seed !== 'string' || typeof data.moon !== 'number') return null;
+  const fresh = newCampaign(data.seed);
+  return { ...fresh, ...data, hiillos: { ...fresh.hiillos, ...data.hiillos }, buildings: { ...fresh.buildings, ...data.buildings } };
+}
+
+export function clearSave(storage?: KeyValueStorage | null): void {
+  slot(storage).clear();
+}

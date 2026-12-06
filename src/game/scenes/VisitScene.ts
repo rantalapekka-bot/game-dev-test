@@ -4,6 +4,7 @@ import { Scene } from '../../engine/scene';
 import { drawCampfire, drawNightSky, drawWinterGround } from '../art';
 import { vainamoinenVisit } from '../data/story';
 import { playLog } from '../playlog';
+import { clearSave } from '../save';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import type { Campaign } from '../systems/campaign';
@@ -52,6 +53,7 @@ export class VisitScene extends Scene {
       if (!all) this.shown++;
       else {
         playLog.event('act.end', { act: 1 });
+        clearSave(); // the campaign is over for this build; nothing to continue
         scenes.reset(new TitleScene(this.c.seed));
       }
     }

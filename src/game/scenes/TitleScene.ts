@@ -10,7 +10,10 @@ import { PAL } from '../palette';
 import { randomSeed } from '../seed';
 import { Sfx } from '../sfx';
 import { BoardScene } from './BoardScene';
-import { newCampaign } from '../systems/campaign';
+import { newCampaign, type Campaign } from '../systems/campaign';
+import { JOURNEY } from '../systems/journey';
+import { loadCampaign } from '../save';
+import { playLog } from '../playlog';
 import { DuelScene } from './DuelScene';
 
 interface Flake {
@@ -29,6 +32,8 @@ export class TitleScene extends Scene {
   private light!: LightLayer;
   private sfx!: Sfx;
   private music!: Kantele;
+  /** The autosaved campaign, if there is one. */
+  private saved: Campaign | null = null;
 
   constructor(private seed: string) {
     super();
@@ -43,6 +48,7 @@ export class TitleScene extends Scene {
     this.music = new Kantele(this.seed);
     this.engine.audio.playMusic(null);
     this.engine.debug.watch('seed', () => this.seed);
+    this.saved = loadCampaign();
   }
 
   override exit(): void {
@@ -69,22 +75,29 @@ export class TitleScene extends Scene {
 
     const { ui, scenes } = this.engine;
     const bx = width / 2 - 80;
-    if (ui.button('begin', rect(bx, 150, 160, 20), 'Begin', { hotkey: 'confirm', tooltip: 'The prologue: the night falls, and the village needs wood for its bonfire. Then the first moon.' })) {
+    const saved = this.saved;
+    const top = saved ? 176 : 150;
+    if (saved && ui.button('continue', rect(bx, 150, 160, 20), `Continue (moon ${saved.moon})`, { hotkey: 'confirm', tooltip: `Back to the start of moon ${saved.moon} of your campaign (seed ${saved.seed}). The game saves as each moon begins.` })) {
+      this.sfx.click();
+      playLog.event('continue', { seed: saved.seed, moon: saved.moon });
+      scenes.replace(new BoardScene(saved, false, [`You return to Väinölä as the ${saved.moon === 1 ? 'first' : saved.moon === 2 ? 'second' : 'third'} moon rises.`]));
+    }
+    if (ui.button('begin', rect(bx, top, 160, 20), saved ? 'New campaign' : 'Begin', { hotkey: saved ? undefined : 'confirm', tooltip: `The prologue: the night falls, and the village needs wood for its bonfire. Then the first moon.${saved ? ' This replaces the saved campaign.' : ''}` })) {
       this.sfx.click();
       scenes.replace(new BoardScene(newCampaign(this.seed), true));
     }
-    if (ui.button('skip', rect(bx, 176, 160, 20), 'Skip the prologue', { tooltip: 'Straight to the first moon: 12 days on a random map, then the village and the contest.' })) {
+    if (ui.button('skip', rect(bx, top + 26, 160, 20), 'Skip the prologue', { tooltip: `Straight to the first moon: ${JOURNEY.days} days on a random map, then the village and the contest.` })) {
       this.sfx.click();
       scenes.replace(new BoardScene(newCampaign(this.seed)));
     }
-    if (ui.button('duel', rect(bx, 202, 160, 20), 'Duel test', { tooltip: 'Jump straight to a card duel against a random challenger, with a few crafted cards.' })) {
+    if (ui.button('duel', rect(bx, top + 52, 160, 20), 'Duel test', { tooltip: 'Jump straight to a card duel against a random challenger, with a few crafted cards.' })) {
       this.sfx.click();
       const rng = new Rng(`title-duel:${this.seed}`);
       const challenger = rng.pick(CHALLENGERS);
       const deck = [...STARTING_DECK, 'iron-spear', 'pine-shield', 'torch', 'trail-bread', 'frost-spear', 'origin'];
       scenes.push(new DuelScene({ challenger, deck, vitality: HERO.vitality, fragments: 2 }, this.seed, () => scenes.pop()));
     }
-    if (ui.button('reseed', rect(bx, 228, 160, 20), 'New seed', { tooltip: 'Every map, event and duel comes from the seed.' })) {
+    if (ui.button('reseed', rect(bx, top + 78, 160, 20), 'New seed', { tooltip: 'Every map, event and duel comes from the seed.' })) {
       this.sfx.click();
       this.seed = randomSeed();
       this.enter();
@@ -108,7 +121,7 @@ export class TitleScene extends Scene {
     ]);
     g.text('Songs of Origin', g.width / 2, 52, { color: PAL.gold, align: 'center', scale: 4, shadow: PAL.copper });
     g.text('A tale of the Long Night, from the lands of the Kalevala', g.width / 2, 104, { color: PAL.dim, align: 'center', shadow: PAL.void });
-    g.text('Prototype (Phase 2b)', g.width / 2, 120, { color: PAL.ember, align: 'center', shadow: PAL.void });
+    g.text('Prototype v0.7: Act I', g.width / 2, 120, { color: PAL.ember, align: 'center', shadow: PAL.void });
     g.text(`Seed: ${this.seed}`, 6, g.height - 14, { color: PAL.dim, shadow: PAL.void });
     g.text('F3: debug', g.width - 6, g.height - 14, { color: PAL.dim, align: 'right', shadow: PAL.void });
   }

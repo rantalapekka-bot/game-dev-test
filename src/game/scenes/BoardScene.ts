@@ -42,6 +42,7 @@ import {
 import { challengerOf, firstTime, moonSetup, type Campaign } from '../systems/campaign';
 import { CAIRNS, Terrain, TERRAIN_INFO } from '../world/mapgen';
 import { TitleScene } from './TitleScene';
+import { saveCampaign } from '../save';
 import { RESOURCE_TIPS, updatePlans } from './plans';
 import { VillageScene } from './VillageScene';
 
@@ -122,6 +123,8 @@ export class BoardScene extends Scene {
 
   override enter(): void {
     const c = this.campaign;
+    // Autosave as the moon begins: Continue on the title replays this moon from its start.
+    if (!this.prologue) saveCampaign(c);
     // The prologue stands apart from the campaign: its wood goes to the bonfire, not the storehouse.
     const { journey, messages } = this.prologue ? newJourney(this.seed, challengerOf(c).id) : newJourney(this.seed, challengerOf(c).id, moonSetup(c));
     this.j = journey;
