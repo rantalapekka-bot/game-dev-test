@@ -9,7 +9,7 @@ import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
 import { GROWTH } from '../data/progress';
-import { actEnds, actOf, duelInput, finishMoon, lastMoon, talentPoints, type Campaign } from '../systems/campaign';
+import { actEnds, actOf, duelInput, fallen, finishMoon, lastMoon, talentPoints, type Campaign } from '../systems/campaign';
 import { buildDeck, canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
 import { CAIRNS } from '../world/mapgen';
 import { BoardScene } from './BoardScene';
@@ -155,14 +155,15 @@ export class ForgeScene extends Scene {
       let lines: string[] = [];
       const reward = (outcome: 'won' | 'lost'): string[] => {
         lines = finishMoon(c, outcome);
-        playLog.event('moon.result', { outcome, xp: c.hiillos.xp, wounded: c.hiillos.wounded, home: { ...c.home } });
+        playLog.event('moon.result', { outcome, xp: c.hiillos.xp, home: { ...c.home } });
+        if (fallen(c)) return ['The campaign is lost. What you learned stays in the lore book.'];
         const grow = talentPoints(c.hiillos) > 0 ? ['Next, choose a talent for Hiillos.'] : [];
         const end = last ? 'That was the last challenger of Act II. That night the bonfire burns strangely...' : `That was the last challenger of Act ${act === 1 ? 'I' : 'II'}. Someone is coming to Väinölä...`;
         return [...lines, ...grow, ...(actEnd ? [end] : [])];
       };
-      const onward = () => (actEnd ? scenes.reset(new VisitScene(c, act, lines)) : scenes.replace(new BoardScene(c, false, lines)));
-      // A new level: pick the talent now (the v0.7 playtest), then go on.
-      const next = () => (talentPoints(c.hiillos) > 0 ? scenes.replace(new GrowScene(c, onward)) : onward());
+      const onward = () => (actEnd ? scenes.reset(new VisitScene(c, act === 1 ? 'act1' : 'act2', lines)) : scenes.replace(new BoardScene(c, false, lines)));
+      // A new level: pick the talent now (the v0.7 playtest), then go on. A fall ends the campaign at the fire.
+      const next = () => (fallen(c) ? scenes.reset(new VisitScene(c, 'fall')) : talentPoints(c.hiillos) > 0 ? scenes.replace(new GrowScene(c, onward)) : onward());
       scenes.replace(new DuelScene(duel, `${c.seed}:moon${c.moon}`, next, reward));
     }
   }

@@ -1,15 +1,16 @@
 import { Rng } from '../../engine/rng';
-import { actPool, HERO, RESOURCES, challengerById, type ChallengerDef, type Resource } from '../data/cards';
+import { actPool, HERO, RESOURCES, WORDS, challengerById, versesFromWords, type ChallengerDef, type Resource } from '../data/cards';
 import { BUILDINGS, GROWTH, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
 import { GEAR_SLOTS, GEAR_TOP_SMITHY, gearById, type GearId, type GearLevel } from '../data/gear';
 import { HIILLOS_VERSES, type OriginVerse } from '../data/story';
+import type { TalkState } from '../data/talk';
 import type { DuelInput, HeroMods, Outcome } from './duel';
 import type { OwnedGear, WornGear } from './gear';
 import { emptyStock, JOURNEY, type MoonSetup, type Stock } from './journey';
 
 /**
  * The campaign: what lasts from moon to moon. The storehouse, the words known, Väinölä's buildings and Hiillos's
- * growth (XP, level, talents, wounds). Pure rules over plain data, like the journey and the duel.
+ * growth (XP, level, talents). A lost duel ends the campaign. Pure rules over plain data, like the journey and the duel.
  *
  * At the end of each moon, in the village: build, feast (food becomes XP) and learn talents. Then the workshop
  * turns materials into cards for this moon's duel only, and what's left stays in the storehouse.
@@ -18,8 +19,6 @@ import { emptyStock, JOURNEY, type MoonSetup, type Stock } from './journey';
 export interface Hiillos {
   xp: number;
   talents: TalentId[];
-  /** Lost the last duel: less vitality in the next one, unless the sauna heals it. */
-  wounded: boolean;
 }
 
 export interface Campaign {
@@ -73,7 +72,7 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
     home: emptyStock(),
     words: [],
     buildings: Object.fromEntries(BUILDINGS.map((b) => [b.id, b.startLevel])) as Record<BuildingId, number>,
-    hiillos: { xp: 0, talents: [], wounded: false },
+    hiillos: { xp: 0, talents: [] },
     hintsSeen: [],
     crafted: [],
     origin: [],
@@ -138,7 +137,6 @@ export function build(c: Campaign, id: BuildingId): boolean {
   if (!n || !affordable(c.home, n.cost)) return false;
   for (const r of RESOURCES) c.home[r] -= n.cost[r] ?? 0;
   c.buildings[id] = n.level;
-  if (id === 'sauna') c.hiillos.wounded = false;
   return true;
 }
 
@@ -198,7 +196,32 @@ export function vitality(c: Campaign): number {
   const h = c.hiillos;
   const verses = originVerses(c).reduce((sum, v) => sum + (v.vitality ?? 0), 0);
   const gear = wornLevels(c).reduce((sum, l) => sum + (l.vitality ?? 0), 0);
-  return HERO.vitality + verses + gear + (h.talents.includes('tough-hide') ? 10 : 0) - (h.wounded ? GROWTH.wound : 0);
+  return HERO.vitality + verses + gear + (h.talents.includes('tough-hide') ? 10 : 0) + (c.buildings.sauna >= 1 ? GROWTH.saunaVitality : 0);
+}
+
+/** What the villagers know when talked to (data/talk.ts). Lines already heard are kept in `hintsSeen` as `talk:<id>`. */
+export function talkState(c: Campaign): TalkState {
+  const won = c.results.flatMap((r, i) => (r === 'won' ? [i] : []));
+  const last = won.at(-1);
+  const ch = challengerOf(c);
+  return {
+    moon: c.moon,
+    wins: won.length,
+    challenger: ch.id,
+    challengerName: ch.name,
+    ...(last !== undefined ? { lastBeaten: challengerById(c.challengers[last]!).name } : {}),
+    buildings: { ...c.buildings },
+    verses: versesFromWords(c.words).length,
+    gear: Object.keys(c.gear).length,
+    embers: c.origin.length,
+    vipunen: c.words.includes('Deep'),
+    heard: c.hintsSeen.filter((h) => h.startsWith('talk:')).map((h) => h.slice(5)),
+  };
+}
+
+/** Remember that a villager's line was heard (so a milestone is said once). */
+export function heard(c: Campaign, lineId: string): void {
+  if (!c.hintsSeen.includes(`talk:${lineId}`)) c.hintsSeen.push(`talk:${lineId}`);
 }
 
 /** The verses of Hiillos's origin found so far. */
@@ -290,18 +313,33 @@ export function duelInput(c: Campaign, deck: string[], fragments: number): DuelI
   return { challenger: scaledChallenger(challengerOf(c), c.moon), deck, vitality: vitality(c), fragments, mods: heroMods(c) };
 }
 
-/** After the duel: XP, a wound if lost (the sauna heals it), and on to the next moon. Returns what to tell the player. */
+/**
+ * After the duel. A win gives XP and the next moon. A loss ends the campaign (the human's call while planning v0.8:
+ * a roguelike is won by finishing the acts and lost when Hiillos falls; what was learned stays in the lore book).
+ * Returns what to tell the player.
+ */
 export function finishMoon(c: Campaign, outcome: Outcome): string[] {
   c.results.push(outcome);
   c.crafted = [];
-  const won = outcome === 'won';
-  const xp = won ? GROWTH.winXp : GROWTH.lossXp;
-  const levels = gainXp(c, xp);
-  const lines = [`Hiillos gains ${xp} XP${levels ? ` and reaches level ${levelOf(c.hiillos.xp)}` : ''}.`];
-  if (!won) {
-    c.hiillos.wounded = c.buildings.sauna < 1;
-    lines.push(c.hiillos.wounded ? `Hiillos is wounded: ${GROWTH.wound} less vitality in the next duel. A sauna would heal it.` : "The village sauna heals Hiillos's wounds.");
-  }
+  if (outcome !== 'won') return [];
+  const levels = gainXp(c, GROWTH.winXp);
+  const lines = [`Hiillos gains ${GROWTH.winXp} XP${levels ? ` and reaches level ${levelOf(c.hiillos.xp)}` : ''}.`];
+  lines.push(...spoils(c));
   c.moon++;
   return lines;
+}
+
+/** Has Hiillos fallen? Then the campaign is over. */
+export const fallen = (c: Campaign): boolean => c.results.includes('lost');
+
+/**
+ * What a beaten challenger leaves behind. Joukahainen, beaten, grudgingly trades a word, as in the Kalevala he
+ * bargained for his life (plot.md, beat 4).
+ */
+function spoils(c: Campaign): string[] {
+  if (challengerOf(c).id !== 'joukahainen') return [];
+  const word = WORDS.find((w) => !c.words.includes(w));
+  if (!word) return [];
+  c.words.push(word);
+  return [`The word Joukahainen gives up: "${word}".`];
 }

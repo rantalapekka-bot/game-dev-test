@@ -108,6 +108,12 @@ try {
   let page = await open('', 'Title');
   await page.waitForTimeout(800);
   await shot(page, '01-title');
+  // The credits: opened with the mouse, closed with Escape.
+  await clickGame(page, 640 - 144, 17);
+  await page.waitForTimeout(200);
+  await shot(page, '01e-credits');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
 
   console.log('Settings: the panel, and M mutes from anywhere');
   const master = () => page.evaluate(() => window.__game!.engine.audio.volumes.master);
@@ -391,6 +397,9 @@ try {
   const idle = () => page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).idle === true, null, { timeout: 20000 });
   await idle();
   await page.waitForTimeout(300);
+  await shot(page, '15a-duel-opening'); // the challenger comes to the stone and speaks
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
   await hoverGame(page, 150, 300);
   await page.waitForTimeout(200);
   await shot(page, '15-duel-start');
@@ -404,12 +413,15 @@ try {
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(450);
   await shot(page, '16-duel-foe-acts');
+  // A lost duel ends the campaign (v0.8), so these duels are made sure wins: the challenger is left with 1 vitality.
+  // The fall is tested on its own at the end.
   const finishDuel = async () => {
     for (let i = 0; i < 30; i++) {
       await idle();
       const done = await page.evaluate(() => {
         const s = window.__game!.engine.scenes.top as AnyScene;
         if (s.duel.outcome !== 'ongoing') return true;
+        s.duel.foe.hp = Math.min(s.duel.foe.hp, 1);
         s.autoplayRound();
         return false;
       });
@@ -444,6 +456,16 @@ try {
   await waitScene(page, 'Village');
   await page.waitForTimeout(300);
   await shot(page, '19-moon2-village');
+  // Talk to the child by the fire: a win is news, said once.
+  await clickGame(page, 12 + 266, 26 + 222 - 6);
+  await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).speaking === true, null, { timeout: 6000 }).catch(() => problems.push('[village] clicking the child did not walk there and talk'));
+  await page.waitForTimeout(400);
+  await shot(page, '19b-village-talk');
+  const said = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).c.hintsSeen as string[]);
+  if (!said.includes('talk:child-first-win')) problems.push(`[village] the child did not tell of the first win (heard: ${said.join(', ')})`);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  if (await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).speaking)) problems.push('[village] Enter did not end the talk');
   await page.keyboard.press('Enter');
   await waitScene(page, 'Forge');
   await page.keyboard.press('Enter');
@@ -573,11 +595,55 @@ try {
     console.log(`Duel against ${id}`);
     page = await open(`scene=duel&challenger=${id}&origin=1`, 'Duel');
     await page.waitForTimeout(1500);
+    if (id === 'joukahainen') await shot(page, '21-duel-joukahainen-opening');
+    await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).begin());
     await hoverGame(page, 300, 300);
     await page.waitForTimeout(200);
     await shot(page, `21-duel-${id}`);
     await closePage(page);
   }
+
+  console.log('A lost duel ends the campaign');
+  page = await open('scene=board', 'Board');
+  await page.waitForTimeout(300);
+  await scene('s.autoStory = true');
+  await page.evaluate(() => {
+    const s = window.__game!.engine.scenes.top as AnyScene;
+    while (!s.journey.moonOver) s.skipDay();
+  });
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Village');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Forge');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Duel');
+  for (let i = 0; i < 30; i++) {
+    await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).idle === true, null, { timeout: 20000 });
+    const over = await page.evaluate(() => {
+      const s = window.__game!.engine.scenes.top as AnyScene;
+      if (s.duel.outcome !== 'ongoing') return true;
+      s.duel.hero.hp = 1;
+      s.duel.foe.hp = 999;
+      s.autoplayRound();
+      return false;
+    });
+    if (over) break;
+  }
+  await page.waitForTimeout(500);
+  await shot(page, '26a-duel-lost');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Visit').catch(() => problems.push('[fall] a lost duel did not lead to the fall'));
+  for (let i = 0; i < 2; i++) {
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Enter');
+  }
+  await page.waitForTimeout(300);
+  await shot(page, '26b-fall');
+  await page.keyboard.press('Enter');
+  await waitScene(page, 'Title').catch(() => problems.push('[fall] the fall did not end at the title'));
+  if (await page.evaluate(() => localStorage.getItem('songs-of-origin:campaign'))) problems.push('[fall] the save was not cleared after the fall');
+  await closePage(page);
 
   console.log('Title with a saved campaign: Continue');
   page = await open('', 'Title');

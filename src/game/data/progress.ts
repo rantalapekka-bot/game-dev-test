@@ -36,7 +36,7 @@ export const BUILDINGS: BuildingDef[] = [
     name: 'Sauna',
     startLevel: 0,
     levels: [
-      { cost: { wood: 4 }, text: "Heals Hiillos's wounds between moons." },
+      { cost: { wood: 4 }, text: 'Hiillos steams before every duel: +5 vitality.' },
       { cost: { wood: 5, iron: 2 }, text: '+1 breath on the first round of each duel.' },
     ],
   },
@@ -120,11 +120,10 @@ export const GROWTH = {
   levels: [0, 10, 25, 45, 70, 100, 135, 175, 220],
   /** XP for a duel. */
   winXp: 15,
-  lossXp: 6,
   /** XP from feeding Hiillos at the hearth, per unit. */
   feast: { food: 1, honey: 3 } as Partial<Record<Resource, number>>,
-  /** A lost duel wounds Hiillos: this much less vitality in the next duel, unless the sauna heals it. */
-  wound: 15,
+  /** Vitality the sauna gives Hiillos in every duel (it healed wounds until a lost duel came to end the campaign). */
+  saunaVitality: 5,
   /** How much stronger the challengers grow each moon: vitality, and since the v0.7 playtest ("they do seem somewhat easy
    * still"; strong decks won with 40+ of 55 vitality left), their attacks too. */
   moonScale: 0.3,

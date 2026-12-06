@@ -6,12 +6,16 @@ import type { Stock } from '../systems/journey';
  * human chose: Väinämöinen foretells them in the prologue (he knows because Väinölä stole the Sampo, which Act II
  * reveals), and a village elder reads each moon's omen in the bonfire and reacts to how the last moon went.
  */
-export type Speaker = 'vainamoinen' | 'elder';
+export type Speaker = 'vainamoinen' | 'elder' | 'child' | 'hunter' | 'fisher';
 
-export const SPEAKERS: Record<Speaker, { name: string; face: 'vainamoinenFace' | 'elderFace' }> = {
+export const SPEAKERS: Record<Speaker, { name: string; face: 'vainamoinenFace' | 'elderFace' | 'childFace' | 'cavemanFace' | 'oldManFace'; label?: string }> = {
   vainamoinen: { name: 'Väinämöinen', face: 'vainamoinenFace' },
   // The elder's name is the AI's draft.
   elder: { name: 'Old Hilja', face: 'elderFace' },
+  // Väinölä's villagers (data/talk.ts), named by what they do: the AI's draft.
+  child: { name: 'A child', face: 'childFace', label: 'Child' },
+  hunter: { name: 'The hunter', face: 'cavemanFace', label: 'Hunter' },
+  fisher: { name: 'The old fisher', face: 'oldManFace', label: 'Fisher' },
 };
 
 /** A page of told story: narration, then a quote set apart (speech, a verse, an origin), then a quieter note. */
@@ -108,6 +112,19 @@ export const FINDS: readonly FindDef[] = [
   { id: 'stone', text: "A hearthstone, still warm from someone's fire. You hold it close, and the cold lets go of you.", warmth: 100 },
   { id: 'tracks', text: 'Old ski tracks lead off into the dark and end. You find a dropped bundle: kindling, and smoked fish.', gives: { wood: 2, food: 2 } },
   { id: 'offering', text: 'A birch-bark box left as an offering, with dried fish and a honeycomb inside. The spirits will not mind sharing.', gives: { food: 2, honey: 1 } },
+];
+
+/**
+ * Finds in the land east of the old dark, which opens as challengers are beaten: the way to Tuonela, the land of the
+ * dead (the human's v0.8 storytelling: story in the land, about Tuoni's river and the dead). Worth what FINDS are.
+ */
+export const EAST_FINDS: readonly FindDef[] = [
+  { id: 'grave-boat', text: 'A little boat of birch bark, frozen into the reeds: the kind the old folk sent the dead off in. It still holds smoked fish for the journey.', gives: { food: 3 } },
+  { id: 'stepping-stones', text: 'Black stones laid across the bog, a path for feet that weigh nothing. Under the last one lies an axe-head and a lump of bog iron.', gives: { iron: 2, wood: 1 } },
+  { id: 'karsikko', text: 'A pine with marks cut into its bark, one under the other, one for each of the dead of a house that is gone. The newest is not finished. Dry branches lie at its foot.', gives: { wood: 3, food: 1 } },
+  { id: 'mourners', text: "The ashes of a mourners' fire, and a dish of honey left for someone who is not coming back. You take a little, and say their name for them, whoever they were.", gives: { honey: 2 } },
+  { id: 'feather', text: 'A black feather as long as your arm lies across the snow, warm as a hand. The swan of Tuonela passed this way, singing.', warmth: 100 },
+  { id: 'river-sound', text: "Under the ice you hear a river that isn't on any map, running east. Someone left a net here and ran. It is full.", gives: { food: 2, iron: 1 } },
 ];
 
 /**
@@ -211,6 +228,16 @@ export const VIPUNEN_BELLY: readonly StoryPage[] = [
 const SAMPO_VISION =
   '"I see a boat," Old Hilja says slowly. "Three men rowing south, fast, with something bright in the stern: a mill with a lid of many colours. A storm, and a great bird over the sea, and the bright thing breaking."';
 const SAMPO_TURN = '"Those were our men in that boat," she says at last. "Väinämöinen was at the oar." Nobody at the fire says anything for a long time.';
+
+/** Hiillos falls, and the campaign ends (the human's call: a lost duel ends the run). The AI's draft. */
+export function fireGoesOut(challenger: string, moon: number): string[] {
+  const held = moon <= 1 ? 'Väinölä held for one moon.' : `Väinölä held for ${moon} moons.`;
+  return [
+    `${challenger} stands at the singing stone, and Hiillos does not get up. ${held}`,
+    'They carry Hiillos home through the snow. The cold, which never touched them before, has found them at last.',
+    '"The fire is going out," Old Hilja says, and does not try to save it. "It will be lit again, by someone. Remember what you learned out there. The land remembers too."',
+  ];
+}
 
 export function fireSpeaks(wins: number, heardVipunen: boolean): string[] {
   const tally = [

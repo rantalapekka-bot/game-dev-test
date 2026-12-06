@@ -16,8 +16,8 @@ import {
   type Recipe,
   type Resource,
 } from '../data/cards';
-import { CAIRNS, generateBoard, openWidth, Terrain, type BoardMap, type Site } from '../world/mapgen';
-import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, elderGreeting, FINDS, HIILLOS_VERSES, VIPUNEN_BELLY, type Speaker } from '../data/story';
+import { CAIRNS, generateBoard, MAP_SIZE, openWidth, Terrain, type BoardMap, type Site } from '../world/mapgen';
+import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, EAST_FINDS, elderGreeting, FINDS, HIILLOS_VERSES, VIPUNEN_BELLY, type Speaker } from '../data/story';
 import { GEAR_SLOTS, gearById } from '../data/gear';
 import { awayFromCamp, spawnThreats, type Threat } from './explore';
 import { takeGear, unfoundGear, type OwnedGear, type WornGear } from './gear';
@@ -506,7 +506,8 @@ function search(j: Journey, site: Site): JourneyMsg[] {
     case 'find': {
       const gear = findGear(j);
       if (gear) return gear;
-      const f = j.rng.pick(FINDS);
+      // East of where the dark stood at first, the land of the dead is closer (story.ts).
+      const f = j.rng.pick(site.pos.x >= MAP_SIZE.open ? EAST_FINDS : FINDS);
       const got = Object.entries(f.gives ?? {}).map(([r, n]) => `${addToPack(j, r as Resource, n)} ${r}`);
       if (f.warmth) j.warmth = Math.max(j.warmth, Math.min(j.maxWarmth, j.warmth + f.warmth));
       const full = f.gives && got.every((g) => g.startsWith('0 ')) ? ' Your pack is full, so you leave it.' : '';

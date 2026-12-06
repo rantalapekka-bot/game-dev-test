@@ -6,6 +6,8 @@ import { Rng } from '../engine/rng';
 import { bakeVillageGround, Dir, drawBonfire, drawCharacter } from './art';
 import type { ImageKey } from './assets';
 import type { BuildingId } from './data/progress';
+import { SPEAKERS } from './data/story';
+import { VILLAGER_IDS, type VillagerId } from './data/talk';
 import { PAL } from './palette';
 import { WalkMap, type Facing, type Point, type VillageWalker } from './villageWalk';
 
@@ -109,10 +111,20 @@ export const ENTRANCE: Point = { x: 310, y: 290 };
 export const ARRIVE: Point = { x: 310, y: 246 };
 /** Seconds a new piece takes to rise out of the snow. */
 const RISE = 0.7;
-const WALKERS: ImageKey[] = ['hunter', 'child', 'oldMan', 'hunter'];
+/** Villagers who only walk about, more as the village grows (the ones to talk to stand still, below). */
+const WALKERS: ImageKey[] = ['villager', 'woman', 'villager3'];
+/**
+ * The villagers to talk to (data/talk.ts): where each stands (feet), which way they face, and where the apprentice
+ * stands to talk to them. The child by the fire, the hunter by the way out, the old fisher at the pond.
+ */
+export const VILLAGERS: Record<VillagerId, { sheet: ImageKey; at: Point; dir: Dir; stand: Point }> = {
+  child: { sheet: 'child', at: { x: 266, y: 222 }, dir: Dir.Down, stand: { x: 266, y: 240 } },
+  hunter: { sheet: 'caveman', at: { x: 378, y: 256 }, dir: Dir.Left, stand: { x: 362, y: 262 } },
+  fisher: { sheet: 'oldMan', at: { x: 540, y: 192 }, dir: Dir.Down, stand: { x: 522, y: 186 } },
+};
 
 /** A place in Väinölä the apprentice can go to: a building, or someone to talk to. */
-export type PlaceId = BuildingId | 'hall' | 'elder' | 'hiillos' | 'hilja' | 'stone';
+export type PlaceId = BuildingId | 'hall' | 'elder' | 'hiillos' | 'hilja' | 'stone' | VillagerId;
 
 export interface Place {
   id: PlaceId;
@@ -141,10 +153,16 @@ export const PLACES: readonly Place[] = [
   { id: 'hiillos', name: 'Hiillos', hit: rect(HIILLOS.x - 2, HIILLOS.y - 4, 20, 24), stand: { x: 340, y: 200 } },
   { id: 'hilja', name: 'Old Hilja', hit: rect(HILJA.x - 2, HILJA.y - 4, 20, 24), stand: { x: 276, y: 200 } },
   { id: 'stone', name: 'The singing stone', hit: rect(STONE.x, STONE.y, STONE.w, STONE.h), stand: { x: 112, y: 254 } },
+  ...VILLAGER_IDS.map((id) => ({ id, name: SPEAKERS[id].name, hit: rect(VILLAGERS[id].at.x - 10, VILLAGERS[id].at.y - 18, 20, 24), stand: VILLAGERS[id].stand })),
   ...(Object.entries(SLOTS) as [BuildingId, Slot][]).map(([id, s]) => ({ id, name: BUILDING_NAMES[id], hit: slotBounds(s), stand: s.door })),
 ];
 
 export const placeById = (id: PlaceId): Place => PLACES.find((p) => p.id === id)!;
+
+/** Someone to talk to, not a building. */
+export const isPerson = (id: PlaceId): boolean => id === 'hiillos' || id === 'hilja' || (VILLAGER_IDS as readonly string[]).includes(id);
+
+export const isVillager = (id: PlaceId): id is VillagerId => (VILLAGER_IDS as readonly string[]).includes(id);
 
 /** The feet-level part of a piece that can't be walked through. */
 const footprint = (p: { x: number; y: number; w: number; h: number }): Rect => {
@@ -168,6 +186,7 @@ export function blocks(levels: Levels): Rect[] {
     footprint(HALL),
     footprint(ELDER),
     rect(STONE.x + 6, STONE.y + 12, STONE.w - 12, 22),
+    ...VILLAGER_IDS.map((id) => rect(VILLAGERS[id].at.x - 5, VILLAGERS[id].at.y - 4, 10, 6)),
   ];
   for (const [id, s] of Object.entries(SLOTS) as [BuildingId, Slot][])
     s.levels.forEach((pieces, i) => {
@@ -216,7 +235,7 @@ export class VillageView {
   /** How many villagers walk about: more as the village grows. */
   static walkers(levels: Levels): number {
     const total = Object.values(levels).reduce((a, b) => a + b, 0);
-    return Math.min(WALKERS.length, 1 + Math.floor(Math.max(0, total - 1) / 2));
+    return Math.min(WALKERS.length, Math.floor(Math.max(0, total - 1) / 2));
   }
 
   /** What can be clicked for a place: a building's plot and what stands on it so far. */
@@ -227,7 +246,7 @@ export class VillageView {
   /** The place under a point (screen coordinates, with the view drawn at ox, oy). People first, as they're small. */
   placeAt(mx: number, my: number, ox: number, oy: number, levels: Levels): Place | null {
     const at = (p: Place) => pointInRect(mx - ox, my - oy, VillageView.hit(p, levels));
-    return PLACES.find((p) => (p.id === 'hiillos' || p.id === 'hilja') && at(p)) ?? PLACES.find(at) ?? null;
+    return PLACES.find((p) => isPerson(p.id) && at(p)) ?? PLACES.find(at) ?? null;
   }
 
   update(dt: number, levels: Levels): void {
@@ -269,7 +288,7 @@ export class VillageView {
 
   /** Somewhere a villager might go: near the fire, the longhouse, Hilja's hut, or a building that stands. */
   private spot(levels: Levels): Point {
-    const spots: Point[] = [placeById('hall').stand, placeById('elder').stand, { x: 262, y: 214 }, { x: 356, y: 214 }, { x: 310, y: 224 }, { x: 390, y: 160 }];
+    const spots: Point[] = [placeById('hall').stand, placeById('elder').stand, { x: 248, y: 200 }, { x: 356, y: 214 }, { x: 310, y: 224 }, { x: 390, y: 160 }];
     for (const [id, s] of Object.entries(SLOTS) as [BuildingId, Slot][]) if (levels[id] > 0) spots.push(s.door);
     const p = this.rng.pick(spots);
     return { x: p.x + this.rng.int(-6, 6), y: p.y + this.rng.int(-4, 4) };
@@ -325,6 +344,10 @@ export class VillageView {
     draws.push({ base: BONFIRE.y, draw: () => drawBonfire(g, BONFIRE.x, BONFIRE.y, this.time, true) });
     draws.push({ base: HILJA.y + 16, draw: () => drawCharacter(g, assets.image('elder'), HILJA.x, HILJA.y, Dir.Right) });
     draws.push({ base: HIILLOS.y + 16, draw: () => drawCharacter(g, assets.image('hiillos'), HIILLOS.x, HIILLOS.y, Dir.Left) });
+    for (const id of VILLAGER_IDS) {
+      const v = VILLAGERS[id];
+      draws.push({ base: v.at.y, draw: () => drawCharacter(g, assets.image(v.sheet), v.at.x - 8, v.at.y - 14, v.dir) });
+    }
     for (const w of this.walkers)
       draws.push({ base: w.y, draw: () => drawCharacter(g, assets.image(w.sheet), Math.round(w.x) - 8, Math.round(w.y) - 14, w.dir, { walkFrame: w.moving ? Math.floor(this.time * 6) : 0 }) });
     draws.push({

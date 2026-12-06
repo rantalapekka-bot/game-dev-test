@@ -5,6 +5,7 @@ import { Scene } from '../../engine/scene';
 import type { ImageKey } from '../assets';
 import { Dir, drawCardArt, drawCharacter, drawNightSky, drawSite, drawWinterGround, FOE_SPRITES } from '../art';
 import { cardById, HERO, type CardDef, type FoeMove } from '../data/cards';
+import { CHALLENGER_TALK } from '../data/talk';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
@@ -103,6 +104,8 @@ export class DuelScene extends Scene {
   }
 
   private rewardLines: string[] | null = null;
+  /** The challenger's arrival, said before the first card (data/talk.ts). */
+  private opening = true;
 
   override enter(): void {
     const { state, events } = startDuel(this.input, this.seed);
@@ -138,6 +141,7 @@ export class DuelScene extends Scene {
 
   /** For the automated playtest: play a round with the simple auto-player. */
   autoplayRound(): void {
+    this.opening = false;
     this.enqueue('auto', [...autoPlayRound(this.state), ...endRound(this.state)]);
   }
 
@@ -270,6 +274,7 @@ export class DuelScene extends Scene {
     }
 
     this.updatePanels();
+    if (this.opening) return this.updateOpening();
     if (this.state.outcome !== 'ongoing') {
       if (this.idle) this.updateResult();
       return;
@@ -427,21 +432,53 @@ export class DuelScene extends Scene {
     }
   }
 
+  /** For the automated playtest: past the challenger's arrival, to the cards. */
+  begin(): void {
+    this.opening = false;
+  }
+
+  /** The challenger arrives at the singing stone and speaks (or, the beasts, is seen), before the first card. */
+  private updateOpening(): void {
+    const { ui, gfx, input } = this.engine;
+    const foe = this.state.challenger;
+    const text = CHALLENGER_TALK[foe.id]?.before ?? foe.description;
+    const w = 340;
+    const h = gfx.font.metrics.blockHeight(gfx.font.wrap(text, w - 24).length) + 64;
+    const r = rect(320 - w / 2, 118, w, h);
+    ui.panel(r, { title: `${foe.name} comes to the stone` });
+    ui.draw((g) => g.text(text, r.x + 12, r.y + 24, { color: text.startsWith('"') ? PAL.gold : PAL.white, maxWidth: w - 24, shadow: PAL.void }));
+    if (ui.button('duel:begin', rect(r.x + w / 2 - 60, r.y + h - 26, 120, 18), 'Sing!', { hotkey: 'confirm' }) || input.pressed('interact')) {
+      this.sfx.click();
+      this.opening = false;
+      playLog.event('duel.begin', { challenger: foe.id });
+    }
+  }
+
   private updateResult(): void {
     const { ui } = this.engine;
     const won = this.state.outcome === 'won';
     this.rewardLines ??= this.reward?.(won ? 'won' : 'lost') ?? [];
-    const r = rect(170, 80, 300, 110 + this.rewardLines.length * 16);
-    ui.panel(r, { title: won ? 'Victory' : 'Defeat' });
     const name = this.state.challenger.name;
-    const text = won
-      ? `${name} is driven back into the dark. Hiillos stands with ${this.state.hero.hp} vitality left after ${this.state.round} rounds.`
-      : `Hiillos falls. ${name} goes on into the land, and the village pays for it.`;
-    const extra = this.rewardLines;
+    const said = CHALLENGER_TALK[this.state.challenger.id];
+    // What the challenger says (or does) as the duel ends, then the plain facts, then the campaign's lines.
+    const lines: { text: string; color: string }[] = [
+      ...(said ? [{ text: won ? said.beaten : said.victorious, color: PAL.white }] : []),
+      won
+        ? { text: `${name} is driven back into the dark. Hiillos stands with ${this.state.hero.hp} vitality left after ${this.state.round} rounds.`, color: PAL.gold }
+        : { text: `Hiillos falls. ${name} goes on into the land, and the village pays for it.`, color: PAL.dim },
+      ...this.rewardLines.map((text) => ({ text, color: PAL.white })),
+    ];
+    const font = this.engine.gfx.font;
+    const w = 340;
+    const height = (s: string) => font.metrics.blockHeight(font.wrap(s, w - 24).length);
+    const r = rect(320 - w / 2, 60, w, lines.reduce((sum, l) => sum + height(l.text) + 8, 0) + 62);
+    ui.panel(r, { title: won ? 'Victory' : 'Defeat' });
     ui.draw((g) => {
       let y = r.y + 24;
-      y += g.text(text, r.x + r.w / 2, y, { color: won ? PAL.gold : PAL.dim, align: 'center', maxWidth: r.w - 24, shadow: PAL.void }) + 8;
-      for (const l of extra) y += g.text(l, r.x + r.w / 2, y, { color: PAL.white, align: 'center', maxWidth: r.w - 24, shadow: PAL.void }) + 4;
+      for (const l of lines) {
+        g.text(l.text, r.x + r.w / 2, y, { color: l.color, align: 'center', maxWidth: r.w - 24, shadow: PAL.void });
+        y += height(l.text) + 8;
+      }
     });
     if (ui.button('continue', rect(r.x + r.w / 2 - 60, r.y + r.h - 28, 120, 20), 'Continue', { hotkey: 'confirm' })) {
       this.sfx.click();

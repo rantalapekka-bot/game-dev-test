@@ -159,7 +159,7 @@ export class BoardScene extends Scene {
       moon: journey.moon,
       challenger: journey.challenger.id,
       buildings: { ...c.buildings },
-      hiillos: { xp: c.hiillos.xp, talents: [...c.hiillos.talents], wounded: c.hiillos.wounded },
+      hiillos: { xp: c.hiillos.xp, talents: [...c.hiillos.talents] },
       village: [m.village.x, m.village.y],
       cairns: sites('cairn'),
       fires: sites('fire'),

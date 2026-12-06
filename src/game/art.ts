@@ -220,7 +220,7 @@ export const FOE_SPRITES: Record<string, { image: ImageKey; face: ImageKey; fram
   'pike-mother': { image: 'pike', face: 'pikeFace', frameW: 16, frameH: 16, frames: 4, fps: 4, scale: 5, flip: false, col: 2 },
   serpent: { image: 'serpent', face: 'serpentFace', frameW: 16, frameH: 16, frames: 4, fps: 4, scale: 5, flip: false, col: 2 },
   hounds: { image: 'hounds', face: 'houndsFace', frameW: 18, frameH: 17, frames: 2, fps: 3, scale: 3, flip: true, pack: true },
-  joukahainen: { image: 'hunter', face: 'joukahainenFace', frameW: 16, frameH: 16, frames: 4, fps: 3, scale: 4, flip: false, col: 2 },
+  joukahainen: { image: 'joukahainen', face: 'joukahainenFace', frameW: 16, frameH: 16, frames: 4, fps: 3, scale: 4, flip: false, col: 2 },
   fevers: { image: 'fevers', face: 'feversFace', frameW: 16, frameH: 16, frames: 4, fps: 6, scale: 3, flip: false, col: 2, pack: true },
   'iku-turso': { image: 'turso', face: 'tursoFace', frameW: 76, frameH: 79, frames: 4, fps: 5, scale: 2, flip: false },
   kalma: { image: 'kalma', face: 'kalmaFace', frameW: 16, frameH: 16, frames: 4, fps: 3, scale: 4, flip: false, col: 2 },

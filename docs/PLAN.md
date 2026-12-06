@@ -235,11 +235,25 @@ Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to 
      of the grave), **the Swan of Tuonela** (our own art, derived like the elk) and **Tuonen tytti** (the ferrywoman).
    - Act I gains three: **the Pike's Mother** (risen to avenge the great pike, see plot.md), **Syöjätär's Serpent**
      and **Hiisi's Hounds**.
-5. [ ] **Hope**, the lose condition
-6. [ ] More sound effects, and more variety in the music (the human's idea), added along the way
-- [ ] Storytelling throughout: apply the research notes in the
-      [devlog](devlog/2026-12-06-seventh-playtest.md) (characters with a reason say things; show it in the world; let
-      the village react to how the moons went; unique lines for milestones)
+5. [x] ~~**Hope**, the lose condition~~ **Skipped** (the human, 2026-12-06: "Hope seems kinda redundant. This is a
+   roguelike game with multiple playthroughs"). Instead, **a lost duel ends the run**, and the run is won when every
+   act is done. A loss shows "The fire goes out" and returns to the title; the lore book keeps what was found. Wounds
+   are gone, and the sauna's first level now gives +5 vitality. Hope may come back with Act III if it is needed.
+6. [ ] More sound effects, and more variety in the music (the human's idea), added along the way. A background agent
+   shortlisted sources (the unused Ninja Adventure audio first, then Kenney's CC0 packs and a few CC-BY music packs),
+   waiting for the human's choice.
+- [x] Storytelling throughout (the human chose all four of the research notes' ideas,
+      [devlog](devlog/2026-12-06-seventh-playtest.md)):
+   - **Villagers to talk to:** a child by the fire, the hunter by the way out and the old fisher at the pond. Each
+     has news to tell once (a milestone, marked with "!") and everyday lines in turn ([data/talk.ts](../src/game/data/talk.ts)).
+   - **Milestone lines** through the villagers: the first win, three wins, the first verse, the first ember, Act II,
+     Vipunen's barrow found and woken, the bigger forge, gear, the sauna, and the Pike's Mother and Iku-Turso.
+   - **Challengers speak:** a line as each comes to the stone, and another when beaten or victorious. Beaten
+     Joukahainen trades a word to be let go.
+   - **Story in the land:** finds in the land east of where the dark stood at first tell of the way to Tuonela
+     (a grave boat, stepping stones, a karsikko pine, a mourners' fire, the swan's feather, the river under the ice).
+- [x] A credits screen on the title (and in the README), tested against ASSETS.md
+- [x] An install guide for new players in the README
 
 ## Roadmap to v0.9 (decided 2026-12-06)
 **Goal (the human's):** v0.9 is a **full playable session with most of the core features**. Every build adds new

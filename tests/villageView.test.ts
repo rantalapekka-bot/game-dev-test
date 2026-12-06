@@ -7,12 +7,12 @@ const BARE: Levels = { smithy: 1, sauna: 0, skis: 0, lookout: 0 };
 const FULL: Levels = { smithy: 2, sauna: 2, skis: 2, lookout: 2 };
 
 describe('the drawn village', () => {
-  it('has more villagers walking about as Väinölä grows', () => {
+  it('has more villagers walking about as Väinölä grows (besides the three who stand and talk)', () => {
     const start = VillageView.walkers(BARE);
     const grown = VillageView.walkers(FULL);
-    expect(start).toBe(1);
+    expect(start).toBe(0);
     expect(grown).toBeGreaterThan(start);
-    expect(grown).toBeLessThanOrEqual(4);
+    expect(grown).toBeLessThanOrEqual(3);
   });
 
   it('every place can be walked to from the way in, however far the village is built', () => {

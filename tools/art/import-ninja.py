@@ -34,14 +34,21 @@ FILES = [
     'Actor/Character/OldWoman/Faceset.png',
     # Väinölä's villagers in the drawn village (Old Hilja is the OldWoman).
     'Actor/Character/OldWoman/SpriteSheet.png',
-    'Actor/Character/Hunter/SpriteSheet.png',
     'Actor/Character/Child/SpriteSheet.png',
+    'Actor/Character/Child/Faceset.png',
+    'Actor/Character/Caveman/SpriteSheet.png',
+    'Actor/Character/Caveman/Faceset.png',
     'Actor/Character/OldMan/SpriteSheet.png',
+    'Actor/Character/OldMan/Faceset.png',
+    'Actor/Character/Villager/SpriteSheet.png',
+    'Actor/Character/Woman/SpriteSheet.png',
+    'Actor/Character/Villager3/SpriteSheet.png',
     'Actor/Animal/Hyena/SpriteSheet.png',
     'Actor/Animal/Hyena/Faceset.png',
     'Actor/Boss/GiantSpirit/Idle.png',
     'Actor/Boss/GiantSpirit/Faceset.png',
-    # Act I's other three challengers and Act II's (Joukahainen is the Hunter above).
+    # Act I's other three challengers and Act II's (Joukahainen is the Hunter).
+    'Actor/Character/Hunter/SpriteSheet.png',
     'Actor/Character/Hunter/Faceset.png',
     'Actor/Monster/Fish/SpriteSheet.png',
     'Actor/Monster/Fish/Faceset.png',

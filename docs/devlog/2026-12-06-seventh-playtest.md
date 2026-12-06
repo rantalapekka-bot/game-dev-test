@@ -194,3 +194,34 @@ The human: "lets move on to act 2: moons 4-6". Built in one pass, then tuned wit
     relying on luck.
   - The playtest's searches failed on the new map for the same reason: an ember on a forest node, so E gathered
     instead of searching. Also, two story boxes were open at moon 4 and the script closed one.
+
+## Hope skipped, a loss ends the run, and the story told by people (step 5)
+- **The human cut a planned feature, and the game is simpler for it.** Hope was the planned lose condition. The human:
+  "Hope seems kinda redundant. This is a roguelike game with multiple playthroughs to unlock everything... lost if
+  Hiillos loses straight up? That would be simple to follow and understand."
+  - The AI had specified Hope and planned it as step 5 without asking whether the game needed a second resource. The
+    human questioned it, and that was the better call. Worth recording: the AI kept building what the plan said,
+    and the human checked whether the plan still made sense.
+  - Now a lost duel ends the campaign ("The fire goes out"), and wounds are gone. The sauna's first level, which used
+    to heal wounds, now gives +5 vitality.
+  - At the simulated win rates (about 80% a duel), roughly 1 run in 4 reaches the end of Act II. The human accepted
+    this for a roguelike. The automated playtest now makes its duels sure wins and tests the fall on its own.
+- **The storytelling.** The human chose all four ideas from the research notes.
+  - **Villagers.** Three villagers stand in Väinölä: a child, the hunter and the old fisher. Each has news, said once
+    and marked with "!", that reacts to the campaign: the first win, Vipunen, the forge, and the challenger at hand.
+    Between news they have everyday lines. The child carries the wonder, the hunter the land, and the fisher the old
+    songs and the heroes' guilt (hints toward Act II's Sampo reveal).
+  - **Challengers.** Each challenger speaks or is described as it comes to the stone, and again when it is beaten or
+    wins. Joukahainen bargains with a word, as in the Kalevala.
+  - **Finds.** Finds in the land beyond where the dark first stood tell of the way to Tuonela.
+  - **Milestones.** These go through the villagers rather than a separate system.
+  - All of these texts are the AI's drafts.
+- **A sprite clash fixed.** Joukahainen (the pack's Hunter) was also walking around the village as a villager. The
+  village hunter is now the pack's Caveman, and the walkers who only stroll are new pack characters.
+- **Credits.** The human asked for credits for the art and music. There is now a Credits screen on the title and a
+  section in the README. A test fails if a pack in ASSETS.md is missing from the credits. This was a gap: the
+  asset-sourcing skill says CC-BY credits go "in the in-game credits", but the game had no credits screen. All our
+  assets are CC0 so far, so no license was broken.
+- **The README** now has an install guide for people who don't program, ahead of the friends' playtest.
+- **Sound research.** A background agent shortlisted audio sources while the story work went on. The human picks
+  before anything is downloaded (the asset-sourcing workflow).

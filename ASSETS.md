@@ -27,6 +27,8 @@ These need no license entry, but are listed so it's always clear what is origina
 | Kantele music, wind, footsteps, word chimes | `src/game/music.ts`, `src/game/sfx.ts`, `src/engine/audio.ts` | Generated at runtime (Karplus–Strong plucked string, filtered noise, synth) |
 
 ## Attribution text
-Credits shown in-game and required by the CC-BY licenses go here, then get copied into the game's credits screen.
+Credits shown in-game and required by the CC-BY licenses go here, then get copied into the game's credits screen
+(`src/game/data/credits.ts`, under Credits on the title screen) and the README. `tests/credits.test.ts` fails if a pack in
+the table above is missing from the in-game credits.
 
 - Art, music and sound effects: **Ninja Adventure Asset Pack** by Pixel-boy and AAA (CC0). Not required, but credited because the authors ask nicely.

@@ -6,6 +6,7 @@ import {
   canLearn,
   challengerOf,
   duelInput,
+  fallen,
   feast,
   finishMoon,
   firstTime,
@@ -19,7 +20,8 @@ import {
   vitality,
 } from '../src/game/systems/campaign';
 import { effectAmount, endRound, foeAttackAmount, playCard, startDuel } from '../src/game/systems/duel';
-import { HIILLOS_VERSES } from '../src/game/data/story';
+import { EAST_FINDS, FINDS, HIILLOS_VERSES } from '../src/game/data/story';
+import { MAP_SIZE } from '../src/game/world/mapgen';
 import { doAction, JOURNEY, newJourney, type Journey } from '../src/game/systems/journey';
 
 /** Stand on the moon's ember site and take its verse. */
@@ -65,8 +67,8 @@ describe('campaign', () => {
     expect(first.speaker).toBe('elder');
     expect(first.quote).toContain(`${JOURNEY.days} days`);
     expect(first.note).not.toContain('map');
-    finishMoon(c, 'lost');
-    expect(newJourney(c.seed, undefined, moonSetup(c)).messages[0]!.text).toContain('carried home');
+    finishMoon(c, 'won');
+    expect(newJourney(c.seed, undefined, moonSetup(c)).messages[0]!.text).toContain('sang half the night');
   });
 
   it("an ember site each moon gives a verse of Hiillos's origin, with a bonus for good", () => {
@@ -109,6 +111,27 @@ describe('campaign', () => {
       if (items) expect(msg!.text).toMatch(/\(\+\d/);
       expect(f.searched).toBe(true);
     }
+  });
+
+  it('out east, where the dark stood at first, the finds tell of the way to Tuonela', () => {
+    const c = newCampaign('east-finds');
+    for (let i = 0; i < 3; i++) finishMoon(c, 'won');
+    const { journey: j } = newJourney(c.seed, undefined, moonSetup(c));
+    const east = j.map.sites.filter((s) => s.kind === 'find' && s.pos.x >= MAP_SIZE.open);
+    const west = j.map.sites.filter((s) => s.kind === 'find' && s.pos.x < MAP_SIZE.open);
+    expect(east.length).toBeGreaterThan(0);
+    const said = (sites: typeof east) =>
+      sites.flatMap((f) => {
+        j.pos = { ...f.pos };
+        j.pack = { wood: 0, food: 0, iron: 0, honey: 0 };
+        return doAction(j, 'search').map((m) => m.text);
+      });
+    const from = (texts: string[], pool: readonly { text: string }[]) => texts.filter((t) => pool.some((f) => t.startsWith(f.text))).length;
+    const e = said(east);
+    const w = said(west);
+    expect(from(e, EAST_FINDS)).toBeGreaterThan(0);
+    expect(from(e, FINDS)).toBe(0);
+    expect(from(w, EAST_FINDS)).toBe(0);
   });
 
   it('draws three challengers from each act\'s pool of six, in a seeded order, and honours a chosen first one', () => {
@@ -180,17 +203,27 @@ describe('campaign', () => {
     expect(heroMods(c).strikeBonus).toBe(1);
   });
 
-  it('a lost duel wounds Hiillos unless the village has a sauna, and the moon moves on', () => {
-    const c = newCampaign('wound');
-    const lines = finishMoon(c, 'lost');
+  it('a lost duel ends the campaign; a won one moves on, and the sauna steams Hiillos for every duel', () => {
+    const lost = newCampaign('fall');
+    expect(finishMoon(lost, 'lost')).toEqual([]);
+    expect(fallen(lost)).toBe(true);
+    expect(lost.moon).toBe(1);
+    const c = newCampaign('win');
+    expect(finishMoon(c, 'won').join(' ')).toContain(`${GROWTH.winXp} XP`);
+    expect(fallen(c)).toBe(false);
     expect(c.moon).toBe(2);
-    expect(c.hiillos.wounded).toBe(true);
-    expect(vitality(c)).toBe(HERO.vitality - GROWTH.wound);
-    expect(lines.join(' ')).toContain('wounded');
     c.home.wood = 4;
     build(c, 'sauna');
-    expect(c.hiillos.wounded).toBe(false);
-    expect(c.hiillos.xp).toBe(GROWTH.lossXp);
+    expect(vitality(c)).toBe(HERO.vitality + GROWTH.saunaVitality);
+  });
+
+  it('Joukahainen, beaten, trades a word', () => {
+    const c = newCampaign('jouka', 'joukahainen');
+    c.moon = 4;
+    expect(challengerOf(c).id).toBe('joukahainen');
+    const lines = finishMoon(c, 'won');
+    expect(c.words).toHaveLength(1);
+    expect(lines.join(' ')).toContain(c.words[0]!);
   });
 
   it('challengers grow stronger with the moons', () => {

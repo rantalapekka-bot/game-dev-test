@@ -5,6 +5,8 @@ import { drawGearIcon, drawIcon, drawNightSky, type IconKey } from '../art';
 import { RESOURCES, type Resource } from '../data/cards';
 import { GEAR, GEAR_SLOTS, GEAR_TOP_SMITHY, type GearDef } from '../data/gear';
 import { BRANCHES, BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId } from '../data/progress';
+import { SPEAKERS } from '../data/story';
+import { VILLAGER_IDS, hasNews, talk, type VillagerId } from '../data/talk';
 import { lore, unread } from '../lore';
 import { Kantele } from '../music';
 import { PAL } from '../palette';
@@ -16,22 +18,25 @@ import {
   canBuild,
   canUpgrade,
   feast,
+  heard,
   learn,
   levelOf,
   nextGearLevel,
   nextLevel,
   talentPoints,
+  talkState,
   upgradeGear,
   wear,
   type Campaign,
   type Cost,
 } from '../systems/campaign';
 import type { Journey } from '../systems/journey';
-import { ARRIVE, ENTRANCE, PLACES, placeById, VIEW, VillageView, type PlaceId } from '../villageView';
+import { ARRIVE, ENTRANCE, isPerson, isVillager, PLACES, placeById, VIEW, VillageView, type PlaceId } from '../villageView';
 import { VillageWalker } from '../villageWalk';
 import { ForgeScene } from './ForgeScene';
 import { HiillosPanel } from './hiillosPanel';
 import { LoreScene } from './LoreScene';
+import { drawStory, storyLayout, type StoryText } from './storyBox';
 
 /** Where the drawn village sits on the screen. */
 const VX = 12;
@@ -40,7 +45,7 @@ const VY = 26;
 const GEAR_GRID = { x: 84, y: 72, w: 176, h: 78, dx: 182, dy: 82 };
 
 /** Places that open a panel in this scene (Hilja and her hut open the lore book instead). */
-type Panel = Exclude<PlaceId, 'elder' | 'hilja' | 'stone'>;
+type Panel = Exclude<PlaceId, 'elder' | 'hilja' | 'stone' | VillagerId>;
 
 /**
  * Väinölä at the end of the moon, before the workshop. The village is the menu (the human, after the tabbed screen of
@@ -65,6 +70,11 @@ export class VillageScene extends Scene {
   /** Where the apprentice is walking to, to go in when there. */
   private target: PlaceId | null = null;
   private hover: PlaceId | null = null;
+  /** What a villager is saying, if anyone is. */
+  private speech: StoryText | null = null;
+  private spoke = 0;
+  /** How often each villager has been talked to this visit, so their everyday lines take turns. */
+  private talks: Partial<Record<VillagerId, number>> = {};
 
   constructor(
     private readonly c: Campaign,
@@ -97,6 +107,8 @@ export class VillageScene extends Scene {
     if (GEAR.some((g) => canUpgrade(c, g.id))) m.add('smithy');
     if (talentPoints(c.hiillos) > 0) m.add('hiillos');
     if (unread(lore)) m.add('elder');
+    const t = talkState(c);
+    for (const id of VILLAGER_IDS) if (hasNews(id, t)) m.add(id);
     return m;
   }
 
@@ -118,7 +130,8 @@ export class VillageScene extends Scene {
     this.music.update(this.engine.audio);
     this.view.update(dt, c.buildings);
 
-    if (this.open) this.updatePanel(this.open, dt);
+    if (this.speech) this.updateSpeech();
+    else if (this.open) this.updatePanel(this.open, dt);
     else this.updateWalk(dt);
 
     // The storehouse, along the top.
@@ -132,6 +145,7 @@ export class VillageScene extends Scene {
     if (pointInRect(input.mouseX, input.mouseY, rect(362, 2, 270, 20)))
       ui.tooltip("The storehouse. What isn't spent stays here for the next moon. Cards are crafted for this moon's duel only.", 'storehouse', 0.2);
 
+    if (this.speech) return;
     if (this.open) {
       if (ui.button('back', rect(12, 330, 200, 22), 'Back to the village (Esc)', { hotkey: 'cancel' })) this.close();
       return;
@@ -172,7 +186,7 @@ export class VillageScene extends Scene {
       if (this.you.near(placeById(t).stand)) this.visit(t);
     } else if (near && input.pressed('interact')) this.visit(near.id);
 
-    const verb = near?.id === 'hiillos' || near?.id === 'hilja' ? 'talk' : near?.id === 'stone' ? "craft this moon's cards and face the challenger" : 'go in';
+    const verb = near && isPerson(near.id) ? 'talk' : near?.id === 'stone' ? "craft this moon's cards and face the challenger" : 'go in';
     const hint = near ? `${near.name}: press E to ${verb}.` : 'Walk with WASD, or click a building or a person to go there.';
     ui.draw((g) => g.text(hint, 16, 336, { color: near ? PAL.gold : PAL.dim, shadow: PAL.void }));
   }
@@ -196,12 +210,44 @@ export class VillageScene extends Scene {
     this.sfx.click();
     playLog.event('village.visit', { place: id });
     if (id === 'stone') return this.toWorkshop();
+    if (isVillager(id)) return this.talkTo(id);
     if (id === 'elder' || id === 'hilja') {
       const { scenes } = this.engine;
       scenes.push(new LoreScene(() => scenes.pop()));
       return;
     }
     this.open = id;
+  }
+
+  /** A villager says something: their news first (said once in the campaign), then their everyday lines in turn. */
+  private talkTo(id: VillagerId): void {
+    const n = this.talks[id] ?? 0;
+    const said = talk(id, talkState(this.c), n);
+    this.talks[id] = n + 1;
+    heard(this.c, said.id);
+    this.speech = { speaker: id, text: said.text };
+    this.spoke = this.time;
+    playLog.event('village.talk', { who: id, line: said.id });
+  }
+
+  private updateSpeech(): void {
+    const { ui, input, gfx, assets } = this.engine;
+    const m = this.speech!;
+    const layout = storyLayout(gfx.font, m, VIEW.h);
+    const r = rect(Math.round(VX + (VIEW.w - layout.w) / 2), Math.round(VY + (VIEW.h - layout.h) / 2), layout.w, layout.h);
+    ui.panel(r, { title: SPEAKERS[m.speaker!].name });
+    ui.draw((g) => drawStory(g, assets, m, layout, r.x, r.y));
+    const done = ui.button('talk:done', rect(r.x + r.w / 2 - 60, r.y + r.h - 26, 120, 18), 'Continue', { hotkey: 'confirm' }) || input.pressed('interact') || input.pressed('cancel');
+    // A short grace, so the key that started the talk doesn't end it unread.
+    if (done && this.time - this.spoke > 0.3) {
+      this.sfx.click();
+      this.speech = null;
+    }
+  }
+
+  /** For the automated playtest: someone is speaking. */
+  get speaking(): boolean {
+    return this.speech !== null;
   }
 
   private close(): void {
@@ -393,6 +439,7 @@ export class VillageScene extends Scene {
   render(g: Gfx): void {
     drawNightSky(g, g.height, this.time, `village:${this.c.seed}`);
     g.text(`Väinölä, the end of moon ${this.c.moon}`, 12, 8, { color: PAL.gold, shadow: PAL.void });
-    this.view.render(g, this.engine.assets, VX, VY, this.c.buildings, this.you, this.open ? null : this.hover, this.open ? new Set() : this.marks());
+    const busy = this.open || this.speech;
+    this.view.render(g, this.engine.assets, VX, VY, this.c.buildings, this.you, busy ? null : this.hover, busy ? new Set() : this.marks());
   }
 }

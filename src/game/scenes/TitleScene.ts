@@ -16,6 +16,7 @@ import { loadCampaign } from '../save';
 import { playLog } from '../playlog';
 import { DuelScene } from './DuelScene';
 import { SETTINGS_PANEL, updateSettingsPanel } from './settingsPanel';
+import { CREDITS } from '../data/credits';
 import { lore, loreProgress } from '../lore';
 import { LoreScene } from './LoreScene';
 
@@ -40,6 +41,8 @@ export class TitleScene extends Scene {
   private saved: Campaign | null = null;
   /** The settings panel is open. */
   private settingsOpen = false;
+  /** The credits are open. */
+  private creditsOpen = false;
 
   constructor(private seed: string) {
     super();
@@ -80,6 +83,7 @@ export class TitleScene extends Scene {
     }
 
     const { ui, scenes } = this.engine;
+    if (this.creditsOpen) return this.updateCredits();
     const bx = width / 2 - 80;
     const saved = this.saved;
     const top = saved ? 176 : 150;
@@ -108,6 +112,11 @@ export class TitleScene extends Scene {
       this.seed = randomSeed();
       this.enter();
     }
+    if (ui.button('credits', rect(width - 188, 8, 88, 18), 'Credits', { tooltip: 'Who made the game, and whose art and sound it uses.' })) {
+      this.sfx.click();
+      this.settingsOpen = false;
+      this.creditsOpen = true;
+    }
     if (ui.button('settings', rect(width - 96, 8, 88, 18), this.settingsOpen ? 'Close' : 'Settings')) {
       this.sfx.click();
       this.settingsOpen = !this.settingsOpen;
@@ -118,6 +127,39 @@ export class TitleScene extends Scene {
       this.sfx.click();
       scenes.push(new LoreScene(() => scenes.pop()));
     }
+  }
+
+  /** The credits (data/credits.ts), over the title. */
+  private updateCredits(): void {
+    const { ui, gfx, width } = this.engine;
+    const font = gfx.font;
+    const w = 520;
+    const textW = w - 32;
+    const height = (s: string) => font.metrics.blockHeight(font.wrap(s, textW).length);
+    const h = CREDITS.reduce((sum, s) => sum + 14 + s.lines.reduce((a, l) => a + height(l) + 3, 0) + 6, 0) + 64;
+    const r = rect(Math.round((width - w) / 2), Math.max(8, Math.round((360 - h) / 2)), w, h);
+    ui.panel(r, { title: 'Credits' });
+    ui.draw((g) => {
+      let y = r.y + 26;
+      for (const s of CREDITS) {
+        g.text(s.heading, r.x + 16, y, { color: PAL.gold, shadow: PAL.void });
+        y += 14;
+        for (const l of s.lines) {
+          g.text(l, r.x + 16, y, { color: PAL.white, maxWidth: textW, shadow: PAL.void });
+          y += height(l) + 3;
+        }
+        y += 6;
+      }
+    });
+    if (ui.button('credits:close', rect(r.x + w / 2 - 60, r.y + h - 28, 120, 20), 'Close', { hotkey: 'cancel' })) {
+      this.sfx.back();
+      this.creditsOpen = false;
+    }
+  }
+
+  /** For the automated playtest. */
+  showCredits(): void {
+    this.creditsOpen = true;
   }
 
   render(g: Gfx): void {
@@ -137,7 +179,7 @@ export class TitleScene extends Scene {
     ]);
     g.text('Songs of Origin', g.width / 2, 52, { color: PAL.gold, align: 'center', scale: 4, shadow: PAL.copper });
     g.text('A tale of the Long Night, from the lands of the Kalevala', g.width / 2, 104, { color: PAL.dim, align: 'center', shadow: PAL.void });
-    g.text('Prototype v0.7: Act I', g.width / 2, 120, { color: PAL.ember, align: 'center', shadow: PAL.void });
+    g.text('Prototype v0.8: Acts I and II', g.width / 2, 120, { color: PAL.ember, align: 'center', shadow: PAL.void });
     g.text(`Seed: ${this.seed}`, 6, g.height - 14, { color: PAL.dim, shadow: PAL.void });
     g.text('F3: debug', g.width - 6, g.height - 14, { color: PAL.dim, align: 'right', shadow: PAL.void });
   }

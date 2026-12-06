@@ -36,7 +36,7 @@ export class HiillosPanel {
     const prog = levelProgress(h.xp);
     ui.draw((g) => {
       g.text(`Level ${level}`, ox + 10, oy + 18, { color: this.flashLevel > 0 && Math.floor(this.time * 8) % 2 ? PAL.white : PAL.gold, shadow: PAL.void });
-      g.text(`${vitality(c)} vitality${h.wounded ? ' (wounded)' : ''}`, ox + 296, oy + 18, { color: h.wounded ? PAL.red : PAL.dim, align: 'right', shadow: PAL.void });
+      g.text(`${vitality(c)} vitality`, ox + 296, oy + 18, { color: PAL.dim, align: 'right', shadow: PAL.void });
       const hint = points > 0 ? `${points} talent point${points > 1 ? 's' : ''} to spend` : 'Feast or win duels to level up.';
       g.text(hint, ox + 10, oy + 38, { color: points > 0 ? PAL.amber : PAL.dim, shadow: PAL.void });
       g.text(`Embers ${c.origin.length}/${HIILLOS_VERSES.length}`, ox + 296, oy + 38, { color: c.origin.length ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });

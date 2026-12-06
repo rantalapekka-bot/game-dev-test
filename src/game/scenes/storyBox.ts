@@ -54,7 +54,7 @@ export function drawStory(g: Gfx, assets: Assets, m: StoryText, l: StoryLayout, 
     const cx = x + 6 + FACE_COL / 2;
     g.fillRect(cx - FACE / 2 - 1, top - 1, FACE + 2, FACE + 2, PAL.copper);
     g.image(assets.image(who.face), 0, 0, FACE, FACE, cx - FACE / 2, top);
-    g.text(who.name.split(' ').at(-1)!, cx, top + FACE + 4, { color: PAL.amber, align: 'center', shadow: PAL.void });
+    g.text(who.label ?? who.name.split(' ').at(-1)!, cx, top + FACE + 4, { color: PAL.amber, align: 'center', shadow: PAL.void });
   }
   let cy = top;
   const cx = x + l.col;
