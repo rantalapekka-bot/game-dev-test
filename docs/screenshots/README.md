@@ -12,3 +12,4 @@ big visual or mechanical change, and whenever a build goes to the human for a pl
 |---------|--------|------|---------|
 | [v0.1 engine test](v0.1-engine-test/) | bdd66fc | 2026-12-06 | First playable build: 320×180, placeholder art drawn in code, autobattle contest |
 | [v0.2 Phase 2b](v0.2-phase-2b/) | 90fe4bd | 2026-12-06 | 640×360 with Ninja Adventure art, stamina-pool day, workshop and card duel, music |
+| [v0.3 Phase 2c](v0.3-phase-2c/) | baeceb9 | 2026-12-06 | Darker night, burned-out Torch; the last turn-based board before real-time exploring |
