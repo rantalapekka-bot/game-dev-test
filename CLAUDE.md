@@ -26,6 +26,9 @@ Be honest: a logged failure is useful data, while a hidden one ruins the experim
 - `docs/PLAN.md`: plan and phase checklist. Tick items off as they're done.
 - `docs/design/`: premise, plot, style and mechanics. These are the source of truth for game content.
 - `docs/devlog/`: dated experiment notes named `YYYY-MM-DD-topic.md`.
+- `docs/screenshots/`: one folder per version (`vX.Y-name/`) with playtest screenshots and a README, so we can see how
+  the game changes over time. Add a new set before each big visual or mechanical change and before each human playtest.
+  Never edit old sets.
 - `ASSETS.md`: the register of every third-party asset. **Nothing goes into the repo without an entry.**
 - `.claude/skills/`: project skills. Use them when their topic comes up.
 

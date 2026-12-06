@@ -1,0 +1,13 @@
+# Screenshots by version
+
+A visual record of how the game changes over time. Each version gets a folder named `vX.Y-short-name/` with its
+screenshots and a README listing the commit, the date and what each image shows. Older folders are never
+updated: they are the record.
+
+The screenshots come from the automated playtest (`npm run playtest`, which writes to `screenshots/tmp/`). They're
+captured with a fixed seed (`playtest`) so versions are as comparable as the game allows. Take a new set before each
+big visual or mechanical change, and whenever a build goes to the human for a playtest.
+
+| Version | Commit | Date | Summary |
+|---------|--------|------|---------|
+| [v0.1 engine test](v0.1-engine-test/) | bdd66fc | 2026-12-06 | First playable build: 320×180, placeholder art drawn in code, autobattle contest |
