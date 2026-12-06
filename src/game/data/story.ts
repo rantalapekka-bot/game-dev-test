@@ -1,0 +1,62 @@
+import type { HeroMods } from '../systems/duel';
+import type { Stock } from '../systems/journey';
+
+/**
+ * Story content found on the map: small finds, and the verses of Hiillos's own origin.
+ * **All texts here are the AI's drafts** for the human (the creative lead) to rewrite or reject.
+ */
+
+/** A small find: a few lines of the land's story, and a little something. */
+export interface FindDef {
+  id: string;
+  text: string;
+  /** Goes into the pack (as much as fits). */
+  gives?: Partial<Stock>;
+  /** Warmth back (up to the current max). */
+  warmth?: number;
+}
+
+export const FINDS: readonly FindDef[] = [
+  { id: 'sledge', text: 'A sledge, broken and half buried. Its load of dry logs is still good.', gives: { wood: 2 } },
+  { id: 'trap', text: 'A fish trap frozen into the bank, two fish still in it. Whoever set it never came back.', gives: { food: 2 } },
+  { id: 'cache', text: "A smith's cache under a flat stone: a lump of bog iron wrapped in birch bark.", gives: { iron: 1 } },
+  { id: 'hive', text: 'A hollow pine, humming in its sleep. You take a little of the wild honey and thank the bees.', gives: { honey: 1 } },
+  { id: 'stone', text: "A hearthstone, still warm from someone's fire. You hold it close until it cools.", warmth: 25 },
+  { id: 'tracks', text: "Old ski tracks lead off into the dark and end. You find a dropped mitten, and a bundle of kindling.", gives: { wood: 1 } },
+  { id: 'offering', text: 'A birch-bark box left as an offering, with dried fish inside. The spirits will not mind sharing.', gives: { food: 1 } },
+];
+
+/**
+ * One verse of Hiillos's origin, found at an ember site (one each moon). Act I hints that Hiillos fell as a spark that
+ * something in the dark let slip; later acts will say more. plot.md has the answer (the sun's last ember), which the
+ * game now leaves to be found.
+ */
+export interface OriginVerse {
+  id: string;
+  lines: string[];
+  /** What it gives Hiillos for good, in words for the player. */
+  bonus: string;
+  vitality?: number;
+  mods?: Partial<HeroMods>;
+}
+
+export const HIILLOS_VERSES: readonly OriginVerse[] = [
+  {
+    id: 'fall',
+    lines: ['Before the night, a spark was falling,', 'fell from high and fell in silence;', 'where it struck, the snow was melting', 'as if spring had touched one hollow.'],
+    bonus: 'Hiillos remembers the warmth: +5 vitality for good.',
+    vitality: 5,
+  },
+  {
+    id: 'stranger',
+    lines: ['From the hollow rose a stranger,', 'with no name and with no mother,', 'walked the shore towards Väinölä,', 'leaving thawed prints on the ice-crust.'],
+    bonus: 'Hiillos remembers the walk: +1 breath in the first round of every duel.',
+    mods: { firstBreath: 1 },
+  },
+  {
+    id: 'dropped',
+    lines: ['Something stolen, something carried', 'north across the sky in talons;', 'and the dark that took the daylight', 'let one ember slip its grasp.'],
+    bonus: 'Hiillos remembers the fall: +1 damage on every Strike.',
+    mods: { strikeBonus: 1 },
+  },
+];

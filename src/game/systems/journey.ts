@@ -15,6 +15,7 @@ import {
   type Resource,
 } from '../data/cards';
 import { CAIRNS, generateBoard, Terrain, type BoardMap, type Site } from '../world/mapgen';
+import { FINDS, HIILLOS_VERSES } from '../data/story';
 import { awayFromCamp, spawnThreats, type Threat } from './explore';
 
 /**
@@ -94,6 +95,10 @@ export type Tone = 'info' | 'good' | 'gold' | 'bad' | 'omen' | 'story';
 export interface JourneyMsg {
   text: string;
   tone: Tone;
+  /** For a box: its title (the default is the place's name). */
+  title?: string;
+  /** For a box: the short line left in the message log once it's closed (the default is the whole text). */
+  logLine?: string;
 }
 
 export type ActionId = keyof typeof ACTION_TIME;
@@ -109,6 +114,8 @@ export interface MoonSetup {
   skis: boolean;
   /** The lookout cairn's level. */
   lookout: number;
+  /** Verses of Hiillos's origin found (ids), shared with the campaign. */
+  origin: string[];
 }
 
 export interface Journey {
@@ -151,13 +158,15 @@ export interface Journey {
   skis: boolean;
   /** The lookout cairn marks runestones and groves on the map. */
   markLore: boolean;
+  /** Verses of Hiillos's origin found so far (ids); shared with the campaign. */
+  origin: string[];
   /** Scouted today: an arrow at the screen's edge points to the nearest unopened cairn until the day ends. */
   guide: boolean;
 }
 
 export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
   const moon = setup?.moon ?? 1;
-  const map = generateBoard(seed, { moon });
+  const map = generateBoard(seed, { moon, embers: (setup?.origin.length ?? 0) < HIILLOS_VERSES.length ? 1 : 0 });
   const rng = new Rng(moon === 1 ? `journey:${seed}` : `journey:${seed}:${moon}`);
   const pickRng = rng.fork('challenger');
   const challenger = (challengerId && CHALLENGERS.find((c) => c.id === challengerId)) || pickRng.pick(CHALLENGERS);
@@ -189,6 +198,7 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     skis: setup?.skis ?? false,
     markLore: (setup?.lookout ?? 0) >= 2,
     guide: false,
+    origin: setup?.origin ?? [],
   };
   j.fog.reveal(j.pos.x, j.pos.y, (setup?.lookout ?? 0) >= 1 ? JOURNEY.lookoutSight : JOURNEY.sight + 1);
   spawnThreats(j);
@@ -290,7 +300,13 @@ export function actions(j: Journey): ActionInfo[] {
     list.push({ id: 'bathe', label: 'Bathe in the sauna', time: ACTION_TIME.bathe, enabled: !used && j.warmth < j.maxWarmth, tip });
   }
   else if (site && site.kind !== 'fire' && !site.searched) {
-    const what = { runestone: 'Read the runestone: learn a lost word.', grove: 'Make an offering: honey, and warmth.', cairn: 'Open the cairn: a fragment of the origin.' }[site.kind];
+    const what = {
+      runestone: 'Read the runestone: learn a lost word.',
+      grove: 'Make an offering: honey, and warmth.',
+      cairn: 'Open the cairn: a fragment of the origin.',
+      find: 'Something lies here in the snow.',
+      ember: 'An ember glows in the snow, though no fire ever burned here.',
+    }[site.kind];
     list.push({ id: 'search', label: 'Search', time: ACTION_TIME.search, enabled: true, tip: what });
   }
   if (terrainAt(j, j.pos) === Terrain.Hill) list.push({ id: 'scout', label: 'Scout', time: ACTION_TIME.scout, enabled: true, tip: 'Look out far over the land.' });
@@ -340,6 +356,8 @@ const SITE_NAME: Record<Site['kind'], [string, string]> = {
   cairn: ['a cairn', 'cairns'],
   fire: ['a campfire', 'campfires'],
   sauna: ['a sauna', 'saunas'],
+  find: ['something in the snow', 'things in the snow'],
+  ember: ['a strange glow', 'strange glows'],
 };
 
 /** Look out from a hilltop: the land around shows, the message says what's new, and the nearest cairn is pointed out. */
@@ -401,6 +419,32 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       const verses = versesFromWords(j.words).filter((v) => v.words.includes(word));
       const verse = verses.length ? ` A verse awakens: ${verses.map((v) => CARDS[v.card]!.name).join(', ')}!` : '';
       return [{ text: `You learn the lost word "${word}".${verse}`, tone: 'gold' }];
+    }
+    case 'find': {
+      const f = j.rng.pick(FINDS);
+      const got = Object.entries(f.gives ?? {}).map(([r, n]) => `${addToPack(j, r as Resource, n)} ${r}`);
+      if (f.warmth) j.warmth = Math.max(j.warmth, Math.min(j.maxWarmth, j.warmth + f.warmth));
+      const full = f.gives && got.every((g) => g.startsWith('0 ')) ? ' Your pack is full, so you leave it.' : '';
+      return [{ text: `${f.text}${full}`, tone: 'good' }];
+    }
+    case 'ember': {
+      const verse = HIILLOS_VERSES.find((v) => !j.origin.includes(v.id));
+      if (!verse) return [{ text: 'The ember has gone out.', tone: 'info' }];
+      j.origin.push(verse.id);
+      return [
+        {
+          text: [
+            "You lift the ember from the snow. It does not burn you. In its glow you hear a song, in a voice like Hiillos's own:",
+            '',
+            ...verse.lines,
+            '',
+            verse.bonus,
+          ].join('\n'),
+          tone: 'story',
+          title: 'An ember in the snow',
+          logLine: "You found a verse of Hiillos's origin.",
+        },
+      ];
     }
     default:
       return [];

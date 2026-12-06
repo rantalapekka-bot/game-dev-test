@@ -68,6 +68,8 @@ export class BoardScene extends Scene {
   readonly name = 'Board';
   private j!: Journey;
   private cam!: Camera;
+  /** The scouting arrow as last drawn (screen pixels), for the automated playtest. */
+  arrow: { x: number; y: number; ux: number; uy: number; target: { x: number; y: number } } | null = null;
   private board!: HTMLCanvasElement;
   private light!: LightLayer;
   private sfx!: Sfx;
@@ -207,7 +209,7 @@ export class BoardScene extends Scene {
     for (const m of msgs) {
       if (m.tone === 'story' || m.tone === 'omen') {
         // Texts that arrive together in the same voice share one box.
-        if (joined && joined.tone === m.tone) joined.text += ` ${m.text}`;
+        if (joined && joined.tone === m.tone && !joined.title && !m.title) joined.text += ` ${m.text}`;
         else {
           if (this.stories.length === 0) this.storyOpened = this.time;
           joined = { ...m };
@@ -318,7 +320,7 @@ export class BoardScene extends Scene {
     ui.panel(r, { title: 'The Long Night' });
     const lines = [
       'Väinölä huddles around its fire. But the sun is gone, and the dark is full of things that have been waiting for it.',
-      'At the next full moon the first of them will come: a challenger from Pohjola. Hiillos, born of the last ember of the sun, must face it with what you gather.',
+      'At the next full moon the first of them will come: a challenger from Pohjola. Hiillos must face it with what you gather: the stranger who walked into Väinölä as the night began, and who does not know where they came from.',
     ];
     ui.draw((g) => {
       let y = r.y + 22;
@@ -357,7 +359,7 @@ export class BoardScene extends Scene {
     const textH = font.metrics.blockHeight(font.wrap(m.text, MAP_W - 144).length);
     const h = Math.max(110, textH + 64);
     const r = rect(60, Math.round(TOP + (MAP_H - h) / 2), MAP_W - 120, h);
-    ui.panel(r, { title: m.tone === 'omen' ? 'Omen' : 'Väinölä' });
+    ui.panel(r, { title: m.title ?? (m.tone === 'omen' ? 'Omen' : 'Väinölä') });
     ui.draw((g) => g.text(m.text, r.x + 12, r.y + 24, { color: m.tone === 'omen' ? PAL.copper : PAL.white, maxWidth: r.w - 24, shadow: PAL.void }));
     const more = this.stories.length > 1 ? ` (${this.stories.length - 1} more)` : '';
     const done = ui.button('story', rect(r.x + r.w / 2 - 70, r.y + r.h - 26, 140, 18), `Continue${more}`, { hotkey: 'confirm' }) || input.pressed('interact') || this.autoStory;
@@ -365,7 +367,7 @@ export class BoardScene extends Scene {
     if (done && (this.autoStory || this.time - this.storyOpened > 0.4)) {
       playLog.event('story', { text: m.text, seconds: Math.round((this.time - this.storyOpened) * 10) / 10 });
       this.stories.shift();
-      this.messages.push({ ...m, tone: m.tone === 'omen' ? 'omen' : 'info', age: 0 });
+      this.messages.push({ text: m.logLine ?? m.text, tone: m.logLine ? 'gold' : m.tone === 'omen' ? 'omen' : 'info', age: 0 });
       while (this.messages.length > 4) this.messages.shift();
       this.storyOpened = this.time;
       this.sfx.click();
@@ -499,6 +501,8 @@ export class BoardScene extends Scene {
         cairn: 'A cairn: a fragment of the origin.',
         fire: `An old campfire, still burning. Stand by it to warm up to ${JOURNEY.fireWarmth}.`,
         sauna: j.bathed.has(p.y * j.map.width + p.x) ? 'A sauna by the lake. Its stones have cooled until tomorrow.' : 'A sauna by the lake. Bathe once a day for full warmth.',
+        find: 'Something lies in the snow here.',
+        ember: 'An ember glowing in the snow, where no fire ever burned.',
       }[site.kind];
       parts.push(site.searched ? `${what} (searched)` : what);
     }
@@ -569,7 +573,8 @@ export class BoardScene extends Scene {
     // Where you stand and what you can do here.
     const here = TERRAIN_INFO[terrainAt(j, j.pos)].name;
     const site = siteAt(j, j.pos);
-    label(site ? `${here}, ${site.kind}${site.searched ? ' (searched)' : ''}` : here, PAL.white);
+    const siteName = site && ({ find: 'something in the snow', ember: 'an ember' } as Partial<Record<string, string>>)[site.kind];
+    label(site ? `${here}, ${siteName ?? site.kind}${site.searched ? ' (searched)' : ''}` : here, PAL.white);
     y += 2;
     const acts = actions(j);
     if (acts.length === 0) label('Nothing to do here.', PAL.dim);
@@ -766,6 +771,12 @@ export class BoardScene extends Scene {
       const flicker = (Math.floor(this.time * 6 + s.pos.x) % 2) * 2;
       lights.push({ x: c.x, y: c.y, radius: (s.kind === 'fire' ? JOURNEY.fireRadius * CELL : 40) + flicker, intensity: 0.85 });
     }
+    // An unopened ember site glows faintly in the dark.
+    for (const s of m.sites) {
+      if (s.kind !== 'ember' || s.searched || !j.fog.isKnown(s.pos.x, s.pos.y)) continue;
+      const c = scr(s.pos.x * CELL + 16, s.pos.y * CELL + 21);
+      lights.push({ x: c.x, y: c.y, radius: 22 + Math.round(Math.sin(this.time * 3 + s.pos.x) * 4), intensity: 0.7 });
+    }
     for (const t of j.threats) {
       if (t.kind !== 'wisp' || t.state === 'out' || !j.fog.isKnown(Math.floor(t.x), Math.floor(t.y))) continue;
       const c = scr(t.x * CELL, t.y * CELL);
@@ -805,6 +816,7 @@ export class BoardScene extends Scene {
 
     // Scouted today: an arrow at the edge of the view points to the nearest unopened cairn when it's off screen.
     const goal = j.guide && !j.moonOver ? nearestGoal(j) : null;
+    this.arrow = null;
     if (goal) {
       const t = scr(goal.x * CELL + 16, goal.y * CELL + 16);
       const M = 14;
@@ -820,8 +832,9 @@ export class BoardScene extends Scene {
         const uy = dy / len;
         const tipX = cx + dx * k + ux * bob;
         const tipY = cy + dy * k + uy * bob;
-        const baseX = tipX - ux * 10;
-        const baseY = tipY - uy * 10;
+        this.arrow = { x: Math.round(tipX), y: Math.round(tipY), ux, uy, target: t };
+        const baseX = tipX - ux * 18;
+        const baseY = tipY - uy * 18;
         // An outline first, then the gold head over it.
         for (const [half, color, back] of [[7, PAL.void, 2], [5, PAL.gold, 0]] as const)
           for (let w = -half; w <= half; w++)

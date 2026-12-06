@@ -109,6 +109,8 @@ export function bakeBoard(map: BoardMap, assets: Assets): HTMLCanvasElement {
 
 export function drawSite(g: Gfx, assets: Assets, kind: SiteKind, x: number, y: number, searched: boolean, time = 0): void {
   if (kind === 'fire') return drawCampfire(g, x, y, time);
+  if (kind === 'find') return drawFind(g, x, y, searched, time);
+  if (kind === 'ember') return drawEmber(g, x, y, searched, time);
   if (kind === 'sauna') {
     g.image(assets.image('house'), SAUNA.x, SAUNA.y, SAUNA.w, SAUNA.h, x - 5, y - 10);
     // Smoke from the stove: a few puffs rising and fading.
@@ -119,6 +121,39 @@ export function drawSite(g: Gfx, assets: Assets, kind: SiteKind, x: number, y: n
     return;
   }
   g.image(assets.image('boardGen'), SITE_GEN[kind]! * CELL, 0, CELL, CELL, x, y, { alpha: searched ? 0.45 : 1 });
+}
+
+/** Something half buried in the snow: a dark bundle under a drift, with a glint while it's unsearched. */
+function drawFind(g: Gfx, x: number, y: number, searched: boolean, time: number): void {
+  g.withAlpha(searched ? 0.45 : 1, () => {
+    g.fillRect(x + 8, y + 20, 16, 5, PAL.snowDark);
+    g.fillRect(x + 10, y + 17, 12, 4, PAL.snow);
+    g.fillRect(x + 12, y + 15, 7, 3, PAL.snowLight);
+    g.fillRect(x + 18, y + 18, 5, 4, PAL.bark);
+    g.fillRect(x + 19, y + 17, 3, 1, '#7b473c');
+  });
+  if (searched) return;
+  // A glint that comes and goes, so finds catch the eye in the dark.
+  const t = (time * 0.8 + x * 0.013) % 1;
+  if (t < 0.25) {
+    const a = 1 - Math.abs(t - 0.125) * 8;
+    g.withAlpha(a, () => {
+      g.fillRect(x + 20, y + 11, 1, 5, PAL.white);
+      g.fillRect(x + 18, y + 13, 5, 1, PAL.white);
+    });
+  }
+}
+
+/** An ember in a hollow of melted snow, pulsing; dark once taken. */
+function drawEmber(g: Gfx, x: number, y: number, searched: boolean, time: number): void {
+  g.fillRect(x + 7, y + 17, 18, 8, PAL.stoneDark);
+  g.fillRect(x + 9, y + 16, 14, 10, PAL.stoneDark);
+  g.fillRect(x + 10, y + 18, 12, 6, '#2c2f48');
+  if (searched) return;
+  const p = (Math.sin(time * 3 + x) + 1) / 2;
+  g.withAlpha(0.35 + 0.3 * p, () => g.fillRect(x + 11, y + 18, 10, 6, PAL.ember));
+  g.fillRect(x + 14, y + 19, 4, 4, PAL.amber);
+  g.fillRect(x + 15, y + 20, 2, 2, p > 0.5 ? PAL.white : PAL.fire);
 }
 
 /** A small campfire, animated. */

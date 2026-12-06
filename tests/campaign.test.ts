@@ -18,9 +18,55 @@ import {
   vitality,
 } from '../src/game/systems/campaign';
 import { effectAmount, endRound, foeAttackAmount, playCard, startDuel } from '../src/game/systems/duel';
-import { newJourney } from '../src/game/systems/journey';
+import { HIILLOS_VERSES } from '../src/game/data/story';
+import { doAction, newJourney, type Journey } from '../src/game/systems/journey';
+
+/** Stand on the moon's ember site and take its verse. */
+function takeEmber(j: Journey): ReturnType<typeof doAction> {
+  const ember = j.map.sites.find((s) => s.kind === 'ember')!;
+  j.pos = { ...ember.pos };
+  j.at = { x: ember.pos.x + 0.5, y: ember.pos.y + 0.5 };
+  return doAction(j, 'search');
+}
 
 describe('campaign', () => {
+  it("an ember site each moon gives a verse of Hiillos's origin, with a bonus for good", () => {
+    const c = newCampaign('ember');
+    const base = vitality(c);
+    const { journey: j } = newJourney(c.seed, undefined, moonSetup(c));
+    const msgs = takeEmber(j);
+    expect(msgs[0]!.tone).toBe('story');
+    expect(msgs[0]!.text).toContain(HIILLOS_VERSES[0]!.lines[0]!);
+    expect(c.origin).toEqual([HIILLOS_VERSES[0]!.id]); // shared with the campaign
+    expect(vitality(c)).toBe(base + HIILLOS_VERSES[0]!.vitality!);
+    c.moon = 2;
+    takeEmber(newJourney(c.seed, undefined, moonSetup(c)).journey);
+    expect(heroMods(c).firstBreath).toBe(1);
+    c.moon = 3;
+    takeEmber(newJourney(c.seed, undefined, moonSetup(c)).journey);
+    expect(c.origin).toHaveLength(HIILLOS_VERSES.length);
+    c.moon = 4;
+    const after = newJourney(c.seed, undefined, moonSetup(c)).journey;
+    expect(after.map.sites.some((s) => s.kind === 'ember')).toBe(false); // none left to find for now
+  });
+
+  it('small finds tell a little and give a little', () => {
+    const { journey: j } = newJourney('finds');
+    const finds = j.map.sites.filter((s) => s.kind === 'find');
+    expect(finds.length).toBeGreaterThanOrEqual(4);
+    let gained = 0;
+    for (const f of finds) {
+      j.pos = { ...f.pos };
+      j.pack = { wood: 0, food: 0, iron: 0, honey: 0 };
+      j.warmth = 50;
+      const [msg] = doAction(j, 'search');
+      expect(msg!.tone).toBe('good');
+      gained += j.pack.wood + j.pack.food + j.pack.iron + j.pack.honey + (j.warmth > 50 ? 1 : 0);
+      expect(f.searched).toBe(true);
+    }
+    expect(gained).toBeGreaterThan(0);
+  });
+
   it('draws Act I challengers in a seeded order, and honours a chosen first one', () => {
     const a = newCampaign('order');
     expect([...a.challengers].sort()).toEqual(CHALLENGERS.map((c) => c.id).sort());

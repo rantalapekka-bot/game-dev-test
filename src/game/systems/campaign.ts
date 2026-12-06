@@ -1,6 +1,7 @@
 import { Rng } from '../../engine/rng';
 import { CHALLENGERS, HERO, RESOURCES, challengerById, type ChallengerDef, type Resource } from '../data/cards';
 import { BUILDINGS, GROWTH, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
+import { HIILLOS_VERSES, type OriginVerse } from '../data/story';
 import type { DuelInput, HeroMods, Outcome } from './duel';
 import { emptyStock, type MoonSetup, type Stock } from './journey';
 
@@ -34,6 +35,8 @@ export interface Campaign {
   hintsSeen: string[];
   /** Cards crafted in this moon's workshop (kept when going back to the village; cleared when the moon ends). */
   crafted: string[];
+  /** Verses of Hiillos's own origin found at ember sites (ids, in data/story.ts). Each gives a bonus for good. */
+  origin: string[];
 }
 
 /** Act I's pool (plot.md): the Wolves of Pohjola, Pakkanen and Hiisi's Elk, in a random order. */
@@ -54,6 +57,7 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
     hiillos: { xp: 0, talents: [], wounded: false },
     hintsSeen: [],
     crafted: [],
+    origin: [],
   };
 }
 
@@ -68,6 +72,7 @@ export function moonSetup(c: Campaign): MoonSetup {
     packBonus: c.buildings.skis >= 2 ? 3 : 0,
     skis: c.buildings.skis >= 1,
     lookout: c.buildings.lookout,
+    origin: c.origin,
   };
 }
 
@@ -158,15 +163,24 @@ export function learn(c: Campaign, id: TalentId): boolean {
 /** Hiillos's vitality for the next duel. */
 export function vitality(c: Campaign): number {
   const h = c.hiillos;
-  return HERO.vitality + (h.talents.includes('tough-hide') ? 10 : 0) - (h.wounded ? GROWTH.wound : 0);
+  const verses = originVerses(c).reduce((sum, v) => sum + (v.vitality ?? 0), 0);
+  return HERO.vitality + verses + (h.talents.includes('tough-hide') ? 10 : 0) - (h.wounded ? GROWTH.wound : 0);
+}
+
+/** The verses of Hiillos's origin found so far. */
+export const originVerses = (c: Campaign): OriginVerse[] => HIILLOS_VERSES.filter((v) => c.origin.includes(v.id));
+
+/** What the found verses add to one of the duel's numbers. */
+function verseMod(c: Campaign, key: 'firstBreath' | 'strikeBonus'): number {
+  return originVerses(c).reduce((sum, v) => sum + (v.mods?.[key] ?? 0), 0);
 }
 
 /** What talents and buildings change in the duel. */
 export function heroMods(c: Campaign): Partial<HeroMods> {
   const has = (t: TalentId) => c.hiillos.talents.includes(t);
   return {
-    firstBreath: (has('deep-breath') ? 1 : 0) + (c.buildings.sauna >= 2 ? 1 : 0),
-    strikeBonus: has('heavy-hands') ? 1 : 0,
+    firstBreath: (has('deep-breath') ? 1 : 0) + (c.buildings.sauna >= 2 ? 1 : 0) + verseMod(c, 'firstBreath'),
+    strikeBonus: (has('heavy-hands') ? 1 : 0) + verseMod(c, 'strikeBonus'),
     ironBonus: has('iron-mastery') ? 3 : 0,
     verseMult: has('verse-power') ? 1.5 : 1,
     originBonus: has('origin-singer') ? 3 : 0,

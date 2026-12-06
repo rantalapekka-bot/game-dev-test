@@ -163,7 +163,40 @@ try {
   };
   await posed("(() => { const w = j.threats.find((t) => t.kind === 'wisp'); return w && { x: Math.floor(w.home.x) + 4, y: Math.floor(w.home.y) }; })()", '08-board-wisp');
   await posed("j.map.sites.find((s) => s.kind === 'sauna')?.pos", '09-board-sauna');
-  await journey('j.warmth = 14');
+
+  console.log('Board: a small find, the ember site and scouting');
+  await journey('for (const t of j.threats) t.state = "out"');
+  const act = async (name: string, seconds: number) => {
+    await hoverGame(page, 300, 330);
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(seconds * 1000 + 400);
+    await shot(page, name);
+  };
+  await posed("j.map.sites.find((s) => s.kind === 'find')?.pos", '09b-board-find');
+  await act('09c-board-find-searched', 4);
+  if (!(await journey<boolean>("return j.map.sites.filter((s) => s.kind === 'find').some((s) => s.searched)"))) problems.push('[rules] searching a find did nothing');
+  await scene('s.autoStory = false');
+  await posed("j.map.sites.find((s) => s.kind === 'ember')?.pos", '09d-board-ember');
+  await act('09e-board-ember-verse', 4);
+  if ((await journey<number>('return j.origin.length')) !== 1) problems.push("[rules] the ember site gave no verse of Hiillos's origin");
+  if (!(await scene<boolean>('return s.storyOpen'))) problems.push('[board] the ember verse is not in a story box');
+  await page.keyboard.press('Enter');
+  await scene('s.autoStory = true');
+  await posed(
+    `(() => { for (let y = 1; y < j.map.height - 1; y++) for (let x = 1; x < j.map.width - 1; x++) if (j.map.terrain.get(x, y) === 5 && !j.map.sites.some((s) => s.pos.x === x && s.pos.y === y) && j.map.sites.every((s) => s.kind !== 'cairn' || Math.hypot(s.pos.x - x, s.pos.y - y) > 12)) return { x, y }; })()`,
+    '09f-board-hill',
+  );
+  await act('09g-board-scouted', 2);
+  if (!(await journey<boolean>('return j.guide'))) problems.push('[rules] scouting set no guide arrow');
+  const arrow = await scene<{ x: number; y: number; ux: number; uy: number; target: { x: number; y: number } } | null>('return s.arrow');
+  console.log('  arrow:', JSON.stringify(arrow));
+  if (arrow) {
+    // It must point from the arrow towards the cairn.
+    const tx = arrow.target.x - arrow.x;
+    const ty = arrow.target.y - arrow.y;
+    if (tx * arrow.ux + ty * arrow.uy <= 0) problems.push('[board] the scouting arrow points away from the cairn');
+  }
+  await journey('j.warmth = 24'); // low enough for the frost, with room for a torch wave (10)
   await page.waitForTimeout(300);
   await page.keyboard.press('F3');
   await page.waitForTimeout(200);

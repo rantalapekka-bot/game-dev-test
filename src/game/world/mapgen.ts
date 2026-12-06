@@ -31,9 +31,10 @@ export const TERRAIN_INFO: Record<Terrain, { name: string; moveCost: number }> =
 
 /**
  * Runestones hold lost words, groves give honey and warmth, cairns hide fragments of the challenger's origin.
- * Campfires and saunas are sources of warmth that never run out.
+ * Campfires and saunas are sources of warmth. Finds are small stories with a little something, and an ember site
+ * holds a verse of Hiillos's own origin (one each moon, until the act's verses are found).
  */
-export type SiteKind = 'runestone' | 'grove' | 'cairn' | 'fire' | 'sauna';
+export type SiteKind = 'runestone' | 'grove' | 'cairn' | 'fire' | 'sauna' | 'find' | 'ember';
 export const WARMTH_SITES: readonly SiteKind[] = ['fire', 'sauna'];
 
 export interface Site {
@@ -64,6 +65,9 @@ export interface MapGenOptions {
   groves?: number;
   fires?: number;
   saunas?: number;
+  finds?: number;
+  /** Ember sites (0 or 1): none once Hiillos's verses for now are all found. */
+  embers?: number;
   /** Which moon of the campaign (1 = the first): lore sites and resource nodes are placed anew each moon. */
   moon?: number;
 }
@@ -162,6 +166,9 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
   place('cairn', CAIRNS, 7, 8);
   place('runestone', opts.runestones ?? 6, 4, 4);
   place('grove', opts.groves ?? 3, 4, 5);
+  place('ember', opts.embers ?? 1, 8, 0);
+  // Finds lie in the open, where they can be seen (under trees they'd be hidden).
+  place('find', opts.finds ?? 6, 3, 5, (p) => terrain.get(p.x, p.y) !== Terrain.Forest);
 
   const nodeRng = rng.fork(`nodes:${moon}`);
   const stock = new Grid<number>(width, height, (x, y) => (NODE_TERRAIN.includes(terrain.get(x, y)) && nodeRng.chance(NODES.chance) ? NODES.amount : 0));
