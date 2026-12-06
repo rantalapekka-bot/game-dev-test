@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Assets } from '../src/engine/assets';
 import { pluckSamples } from '../src/engine/audio';
-import { windSamples } from '../src/game/music';
+import type { AudioSystem } from '../src/engine/audio';
+import { Kantele, windSamples } from '../src/game/music';
 
 /** Rough pitch estimate: the lag with the strongest self-similarity. */
 function period(s: Float32Array, min: number, max: number): number {
@@ -31,6 +32,23 @@ describe('generated audio', () => {
     expect(windSamples(8000, 4, 3)).toEqual(a);
     expect(Math.max(...a.map(Math.abs))).toBeLessThan(1);
     expect(Math.abs(a[a.length - 1]! - a[0]!)).toBeLessThan(0.05);
+  });
+});
+
+describe('kantele scheduler', () => {
+  it("doesn't play every missed note at once after the tab was hidden", () => {
+    let plucks = 0;
+    const audio = { unlocked: true, now: 0, pluck: () => plucks++ };
+    const k = new Kantele('test');
+    const fake = audio as unknown as AudioSystem;
+    for (let t = 0; t < 2; t += 1 / 60) {
+      audio.now = t;
+      k.update(fake);
+    }
+    plucks = 0;
+    audio.now = 62; // a minute in the background: no updates, but the audio clock ran on
+    k.update(fake);
+    expect(plucks).toBeLessThanOrEqual(3);
   });
 });
 

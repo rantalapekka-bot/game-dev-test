@@ -54,7 +54,9 @@ export class Kantele {
       this.next = -1;
       return;
     }
-    if (this.next < 0) this.next = audio.now + 0.3;
+    // Start fresh, or skip ahead after falling behind (a hidden tab stops updates while the audio clock runs on).
+    // Catching up would play every missed note at once.
+    if (this.next < 0 || this.next < audio.now - 0.05) this.next = audio.now + 0.3;
     while (this.next < audio.now + 0.4) {
       const delay = Math.max(0, this.next - audio.now);
       const answer = this.repeat % 2 === 1;
