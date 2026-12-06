@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THREATS, tick, waveTorch, type ExploreEvent } from '../src/game/systems/explore';
 import { DRAIN, endDay, JOURNEY, newJourney, routeTo, SPEED, startAction, type Journey } from '../src/game/systems/journey';
-import { NODES, Terrain } from '../src/game/world/mapgen';
+import { MAP_SIZE, NODES, Terrain } from '../src/game/world/mapgen';
 import { standOn, standOnNode } from './helpers';
 
 const STEP = 1 / 60;
@@ -96,11 +96,12 @@ describe('explore', () => {
 
   it('lakes and the dark stop the apprentice', () => {
     const j = quiet('wall');
-    j.at = { x: 25.5, y: 5.5 }; // the last open column; darkness starts at 26
-    j.pos = { x: 25, y: 5 };
-    if (j.map.terrain.get(25, 5) === Terrain.Lake) return;
+    const edge = MAP_SIZE.open - 1; // the last open column; darkness starts after it
+    j.at = { x: edge + 0.5, y: 5.5 };
+    j.pos = { x: edge, y: 5 };
+    if (j.map.terrain.get(edge, 5) === Terrain.Lake) return;
     run(j, 2, { x: 1, y: 0 });
-    expect(j.at.x).toBeLessThan(26 - THREATS.body + 0.001);
+    expect(j.at.x).toBeLessThan(MAP_SIZE.open - THREATS.body + 0.001);
   });
 
   it('an action finishes after its time, and moving cancels it', () => {

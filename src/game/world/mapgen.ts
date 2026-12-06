@@ -101,10 +101,13 @@ const NODE_TERRAIN: readonly Terrain[] = [Terrain.Forest, Terrain.Bog];
 
 const manhattan = (a: GridPos, b: GridPos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
+/** The land's size in tiles. The open part grew from 26 to 29 square after the v0.6 playtest ("a little bit bigger"). */
+export const MAP_SIZE = { width: 43, height: 29, open: 29 };
+
 export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap {
-  const width = opts.width ?? 40;
-  const height = opts.height ?? 26;
-  const openWidth = opts.openWidth ?? 26;
+  const width = opts.width ?? MAP_SIZE.width;
+  const height = opts.height ?? MAP_SIZE.height;
+  const openWidth = opts.openWidth ?? MAP_SIZE.open;
   const rng = new Rng(`map:${seed}`);
   const moist = valueNoise(rng.fork('moisture'), width, height, 6);
   const elev = valueNoise(rng.fork('elevation'), width, height, 7);

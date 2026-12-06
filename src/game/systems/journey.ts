@@ -27,7 +27,8 @@ import { awayFromCamp, spawnThreats, type Threat } from './explore';
  * If warmth runs out, the apprentice collapses, is carried home, and loses half the pack. Positions are in tiles (fractions allowed): tile (3, 4) spans x 3..4 and y 4..5.
  */
 export const JOURNEY = {
-  days: 12,
+  /** Days in a moon: 9 since v0.7 (a campaign is 9 moons of 9 days). */
+  days: 9,
   warmth: 100,
   /** What the pack holds (the sledge adds to it). Was 10 until the fourth playtest found gathering too easy. */
   packSize: 6,
@@ -36,7 +37,8 @@ export const JOURNEY = {
   /** How far around the village the lookout cairn shows the land each moon. */
   lookoutSight: 6,
   sight: 3,
-  scoutSight: 7,
+  /** How far a hilltop shows the land. Was 7 until the v0.6 playtest found scouting not useful enough. */
+  scoutSight: 10,
   /** Warmth a grove's offering gives back. */
   groveWarmth: 40,
   /** Warmth per second gained in the village and beside a campfire. */
@@ -149,6 +151,8 @@ export interface Journey {
   skis: boolean;
   /** The lookout cairn marks runestones and groves on the map. */
   markLore: boolean;
+  /** Scouted today: an arrow at the screen's edge points to the nearest unopened cairn until the day ends. */
+  guide: boolean;
 }
 
 export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
@@ -184,6 +188,7 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     packSize: JOURNEY.packSize + (setup?.packBonus ?? 0),
     skis: setup?.skis ?? false,
     markLore: (setup?.lookout ?? 0) >= 2,
+    guide: false,
   };
   j.fog.reveal(j.pos.x, j.pos.y, (setup?.lookout ?? 0) >= 1 ? JOURNEY.lookoutSight : JOURNEY.sight + 1);
   spawnThreats(j);
@@ -319,8 +324,7 @@ export function doAction(j: Journey, id: ActionId): JourneyMsg[] {
       return [{ text: `You catch ${got} fish.`, tone: 'good' }];
     }
     case 'scout':
-      j.fog.reveal(j.pos.x, j.pos.y, JOURNEY.scoutSight);
-      return [{ text: 'From the hilltop you see far across the snow.', tone: 'info' }];
+      return scout(j);
     case 'bathe':
       j.bathed.add(tileIndex(j, j.pos));
       j.warmth = Math.max(j.warmth, j.maxWarmth);
@@ -328,6 +332,55 @@ export function doAction(j: Journey, id: ActionId): JourneyMsg[] {
     case 'search':
       return search(j, siteAt(j, j.pos)!);
   }
+}
+
+const SITE_NAME: Record<Site['kind'], [string, string]> = {
+  runestone: ['a runestone', 'runestones'],
+  grove: ['a grove', 'groves'],
+  cairn: ['a cairn', 'cairns'],
+  fire: ['a campfire', 'campfires'],
+  sauna: ['a sauna', 'saunas'],
+};
+
+/** Look out from a hilltop: the land around shows, the message says what's new, and the nearest cairn is pointed out. */
+function scout(j: Journey): JourneyMsg[] {
+  const r = JOURNEY.scoutSight;
+  const hidden: GridPos[] = [];
+  for (let y = j.pos.y - r; y <= j.pos.y + r; y++)
+    for (let x = j.pos.x - r; x <= j.pos.x + r; x++) if (j.map.terrain.inBounds(x, y) && !j.fog.isKnown(x, y)) hidden.push({ x, y });
+  j.fog.reveal(j.pos.x, j.pos.y, r);
+  const found = hidden.filter((p) => j.fog.isKnown(p.x, p.y));
+  const counts = new Map<Site['kind'], number>();
+  for (const p of found) {
+    const site = siteAt(j, p);
+    if (site && !site.searched) counts.set(site.kind, (counts.get(site.kind) ?? 0) + 1);
+  }
+  const nodes = found.filter((p) => tileResource(j, p) || canFish(j, p)).length;
+  const parts = [...counts].map(([kind, n]) => (n === 1 ? SITE_NAME[kind][0] : `${n} ${SITE_NAME[kind][1]}`));
+  if (nodes) parts.push(`${nodes} ${nodes === 1 ? 'place' : 'places'} to gather`);
+  const seen = parts.length ? `you spot ${listing(parts)}` : 'you see nothing new';
+  j.guide = nearestGoal(j) !== null;
+  const guide = j.guide ? ' You mark the way to the nearest cairn.' : '';
+  return [{ text: `From the hilltop ${seen}.${guide}`, tone: 'info' }];
+}
+
+function listing(parts: string[]): string {
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
+/** The nearest unopened cairn (what the scouting arrow points to), or null. */
+export function nearestGoal(j: Journey): GridPos | null {
+  let best: GridPos | null = null;
+  let bestD = Infinity;
+  for (const s of j.map.sites) {
+    if (s.kind !== 'cairn' || s.searched) continue;
+    const d = Math.hypot(s.pos.x - j.pos.x, s.pos.y - j.pos.y);
+    if (d < bestD) {
+      bestD = d;
+      best = s.pos;
+    }
+  }
+  return best;
 }
 
 function search(j: Journey, site: Site): JourneyMsg[] {
@@ -400,6 +453,7 @@ function nextDay(j: Journey): JourneyMsg[] {
   j.warmth = JOURNEY.warmth;
   j.maxWarmth = JOURNEY.warmth;
   j.bathed.clear();
+  j.guide = false;
   j.busy = null;
   j.route = null;
   j.torchCooldown = 0;

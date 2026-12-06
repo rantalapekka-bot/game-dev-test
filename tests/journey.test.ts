@@ -11,6 +11,7 @@ import {
   JOURNEY,
   landmarks,
   lightBonfire,
+  nearestGoal,
   newJourney,
   nightOptions,
   prologueForest,
@@ -71,6 +72,21 @@ describe('journey', () => {
     doAction(j, 'search');
     expect(j.warmth).toBe(10 + JOURNEY.groveWarmth);
     expect(j.pack.honey).toBe(1);
+  });
+
+  it('scouting from a hill shows far, says what it found, and points to the nearest cairn for the day', () => {
+    // The v0.6 playtest: "scouting doesn't seem super useful".
+    const { journey: j } = newJourney('scout');
+    expect(standOn(j, Terrain.Hill)).toBe(true);
+    const far = { x: j.pos.x, y: j.pos.y + JOURNEY.scoutSight };
+    const inMap = j.map.terrain.inBounds(far.x, far.y);
+    const msgs = doAction(j, 'scout');
+    if (inMap) expect(j.fog.isKnown(far.x, far.y)).toBe(true);
+    expect(msgs[0]!.text).toMatch(/^From the hilltop (you spot|you see nothing new)/);
+    expect(j.guide).toBe(true);
+    expect(nearestGoal(j)).not.toBeNull();
+    endDay(j, 'camp');
+    expect(j.guide).toBe(false);
   });
 
   it('searching a cairn gives an origin fragment, a runestone a word', () => {

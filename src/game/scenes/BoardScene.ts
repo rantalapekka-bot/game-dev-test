@@ -24,6 +24,7 @@ import {
   lightBonfire,
   newJourney,
   nightOptions,
+  nearestGoal,
   passable,
   prologueForest,
   routeTo,
@@ -801,6 +802,32 @@ export class BoardScene extends Scene {
       g.fillRect(wx - 1, wy - 1, 3, 3, PAL.white);
     }
     g.popOffset();
+
+    // Scouted today: an arrow at the edge of the view points to the nearest unopened cairn when it's off screen.
+    const goal = j.guide && !j.moonOver ? nearestGoal(j) : null;
+    if (goal) {
+      const t = scr(goal.x * CELL + 16, goal.y * CELL + 16);
+      const M = 14;
+      if (t.x < M || t.x > MAP_W - M || t.y < TOP + M || t.y > 360 - M) {
+        const cx = MAP_W / 2;
+        const cy = TOP + MAP_H / 2;
+        const dx = t.x - cx;
+        const dy = t.y - cy;
+        const k = Math.min((MAP_W / 2 - M) / Math.max(0.001, Math.abs(dx)), (MAP_H / 2 - M) / Math.max(0.001, Math.abs(dy)));
+        const bob = Math.sin(this.time * 5) * 2;
+        const len = Math.hypot(dx, dy);
+        const ux = dx / len;
+        const uy = dy / len;
+        const tipX = cx + dx * k + ux * bob;
+        const tipY = cy + dy * k + uy * bob;
+        const baseX = tipX - ux * 10;
+        const baseY = tipY - uy * 10;
+        // An outline first, then the gold head over it.
+        for (const [half, color, back] of [[7, PAL.void, 2], [5, PAL.gold, 0]] as const)
+          for (let w = -half; w <= half; w++)
+            g.line(Math.round(baseX - ux * back - uy * w), Math.round(baseY - uy * back + ux * w), Math.round(tipX + ux * back), Math.round(tipY + uy * back), color);
+      }
+    }
 
     // Low warmth: frost creeps in from the edges.
     const cold = 1 - j.warmth / (JOURNEY.warmth * 0.3);
