@@ -11,3 +11,4 @@ big visual or mechanical change, and whenever a build goes to the human for a pl
 | Version | Commit | Date | Summary |
 |---------|--------|------|---------|
 | [v0.1 engine test](v0.1-engine-test/) | bdd66fc | 2026-12-06 | First playable build: 320×180, placeholder art drawn in code, autobattle contest |
+| [v0.2 Phase 2b](v0.2-phase-2b/) | 90fe4bd | 2026-12-06 | 640×360 with Ninja Adventure art, stamina-pool day, workshop and card duel, music |
