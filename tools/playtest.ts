@@ -244,6 +244,8 @@ try {
   await posed("j.map.sites.find((s) => s.kind === 'cairn')?.pos", '09e2-board-cairn');
   await act('09e3-board-cairn-origin', 4);
   if (!(await scene<boolean>('return s.storyOpen'))) problems.push('[board] the cairn did not tell its origin in a story box');
+  const book = await page.evaluate(() => JSON.parse(localStorage.getItem('songs-of-origin:lore') ?? 'null') as { data: { origins: Record<string, number[]> } } | null);
+  if (!book || Object.values(book.data.origins).every((l) => l.length === 0)) problems.push('[lore] the cairn was not written in the lore book');
   await page.keyboard.press('Enter');
   await journey('j.fragments = 0');
   await scene('s.autoStory = true');
@@ -453,11 +455,26 @@ try {
 
   console.log('Title with a saved campaign: Continue');
   page = await open('', 'Title');
-  await page.evaluate((sd) => localStorage.setItem('songs-of-origin:campaign', JSON.stringify({ version: 1, savedAt: '', data: { seed: sd, moon: 2 } })), seed);
+  await page.evaluate((sd) => {
+    localStorage.setItem('songs-of-origin:campaign', JSON.stringify({ version: 1, savedAt: '', data: { seed: sd, moon: 2 } }));
+    // A lore book from earlier campaigns, to show.
+    localStorage.setItem('songs-of-origin:lore', JSON.stringify({ version: 1, savedAt: '', data: { origins: { wolves: [0, 1], pakkanen: [0, 1, 2] }, embers: ['fall'] } }));
+  }, seed);
   await page.reload();
   await waitScene(page, 'Title');
   await page.waitForTimeout(300);
   await shot(page, '01b-title-continue');
+  // The lore book keeps what earlier pages of this browser found (cairns and embers), across campaigns.
+  await clickGame(page, 68, 17);
+  await waitScene(page, 'Lore');
+  await clickGame(page, 20 + 10 + 85, 16 + 26 + 24 + 10); // the first challenger's chapter
+  await page.waitForTimeout(300);
+  await shot(page, '22-lore-book');
+  await clickGame(page, 20 + 10 + 85, 16 + 26 + 10); // Hiillos's chapter
+  await page.waitForTimeout(200);
+  await shot(page, '22b-lore-book-hiillos');
+  await page.keyboard.press('Escape');
+  await waitScene(page, 'Title');
   await page.keyboard.press('Enter');
   await waitScene(page, 'Board');
   const continued = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).journey.moon as number);

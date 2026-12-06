@@ -16,6 +16,8 @@ import { loadCampaign } from '../save';
 import { playLog } from '../playlog';
 import { DuelScene } from './DuelScene';
 import { SETTINGS_PANEL, updateSettingsPanel } from './settingsPanel';
+import { lore, loreProgress } from '../lore';
+import { LoreScene } from './LoreScene';
 
 interface Flake {
   x: number;
@@ -110,6 +112,11 @@ export class TitleScene extends Scene {
       this.settingsOpen = !this.settingsOpen;
     }
     if (this.settingsOpen) updateSettingsPanel(this.engine, width - 8 - SETTINGS_PANEL.w, 32);
+    const book = loreProgress(lore);
+    if (ui.button('lore', rect(8, 8, 120, 18), `Lore book ${book.found}/${book.total}`, { tooltip: 'Every origin verse you have found, across all your campaigns.' })) {
+      this.sfx.click();
+      scenes.push(new LoreScene(() => scenes.pop()));
+    }
   }
 
   render(g: Gfx): void {

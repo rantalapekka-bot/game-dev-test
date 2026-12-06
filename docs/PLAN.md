@@ -180,7 +180,7 @@ Fixes the human hit in v0.6, the tuning they asked for, and the roadmap's Act I.
 Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to v0.9), built in this order.
 1. [x] **Settings** (the human's idea): music and sound volumes and mute, on the title screen and when paused; M mutes
        from any screen. Kept in the browser between sessions.
-1b. [ ] **A lore book** (the human's idea, pulled forward from the v1.0 codex): the origin verses of every challenger
+1b. [x] **A lore book** (the human's idea, pulled forward from the v1.0 codex): the origin verses of every challenger
        seen, and Hiillos's ember verses, gathered across campaigns and kept between them. Something to collect over
        runs.
 2. [ ] **A drawn village screen** (the human's pick): Väinölä seen from above, built from the pack's house tiles. Each

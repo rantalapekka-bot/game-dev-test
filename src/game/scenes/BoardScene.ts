@@ -47,6 +47,8 @@ import { saveCampaign } from '../save';
 import { RESOURCE_TIPS, updatePlans } from './plans';
 import { drawStory, storyLayout } from './storyBox';
 import { SETTINGS_PANEL, updateSettingsPanel } from './settingsPanel';
+import { recordLore } from '../lore';
+import { LoreScene } from './LoreScene';
 import { VillageScene } from './VillageScene';
 
 /** Screen layout (640x360): top bar, map on the left, the "here and now" panel on the right. */
@@ -135,6 +137,7 @@ export class BoardScene extends Scene {
     // The prologue stands apart from the campaign: its wood goes to the bonfire, not the storehouse.
     const { journey, messages } = this.prologue ? newJourney(this.seed, challengerOf(c).id) : newJourney(this.seed, challengerOf(c).id, moonSetup(c));
     this.j = journey;
+    if (!this.prologue) recordLore({ challenger: journey.challenger.id, fragments: 0, embers: journey.origin });
     this.versesKnown = versesFromWords(journey.words).length;
     const m = journey.map;
     this.cam = new Camera(MAP_W, MAP_H, m.width * CELL, m.height * CELL);
@@ -424,6 +427,9 @@ export class BoardScene extends Scene {
           playLog.event('tile', { pos: [e.pos.x, e.pos.y], terrain: TERRAIN_INFO[terrainAt(j, e.pos)].name, warmth: Math.round(j.warmth), how: this.how });
           break;
         case 'actionDone':
+          // The lore book keeps what was found across campaigns (the human's idea while planning v0.8).
+          if (!this.prologue && recordLore({ challenger: j.challenger.id, fragments: j.fragments, embers: j.origin }))
+            this.messages.push({ text: 'Written in the lore book (on the title screen, or Esc).', tone: 'info', age: 0 });
           this.say(e.msgs);
           if (versesFromWords(j.words).length > this.versesKnown && firstTime(this.campaign, 'verse'))
             this.say([
@@ -708,14 +714,18 @@ export class BoardScene extends Scene {
 
   private updatePause(): void {
     const { ui, scenes } = this.engine;
-    const r = rect(220, 70, 200, 100);
+    const r = rect(220, 60, 200, 106);
     ui.panel(r, { title: 'Paused' });
     updateSettingsPanel(this.engine, 320 - SETTINGS_PANEL.w / 2, r.y + r.h + 8);
-    if (ui.button('resume', rect(r.x + 30, r.y + 30, 140, 20), 'Resume (Esc)', { hotkey: 'confirm' })) {
+    if (ui.button('resume', rect(r.x + 30, r.y + 28, 140, 20), 'Resume (Esc)', { hotkey: 'confirm' })) {
       this.paused = false;
       playLog.event('resume');
     }
-    if (ui.button('quit', rect(r.x + 30, r.y + 60, 140, 20), 'Leave this moon')) {
+    if (ui.button('lore', rect(r.x + 30, r.y + 52, 140, 20), 'Lore book')) {
+      this.sfx.click();
+      scenes.push(new LoreScene(() => scenes.pop()));
+    }
+    if (ui.button('quit', rect(r.x + 30, r.y + 76, 140, 20), 'Leave this moon')) {
       playLog.event('journey.abandon', journeySnap(this.j));
       scenes.reset(new TitleScene(this.seed));
     }
