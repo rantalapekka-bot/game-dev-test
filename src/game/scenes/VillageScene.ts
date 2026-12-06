@@ -3,8 +3,7 @@ import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { drawIcon, drawNightSky, type IconKey } from '../art';
 import { RESOURCES, type Resource } from '../data/cards';
-import { BRANCHES, BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId, type TalentDef } from '../data/progress';
-import { HIILLOS_VERSES } from '../data/story';
+import { BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId } from '../data/progress';
 import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
@@ -12,20 +11,16 @@ import { Sfx } from '../sfx';
 import {
   affordable,
   build,
-  canLearn,
   feast,
   learn,
   levelOf,
-  levelProgress,
   nextLevel,
-  talentPoints,
-  originVerses,
-  vitality,
   type Campaign,
   type Cost,
 } from '../systems/campaign';
 import type { Journey } from '../systems/journey';
 import { ForgeScene } from './ForgeScene';
+import { HiillosPanel } from './hiillosPanel';
 
 /**
  * Väinölä at the end of the moon, before the workshop: spend the storehouse on buildings, feed Hiillos at the hearth
@@ -36,7 +31,7 @@ export class VillageScene extends Scene {
   private sfx!: Sfx;
   private music!: Kantele;
   private time = 0;
-  private flashLevel = 0;
+  private hiillos!: HiillosPanel;
 
   constructor(
     private readonly c: Campaign,
@@ -47,6 +42,7 @@ export class VillageScene extends Scene {
 
   override enter(): void {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
+    this.hiillos = new HiillosPanel(this.c, this.sfx);
     this.music = new Kantele(`${this.c.seed}:village:${this.c.moon}`, 0.5, 0.4);
     this.engine.audio.playMusic(null, 2);
     playLog.event('village.start', this.snap());
@@ -72,7 +68,6 @@ export class VillageScene extends Scene {
     const { ui, scenes, assets } = this.engine;
     const c = this.c;
     this.time += dt;
-    this.flashLevel = Math.max(0, this.flashLevel - dt);
     this.music.update(this.engine.audio);
 
     // The storehouse.
@@ -98,7 +93,7 @@ export class VillageScene extends Scene {
       if (ui.button(`feast:${r}`, r2, `Feed 1 ${r}`, { disabled: c.home[r] < 1, tooltip: tip })) this.feed(r);
     });
 
-    this.updateHiillos();
+    this.hiillos.update(this.engine, dt, 322, 26);
 
     if (ui.button('workshop', rect(470, 330, 158, 22), 'To the workshop', { hotkey: 'confirm' })) {
       this.sfx.click();
@@ -136,64 +131,9 @@ export class VillageScene extends Scene {
     if (levels === null) return;
     playLog.event('feast', { resource: r, xp: this.c.hiillos.xp, level: levelOf(this.c.hiillos.xp) });
     if (levels > 0) {
-      this.flashLevel = 1.5;
+      this.hiillos.flashLevel = 1.5;
       this.sfx.fragment();
     } else this.sfx.gather();
-  }
-
-  private updateHiillos(): void {
-    const { ui } = this.engine;
-    const c = this.c;
-    const h = c.hiillos;
-    const level = levelOf(h.xp);
-    const points = talentPoints(h);
-    ui.panel(rect(322, 26, 306, 296), { title: 'Hiillos' });
-    const prog = levelProgress(h.xp);
-    ui.draw((g) => {
-      g.text(`Level ${level}`, 332, 44, { color: this.flashLevel > 0 && Math.floor(this.time * 8) % 2 ? PAL.white : PAL.gold, shadow: PAL.void });
-      g.text(`${vitality(c)} vitality${h.wounded ? ' (wounded)' : ''}`, 618, 44, { color: h.wounded ? PAL.red : PAL.dim, align: 'right', shadow: PAL.void });
-      const hint = points > 0 ? `${points} talent point${points > 1 ? 's' : ''} to spend` : 'Feast or win duels to level up.';
-      g.text(hint, 332, 64, { color: points > 0 ? PAL.amber : PAL.dim, shadow: PAL.void });
-      g.text(`Origin ${c.origin.length}/${HIILLOS_VERSES.length}`, 618, 64, { color: c.origin.length ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
-    });
-    if (pointInRect(this.engine.input.mouseX, this.engine.input.mouseY, rect(540, 60, 84, 14))) {
-      const found = originVerses(c);
-      ui.tooltip(
-        found.length
-          ? ["Verses of Hiillos's own origin, from embers in the snow:", ...found.map((v) => `${v.lines.join(' ')} (${v.bonus})`)].join('\n')
-          : "Not even Hiillos knows where they came from. Look for embers glowing in the snow: one each moon.",
-        'village:origin',
-        0.2,
-      );
-    }
-    if (prog) ui.bar(rect(380, 44, 140, 10), prog[0], prog[1], PAL.amber, `${h.xp} XP`);
-    else ui.draw((g) => g.text(`${h.xp} XP`, 380, 44, { color: PAL.dim, shadow: PAL.void }));
-
-    BRANCHES.forEach((br, col) => {
-      const x = 330 + col * 98;
-      ui.draw((g) => g.text(br.name, x + 46, 86, { color: PAL.copper, align: 'center', shadow: PAL.void }));
-      for (const t of TALENTS.filter((t) => t.branch === br.id)) this.updateTalent(t, x, 98 + (t.tier - 1) * 74);
-    });
-  }
-
-  private updateTalent(t: TalentDef, x: number, y: number): void {
-    const { ui } = this.engine;
-    const c = this.c;
-    const known = c.hiillos.talents.includes(t.id);
-    const open = canLearn(c, t.id);
-    const r = rect(x, y, 92, 68);
-    ui.draw((g) => {
-      g.rect(r, known ? PAL.night3 : PAL.night2, known ? PAL.gold : open ? PAL.amber : PAL.night3);
-      g.withAlpha(known || open ? 1 : 0.5, () => {
-        g.text(t.name, x + 46, y + 4, { color: known ? PAL.gold : PAL.white, align: 'center', shadow: PAL.void });
-        g.text(t.text, x + 46, y + 16, { color: PAL.dim, align: 'center', maxWidth: 84, shadow: PAL.void });
-      });
-    });
-    if (open && ui.button(`learn:${t.id}`, rect(x + 20, y + 49, 52, 15), 'Learn')) {
-      learn(c, t.id);
-      playLog.event('talent', { talent: t.id, talents: [...c.hiillos.talents] });
-      this.sfx.fragment();
-    }
   }
 
   /** For the automated playtest: build what can be afforded, feed spare food, learn what can be learned. */

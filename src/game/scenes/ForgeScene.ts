@@ -9,11 +9,12 @@ import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
 import { GROWTH } from '../data/progress';
-import { duelInput, finishMoon, lastMoon, type Campaign } from '../systems/campaign';
+import { duelInput, finishMoon, lastMoon, talentPoints, type Campaign } from '../systems/campaign';
 import { buildDeck, canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
 import { CAIRNS } from '../world/mapgen';
 import { BoardScene } from './BoardScene';
 import { DuelScene } from './DuelScene';
+import { GrowScene } from './GrowScene';
 import { VisitScene } from './VisitScene';
 import { VillageScene } from './VillageScene';
 
@@ -153,9 +154,12 @@ export class ForgeScene extends Scene {
       const reward = (outcome: 'won' | 'lost'): string[] => {
         lines = finishMoon(c, outcome);
         playLog.event('moon.result', { outcome, xp: c.hiillos.xp, wounded: c.hiillos.wounded, home: { ...c.home } });
-        return last ? [...lines, 'That was the last challenger of Act I. Someone is coming to Väinölä...'] : lines;
+        const grow = talentPoints(c.hiillos) > 0 ? ['Next, choose a talent for Hiillos.'] : [];
+        return [...lines, ...grow, ...(last ? ['That was the last challenger of Act I. Someone is coming to Väinölä...'] : [])];
       };
-      const next = () => (last ? scenes.reset(new VisitScene(c)) : scenes.replace(new BoardScene(c, false, lines)));
+      const onward = () => (last ? scenes.reset(new VisitScene(c)) : scenes.replace(new BoardScene(c, false, lines)));
+      // A new level: pick the talent now (the v0.7 playtest), then go on.
+      const next = () => (talentPoints(c.hiillos) > 0 ? scenes.replace(new GrowScene(c, onward)) : onward());
       scenes.replace(new DuelScene(duel, `${c.seed}:moon${c.moon}`, next, reward));
     }
   }

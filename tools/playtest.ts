@@ -59,6 +59,28 @@ async function toPage(page: Page, gx: number, gy: number): Promise<{ x: number; 
   const box = (await page.locator('canvas').boundingBox())!;
   return { x: box.x + ((gx + 0.5) / GAME_W) * box.width, y: box.y + ((gy + 0.5) / GAME_H) * box.height };
 }
+/**
+ * After a duel: if Hiillos levelled up, the talent screen comes first. Learn a talent by clicking its button, then go on.
+ * Returns whether the screen was shown.
+ */
+async function passGrow(page: Page, name: string, next: string): Promise<boolean> {
+  await page.waitForFunction((n) => window.__game!.scenes().includes('Grow') || window.__game!.scenes().includes(n), next, { timeout: 20000 });
+  if (!(await page.evaluate(() => window.__game!.scenes().includes('Grow')))) return false;
+  await page.waitForTimeout(300);
+  const before = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).c.hiillos.talents.length as number);
+  const ox = Math.round((640 - 306) / 2);
+  for (let i = 0; i < 9; i++) {
+    await clickGame(page, ox + 8 + (i % 3) * 98 + 46, 26 + 72 + Math.floor(i / 3) * 74 + 56);
+    await page.waitForTimeout(60);
+    if ((await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).c.hiillos.talents.length as number)) > before) break;
+  }
+  await shot(page, name);
+  const after = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).c.hiillos.talents.length as number);
+  if (after <= before) problems.push('[grow] could not learn a talent on the talent screen after the duel');
+  await clickGame(page, 320, 341);
+  return true;
+}
+
 async function clickGame(page: Page, gx: number, gy: number): Promise<void> {
   const p = await toPage(page, gx, gy);
   await page.mouse.click(p.x, p.y);
@@ -300,6 +322,7 @@ try {
   await finishDuel();
   await shot(page, '17-duel-result');
   await page.keyboard.press('Enter');
+  if (!(await passGrow(page, '17b-grow', 'Board'))) problems.push('[grow] no talent screen after the first duel, though Hiillos levelled up');
 
   console.log('Moon 2');
   await waitScene(page, 'Board');
@@ -329,6 +352,7 @@ try {
   await finishDuel();
   await shot(page, '20-duel2-result');
   await page.keyboard.press('Enter');
+  await passGrow(page, '20-grow', 'Board');
 
   console.log('Moon 3, the last of Act I, and Väinämöinen');
   await waitScene(page, 'Board');
@@ -349,6 +373,7 @@ try {
   await finishDuel();
   await shot(page, '20b-duel3-result');
   await page.keyboard.press('Enter');
+  await passGrow(page, '20b-grow', 'Visit');
   await waitScene(page, 'Visit');
   for (let i = 0; i < 3; i++) {
     await page.waitForTimeout(250);

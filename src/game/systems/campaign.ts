@@ -207,7 +207,6 @@ export function finishMoon(c: Campaign, outcome: Outcome): string[] {
   const xp = won ? GROWTH.winXp : GROWTH.lossXp;
   const levels = gainXp(c, xp);
   const lines = [`Hiillos gains ${xp} XP${levels ? ` and reaches level ${levelOf(c.hiillos.xp)}` : ''}.`];
-  if (levels) lines.push('Spend talent points in the village at the end of the next moon.');
   if (!won) {
     c.hiillos.wounded = c.buildings.sauna < 1;
     lines.push(c.hiillos.wounded ? `Hiillos is wounded: ${GROWTH.wound} less vitality in the next duel. A sauna would heal it.` : "The village sauna heals Hiillos's wounds.");

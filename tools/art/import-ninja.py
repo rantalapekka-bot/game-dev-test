@@ -25,8 +25,8 @@ FILES = [
     # Characters: apprentice, Hiillos, challengers.
     'Actor/Character/Eskimo/SpriteSheet.png',
     'Actor/Character/Eskimo/Faceset.png',
-    'Actor/Character/NinjaFire/SpriteSheet.png',
-    'Actor/Character/NinjaFire/Faceset.png',
+    'Actor/Character/Boy/SpriteSheet.png',
+    'Actor/Character/Boy/Faceset.png',
     'Actor/Animal/Hyena/SpriteSheet.png',
     'Actor/Animal/Hyena/Faceset.png',
     'Actor/Boss/GiantSpirit/Idle.png',
