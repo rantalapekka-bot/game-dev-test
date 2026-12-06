@@ -14,3 +14,4 @@ big visual or mechanical change, and whenever a build goes to the human for a pl
 | [v0.2 Phase 2b](v0.2-phase-2b/) | 90fe4bd | 2026-12-06 | 640×360 with Ninja Adventure art, stamina-pool day, workshop and card duel, music |
 | [v0.3 Phase 2c](v0.3-phase-2c/) | baeceb9 | 2026-12-06 | Darker night, burned-out Torch; the last turn-based board before real-time exploring |
 | [v0.4 real-time](v0.4-real-time/) | ebdce9d | 2026-12-06 | Real-time exploring with warmth, wolves and wisps; the bonfire prologue |
+| [v0.5 Phase 2e](v0.5-phase-2e/) | 8c1009d | 2026-12-06 | Story boxes, unload by resting, torch vs wolves, harsher cold |
