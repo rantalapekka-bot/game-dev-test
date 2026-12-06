@@ -83,5 +83,8 @@ and the architecture (pure rules for the journey and the card duel, seeded RNG, 
 ## Git
 - Repo: https://github.com/rantalapekka-bot/game-dev-test, default branch `main`.
 - Write commit messages in the imperative mood with a short summary line.
+- **Push only after the human has played the build.** Commit locally until then. The human's playtest report is the
+  go-ahead to push the commits they played (the play log's `build` field shows which ones). If they hit a bug, fix it
+  first and ask before pushing. This way nothing reaches GitHub that a person hasn't played.
 - Don't commit build output, `node_modules`, secrets, or large raw source art files (like .psd or .aseprite)
   unless they've been agreed on.
