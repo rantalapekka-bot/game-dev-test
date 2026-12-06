@@ -6,6 +6,7 @@ Writes public/assets/generated/:
   board-gen.png   32x32 board pieces drawn here from scratch (bog, field, hill, runestone, grove, cairn)
   elk.png         Hiisi's elk: the pack's brown horse (side view), recoloured and given antlers
   elk-face.png    portrait made the same way from the pack's horse faceset
+  elder-hut.png   Old Hilja's hut: the pack's thatched house, its roof joined straight to its door gable (a smaller hut)
 and PROVENANCE.md, which says what each file is made from. Everything is deterministic (fixed seeds), so running
 the script again gives identical files. Inputs are read from public/assets/ninja-adventure/ (see import-ninja.py).
 """
@@ -252,6 +253,19 @@ def elk_face() -> Image.Image:
     return c.im
 
 
+def elder_hut() -> Image.Image:
+    """The pack's thatched house is built of stacked parts: the rope-tied roof (rows 112-160), a gable with a window
+    (160-192) and a gable with the door (192-224). Leaving out the window gable gives a smaller hut."""
+    house = Image.open(PACK / 'Backgrounds' / 'Tilesets' / 'TilesetHouse.png').convert('RGBA')
+    x0, x1 = 400, 464
+    roof = house.crop((x0, 112, x1, 160))
+    door = house.crop((x0, 192, x1, 224))
+    out = Image.new('RGBA', (x1 - x0, roof.height + door.height), (0, 0, 0, 0))
+    out.alpha_composite(roof, (0, 0))
+    out.alpha_composite(door, (0, roof.height))
+    return out
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     pieces = [('bog-a', bog(1)), ('bog-b', bog(2)), ('field-a', field(3, False)), ('field-b', field(4, True)),
@@ -262,6 +276,7 @@ def main() -> None:
     sheet.im.save(OUT / 'board-gen.png')
     elk_sheet().save(OUT / 'elk.png')
     elk_face().save(OUT / 'elk-face.png')
+    elder_hut().save(OUT / 'elder-hut.png')
     order = ', '.join(f'{i}: {n}' for i, (n, _) in enumerate(pieces))
     (OUT / 'PROVENANCE.md').write_text(f"""# Generated art
 
@@ -273,6 +288,7 @@ Re-run the script to rebuild these files; it is deterministic.
 | board-gen.png | 32x32 board pieces, left to right ({order}) | Drawn from scratch by the script, using colours from the pack's Palette.png |
 | elk.png | Hiisi's elk, 2 frames side view | Derived from `ninja-adventure/Actor/Animal/Horse/SpriteSheetBrownSide.png` (CC0): recoloured, antlers added |
 | elk-face.png | Elk portrait | Derived from `ninja-adventure/Actor/Animal/Horse/FacesetBrown.png` (CC0): recoloured, antlers added |
+| elder-hut.png | Old Hilja's hut in the village | Derived from `ninja-adventure/Backgrounds/Tilesets/TilesetHouse.png` (CC0): the thatched house's roof joined to its door gable, without the window gable between |
 """, encoding='utf-8')
     print('Wrote', ', '.join(p.name for p in sorted(OUT.iterdir())))
 

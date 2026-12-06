@@ -28,7 +28,10 @@ const GAP = 8;
 /** The quote's inset padding. */
 const INSET = 6;
 
-export function storyLayout(font: BitmapFont, m: JourneyMsg, maxH: number): StoryLayout {
+/** What a story box shows: a journey message, or a page of the tale in the lore book. */
+export type StoryText = Pick<JourneyMsg, 'text' | 'speaker' | 'quote' | 'note'> & { tone?: JourneyMsg['tone'] };
+
+export function storyLayout(font: BitmapFont, m: StoryText, maxH: number): StoryLayout {
   const rich = !!(m.speaker || m.quote || m.note);
   const w = rich ? 400 : 340;
   const col = m.speaker ? 6 + FACE_COL + 8 : PAD;
@@ -44,7 +47,7 @@ export function storyLayout(font: BitmapFont, m: JourneyMsg, maxH: number): Stor
   return { w, h, col, colW, textH, quoteH, noteH };
 }
 
-export function drawStory(g: Gfx, assets: Assets, m: JourneyMsg, l: StoryLayout, x: number, y: number): void {
+export function drawStory(g: Gfx, assets: Assets, m: StoryText, l: StoryLayout, x: number, y: number): void {
   const top = y + 24;
   if (m.speaker) {
     const who = SPEAKERS[m.speaker];

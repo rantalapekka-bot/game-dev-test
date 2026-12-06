@@ -136,6 +136,37 @@ export const HIILLOS_VERSES: readonly OriginVerse[] = [
   },
 ];
 
+/** What Väinämöinen tells at the end of Act I, in the visit and in the lore book's tale. */
+const VIPUNEN_WORD =
+  '"Pohjola will send stronger ones. The oldest words were never carved on any stone. Antero Vipunen swallowed them long ago, and sleeps with them under the earth. Wake him, and make him sing."';
+
+/**
+ * The tale so far, as the lore book keeps it (the human, planning the village hub: "the story as it unfolds related to
+ * where sun and moon have gone"). Each chapter is written into the book the first time it is told in a campaign, and
+ * stays there. Act II and III add chapters.
+ */
+export interface TaleChapter {
+  id: string;
+  title: string;
+  pages: readonly StoryPage[];
+}
+
+export const TALE: readonly TaleChapter[] = [
+  { id: 'long-night', title: 'The Long Night', pages: PROLOGUE_END },
+  {
+    id: 'vipunen',
+    title: 'Word of Vipunen',
+    pages: [
+      {
+        speaker: 'vainamoinen',
+        text: 'When three moons had passed in the dark, Väinämöinen came back to Väinölä on his skis, sat down by the fire, and listened to the tale of the three challengers.',
+        quote: VIPUNEN_WORD,
+        note: 'Before anyone could ask why he would not go himself, his tracks were already filling with snow.',
+      },
+    ],
+  },
+];
+
 /**
  * Act I ends: Väinämöinen visits the village (plot.md: a guaranteed story visit). He sees that the nearby lands won't
  * be enough and tells of Antero Vipunen. Returns the paragraphs, varied a little by how the act went.
@@ -154,7 +185,7 @@ export function vainamoinenVisit(wins: number, verses: number): string[] {
   return [
     'Väinämöinen comes in from the dark on skis, as he did on the first night. This time he sits down by the fire.',
     `${tally} He listens to the tale of the three moons without a word. ${look}`,
-    '"The near lands have given what they have," he says at last. "Pohjola will send stronger ones. The oldest words were never carved on any stone. Antero Vipunen swallowed them long ago, and sleeps with them under the earth. Wake him, and make him sing."',
+    `"The near lands have given what they have," he says at last. ${VIPUNEN_WORD}`,
     'Before anyone can ask why he will not go himself, his tracks are already filling with snow.',
   ];
 }

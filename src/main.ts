@@ -39,6 +39,7 @@ const engine = new Engine({ parent: document.getElementById('game')!, background
 engine.ui.theme = GAME_THEME;
 const { input } = engine;
 input.bind('confirm', 'Enter', 'Space');
+input.bind('next', 'Enter');
 input.bind('cancel', 'Escape');
 input.bind('endDay', 'KeyE');
 input.bind('interact', 'KeyE', 'Space');

@@ -3,25 +3,33 @@ import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { drawNightSky, FOE_SPRITES } from '../art';
 import { CHALLENGERS } from '../data/cards';
-import { CHALLENGER_ORIGINS, HIILLOS_VERSES } from '../data/story';
-import { lore, loreProgress } from '../lore';
+import { CHALLENGER_ORIGINS, HIILLOS_VERSES, TALE, type TaleChapter } from '../data/story';
+import { lore, loreProgress, markLoreRead } from '../lore';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
 import { Sfx } from '../sfx';
+import { drawStory, storyLayout } from './storyBox';
 
-/** A chapter of the book: Hiillos's own origin, or one challenger's. */
-type Chapter = { kind: 'hiillos' } | { kind: 'challenger'; id: string };
+/** A chapter of the book: a part of the tale so far, Hiillos's own origin, or one challenger's. */
+type Chapter = { kind: 'tale'; tale: TaleChapter } | { kind: 'hiillos' } | { kind: 'challenger'; id: string };
 
 /**
- * The lore book: the origin verses found across every campaign (the human's idea while planning v0.8). Opened from the
- * title screen and from the pause panel; closing it returns to where it was opened.
+ * The lore book: the tale so far, and the origin verses found, across every campaign (the human's idea while planning
+ * v0.8). Opened from the title screen, from the pause panel, and in Väinölä from Old Hilja's hut. Closing it returns to
+ * where it was opened.
  */
 export class LoreScene extends Scene {
   readonly name = 'Lore';
   private sfx!: Sfx;
   private chapter = 0;
+  /** The page shown in a chapter of the tale. */
+  private page = 0;
   private time = 0;
-  private readonly chapters: Chapter[] = [{ kind: 'hiillos' }, ...CHALLENGERS.map((c) => ({ kind: 'challenger' as const, id: c.id }))];
+  private readonly chapters: Chapter[] = [
+    ...TALE.map((tale) => ({ kind: 'tale' as const, tale })),
+    { kind: 'hiillos' },
+    ...CHALLENGERS.map((c) => ({ kind: 'challenger' as const, id: c.id })),
+  ];
 
   constructor(private readonly close: () => void) {
     super();
@@ -29,7 +37,24 @@ export class LoreScene extends Scene {
 
   override enter(): void {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
-    playLog.event('lore.open', { ...loreProgress(lore) });
+    playLog.event('lore.open', { ...loreProgress(lore), tale: [...lore.tale] });
+    markLoreRead();
+  }
+
+  /** For the automated playtest. */
+  showChapter(i: number, page = 0): void {
+    this.chapter = i;
+    this.page = page;
+  }
+
+  private label(ch: Chapter): { text: string; known: boolean; count: string } {
+    if (ch.kind === 'tale') {
+      const told = lore.tale.includes(ch.tale.id);
+      return { text: told ? ch.tale.title : 'Not yet told', known: told, count: '' };
+    }
+    if (ch.kind === 'hiillos') return { text: 'Hiillos', known: true, count: `${lore.embers.length}/${HIILLOS_VERSES.length}` };
+    const met = ch.id in lore.origins;
+    return { text: met ? CHALLENGERS.find((c) => c.id === ch.id)!.name : 'Not yet met', known: met, count: `${lore.origins[ch.id]?.length ?? 0}/${CHALLENGER_ORIGINS[ch.id]?.length ?? 0}` };
   }
 
   update(dt: number): void {
@@ -37,38 +62,54 @@ export class LoreScene extends Scene {
     this.time += dt;
     const { found, total } = loreProgress(lore);
     const r = rect(20, 16, 600, 328);
-    ui.panel(r, { title: `The lore book: ${found} of ${total} verses` });
+    ui.panel(r, { title: `The lore book: the tale so far, and ${found} of ${total} verses` });
 
-    // Chapters.
+    // Chapters: the tale, then the origins.
     this.chapters.forEach((ch, i) => {
-      const label = ch.kind === 'hiillos' ? 'Hiillos' : ch.id in lore.origins ? CHALLENGERS.find((c) => c.id === ch.id)!.name : 'Not yet met';
-      const count = ch.kind === 'hiillos' ? `${lore.embers.length}/${HIILLOS_VERSES.length}` : `${lore.origins[ch.id]?.length ?? 0}/${CHALLENGER_ORIGINS[ch.id]?.length ?? 0}`;
-      const br = rect(r.x + 10, r.y + 26 + i * 24, 170, 20);
-      if (ui.button(`chapter:${i}`, br, '', {})) {
-        this.chapter = i;
-        this.sfx.click();
-      }
+      const { text, known, count } = this.label(ch);
+      const gap = ch.kind === 'tale' ? 0 : 10;
+      const br = rect(r.x + 10, r.y + 26 + i * 24 + gap, 170, 20);
+      if (ui.button(`chapter:${i}`, br, '', {})) this.select(i);
       const on = i === this.chapter;
       ui.draw((g) => {
         if (on) g.strokeRect(br.x, br.y, br.w, br.h, PAL.gold);
-        g.text(label, br.x + 6, br.y + 6, { color: on ? PAL.gold : label === 'Not yet met' ? PAL.dim : PAL.white, shadow: PAL.void });
-        g.text(count, br.x + br.w - 6, br.y + 6, { color: PAL.dim, align: 'right', shadow: PAL.void });
+        g.text(text, br.x + 6, br.y + 6, { color: on ? PAL.gold : known ? PAL.white : PAL.dim, shadow: PAL.void });
+        if (count) g.text(count, br.x + br.w - 6, br.y + 6, { color: PAL.dim, align: 'right', shadow: PAL.void });
       });
     });
-    if (input.pressed('down')) this.chapter = (this.chapter + 1) % this.chapters.length;
-    if (input.pressed('up')) this.chapter = (this.chapter + this.chapters.length - 1) % this.chapters.length;
+    if (input.pressed('down')) this.select((this.chapter + 1) % this.chapters.length);
+    if (input.pressed('up')) this.select((this.chapter + this.chapters.length - 1) % this.chapters.length);
 
     // The page.
     const px = r.x + 196;
     const pw = r.w - 206;
     const ch = this.chapters[this.chapter]!;
     ui.draw((g) => this.drawPage(g, ch, px, r.y + 26, pw));
+    if (ch.kind === 'tale' && lore.tale.includes(ch.tale.id) && ch.tale.pages.length > 1) {
+      const n = ch.tale.pages.length;
+      const by = r.y + r.h - 52;
+      if (ui.button('page:back', rect(px, by, 70, 18), 'Back', { disabled: this.page === 0 }) || (input.pressed('left') && this.page > 0)) this.turn(-1);
+      if (ui.button('page:next', rect(px + pw - 70, by, 70, 18), 'Next', { disabled: this.page >= n - 1 }) || (input.pressed('right') && this.page < n - 1)) this.turn(1);
+      ui.draw((g) => g.text(`Page ${this.page + 1} of ${n}`, px + pw / 2, by + 5, { color: PAL.dim, align: 'center', shadow: PAL.void }));
+    }
 
     if (ui.button('close', rect(r.x + r.w / 2 - 60, r.y + r.h - 26, 120, 18), 'Close (Esc)', { hotkey: 'cancel' }) || (input.pressed('confirm') && !pointInRect(input.mouseX, input.mouseY, r))) {
       this.sfx.click();
       playLog.event('lore.close');
       this.close();
     }
+  }
+
+  private select(i: number): void {
+    if (i === this.chapter) return;
+    this.chapter = i;
+    this.page = 0;
+    this.sfx.click();
+  }
+
+  private turn(by: number): void {
+    this.page += by;
+    this.sfx.click();
   }
 
   render(g: Gfx): void {
@@ -82,6 +123,17 @@ export class LoreScene extends Scene {
       g.text(text, x, yy, { color, maxWidth: w, shadow: PAL.void });
       return font.metrics.blockHeight(font.wrap(text, w).length);
     };
+    if (ch.kind === 'tale') {
+      if (!lore.tale.includes(ch.tale.id)) {
+        line('A part of the tale not yet told. Play on, and it will be.', PAL.dim, y);
+        return;
+      }
+      g.text(ch.tale.title, x, y, { color: PAL.gold, shadow: PAL.void });
+      const p = ch.tale.pages[this.page]!;
+      // The story box's layout, without its frame: drawStory starts 24 pixels below the given top.
+      drawStory(g, assets, p, storyLayout(font, p, 260), x - 6, y - 4);
+      return;
+    }
     if (ch.kind === 'hiillos') {
       g.image(assets.image('hiillosFace'), 0, 0, 38, 38, x, y);
       g.text("Hiillos's origin", x + 48, y + 4, { color: PAL.gold, shadow: PAL.void });

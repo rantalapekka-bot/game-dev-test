@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyValueStorage } from '../src/engine/save';
 import { CHALLENGERS } from '../src/game/data/cards';
-import { CHALLENGER_ORIGINS, HIILLOS_VERSES } from '../src/game/data/story';
-import { emptyLore, loadLore, loreProgress, loreSlot, noteLore } from '../src/game/lore';
+import { CHALLENGER_ORIGINS, HIILLOS_VERSES, TALE } from '../src/game/data/story';
+import { emptyLore, loadLore, loreProgress, loreSlot, noteLore, noteTale, unread } from '../src/game/lore';
 
 function memory(): KeyValueStorage {
   const m = new Map<string, string>();
@@ -28,6 +28,28 @@ describe('lore book', () => {
     expect(loreProgress(lore)).toEqual({ found: 0, total });
     noteLore(lore, { challenger: 'pakkanen', fragments: 3, embers: ['fall', 'stranger'] });
     expect(loreProgress(lore).found).toBe(5);
+  });
+
+  it('keeps the tale as it is told, and knows what has not been read', () => {
+    const lore = emptyLore();
+    expect(unread(lore)).toBe(false);
+    expect(noteTale(lore, 'long-night')).toBe(true);
+    expect(noteTale(lore, 'long-night')).toBe(false);
+    expect(unread(lore)).toBe(true);
+    for (const id of lore.tale) expect(TALE.some((t) => t.id === id)).toBe(true);
+    lore.seen = loreProgress(lore).found + lore.tale.length; // opened and read
+    expect(unread(lore)).toBe(false);
+    noteLore(lore, { challenger: 'wolves', fragments: 1, embers: [] });
+    expect(unread(lore)).toBe(true);
+  });
+
+  it('reads a book saved before the tale existed', () => {
+    const store = memory();
+    store.setItem('songs-of-origin:lore', JSON.stringify({ version: 1, savedAt: '', data: { origins: { wolves: [0] }, embers: ['fall'] } }));
+    const l = loadLore(loreSlot(store));
+    expect(l.tale).toEqual([]);
+    expect(l.seen).toBe(0);
+    expect(unread(l)).toBe(true);
   });
 
   it('is kept between sessions, and a broken save gives an empty book', () => {

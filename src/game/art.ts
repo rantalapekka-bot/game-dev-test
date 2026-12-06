@@ -385,7 +385,8 @@ export function drawVillageBuildings(g: Gfx, levels: { smithy: number; sauna: nu
  * The ground of the drawn village (v0.8): snow, a frozen pond (in 16px tiles) and a ring of forest around the edge.
  * Baked once; the buildings, people and light are drawn on top each frame.
  */
-export function bakeVillageGround(assets: Assets, w: number, h: number, seed: string, pond: { x: number; y: number; cols: number; rows: number }): HTMLCanvasElement {
+/** The village's snow, its frozen pond, and a ring of trees with an opening at the bottom (`gap`, x from and to) where the path comes in. */
+export function bakeVillageGround(assets: Assets, w: number, h: number, seed: string, pond: { x: number; y: number; cols: number; rows: number }, gap: [number, number]): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -414,6 +415,10 @@ export function bakeVillageGround(assets: Assets, w: number, h: number, seed: st
     tree(-16 + rng.int(-2, 2), y);
     tree(w - 18 + rng.int(-2, 2), y);
   }
-  for (let x = -12; x < pond.x - 30; x += rng.int(20, 28)) tree(x, h - 22 + rng.int(-2, 2));
+  for (let x = -12; x < w; x += rng.int(20, 28)) {
+    const overPond = x + 32 > pond.x && x < pond.x + pond.cols * T;
+    const inGap = x + 32 > gap[0] && x < gap[1];
+    if (!overPond && !inGap) tree(x, h - 22 + rng.int(-2, 2));
+  }
   return canvas;
 }

@@ -195,6 +195,14 @@ Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to 
        of each kind, one per talent branch** (9 pieces in `data/gear.ts`), each with 3 levels, upgraded on a new Gear
        tab in the village. The top level needs the bigger forge. Also: the Hiillos tab now shows **the verses of
        Hiillos's origin** found (and, faintly, those remembered from the lore book).
+3b. [x] **Väinölä as a place to visit** (the human, after steps 2 and 3: the tabbed village "looks very busy"; "almost
+       as if you're visiting the various buildings with your character"). The village fills the screen, and the
+       apprentice walks it (WASD, or click a place to walk there; E or Space goes in). Each place opens what belongs
+       there: the longhouse raises buildings, the smithy holds the gear, Hiillos at the fire has the talents and the
+       hearth, Old Hilja and her new hut open the lore book, and the sauna, ski-maker and lookout are built or raised
+       where they stand. A mark shows where there is something to do. The lore book gains **the tale so far** (the Long
+       Night, Väinämöinen's word of Vipunen; Act II adds more). The sauna is now the pack's camp hut, and Hilja's hut is
+       derived from its thatched house. Villagers to talk to can be added later as more places.
 4. [ ] **Act II** (moons 4 to 6): the darkness recedes after each win, opening new land; Antero Vipunen; new words and
        verses. **Bigger challenger pools** (the human's idea): each act draws 3 challengers from 6, so campaigns differ.
        Each new challenger is built to test strong decks (Act I's strong decks win 100% in the simulator).

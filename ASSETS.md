@@ -20,6 +20,7 @@ These need no license entry, but are listed so it's always clear what is origina
 |------|------|---------|
 | Board pieces the pack lacks: bog, fields, hills, runestone, sacred grove, cairn | `public/assets/generated/board-gen.png` | `tools/art/generate.py`, drawn from scratch with colours from the pack's palette |
 | Hiisi's elk (sprite and portrait) | `public/assets/generated/elk.png`, `elk-face.png` | `tools/art/generate.py`: **derived** from the pack's horse (CC0) by recolouring and adding antlers. See `public/assets/generated/PROVENANCE.md`. |
+| Old Hilja's hut in the village | `public/assets/generated/elder-hut.png` | `tools/art/generate.py`: **derived** from the pack's thatched house (CC0): its roof joined to its door gable, without the window gable between. |
 | Pixel font with ä and ö | `src/engine/font-default.ts` | Hand-authored in code |
 | Kantele music, wind, footsteps, word chimes | `src/game/music.ts`, `src/game/sfx.ts`, `src/engine/audio.ts` | Generated at runtime (Karplus–Strong plucked string, filtered noise, synth) |
 

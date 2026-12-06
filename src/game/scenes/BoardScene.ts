@@ -47,7 +47,7 @@ import { saveCampaign } from '../save';
 import { RESOURCE_TIPS, updatePlans } from './plans';
 import { drawStory, storyLayout } from './storyBox';
 import { SETTINGS_PANEL, updateSettingsPanel } from './settingsPanel';
-import { recordLore } from '../lore';
+import { recordLore, recordTale } from '../lore';
 import { LoreScene } from './LoreScene';
 import { VillageScene } from './VillageScene';
 
@@ -137,7 +137,10 @@ export class BoardScene extends Scene {
     // The prologue stands apart from the campaign: its wood goes to the bonfire, not the storehouse.
     const { journey, messages } = this.prologue ? newJourney(this.seed, challengerOf(c).id) : newJourney(this.seed, challengerOf(c).id, moonSetup(c));
     this.j = journey;
-    if (!this.prologue) recordLore({ challenger: journey.challenger.id, fragments: 0, embers: journey.origin });
+    if (!this.prologue) {
+      recordLore({ challenger: journey.challenger.id, fragments: 0, embers: journey.origin });
+      recordTale('long-night'); // told in the prologue, which every campaign begins with
+    }
     this.versesKnown = versesFromWords(journey.words).length;
     const m = journey.map;
     this.cam = new Camera(MAP_W, MAP_H, m.width * CELL, m.height * CELL);
@@ -348,6 +351,7 @@ export class BoardScene extends Scene {
     // The v0.7 playtest asked who foretells the challengers and who Hiillos is: Väinämöinen and the elder tell it.
     if (!this.endTold) {
       this.endTold = true;
+      recordTale('long-night');
       this.say(PROLOGUE_END.map((p) => ({ ...p, tone: 'story' as const, logLine: '' })));
       return;
     }

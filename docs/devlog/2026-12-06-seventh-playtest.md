@@ -135,3 +135,21 @@ Act II's challengers and Vipunen should be told through places and finds on the 
   unit test now fails on mojibake in `src/`.
 - **Also by the AI:** a playtest failed because the AI edited a source file while it ran (Vite reloaded the page).
   Don't edit during a playtest.
+
+## The village becomes a place (step 3b)
+- **The human redirected the design twice in one message thread.**
+  - First: the tabs (Väinölä, Hiillos, Gear, workshop) felt busy. Make the village a menu of clickable buildings,
+    each holding its own screen.
+  - Then, while the AI was working: "almost as if you're visiting the various buildings with your character ... so
+    the player can also interact with npcs".
+  - The AI chose a middle that serves both: the apprentice walks the village, and a click walks there and goes in.
+    Visiting stays one click, and villagers to talk to are just more places.
+  - The human didn't choose this; the AI said so, so it can be changed.
+- **The tileset question had a better answer than outside packs.** The human chose the pack's own unused pieces.
+  - The camp sheet's dark A-frame hut makes a sauna that reads as Finnish (like a kota).
+  - Hilja's hut is the pack's thatched house with its middle section cut out.
+  - The research agent's "unused" tower and plank hut were in fact already in use; the AI checked before relying on it.
+- **Walking needed real pathfinding** (the engine's grid search, on 8-pixel cells), then straightening into runs.
+  - A test walks from the way in to every place at three stages of building.
+  - It would have caught a door placed inside a ski rack: the old layout had exactly that, harmless while the door
+    was only decoration.

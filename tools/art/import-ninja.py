@@ -22,6 +22,8 @@ FILES = [
     'Backgrounds/Tilesets/TilesetFloor.png',
     'Backgrounds/Tilesets/TilesetNature.png',
     'Backgrounds/Tilesets/TilesetHouse.png',
+    # The village sauna: the camp sheet's dark plank hut, like a Finnish kota.
+    'Backgrounds/Tilesets/tileset_camp.png',
     # Characters: apprentice, Hiillos, challengers.
     'Actor/Character/Eskimo/SpriteSheet.png',
     'Actor/Character/Eskimo/Faceset.png',

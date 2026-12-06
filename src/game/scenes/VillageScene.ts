@@ -5,8 +5,7 @@ import { drawGearIcon, drawIcon, drawNightSky, type IconKey } from '../art';
 import { RESOURCES, type Resource } from '../data/cards';
 import { GEAR, GEAR_SLOTS, GEAR_TOP_SMITHY, type GearDef } from '../data/gear';
 import { BRANCHES, BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId } from '../data/progress';
-import { HIILLOS_VERSES } from '../data/story';
-import { lore } from '../lore';
+import { lore, unread } from '../lore';
 import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
@@ -14,6 +13,7 @@ import { Sfx } from '../sfx';
 import {
   affordable,
   build,
+  canBuild,
   canUpgrade,
   feast,
   learn,
@@ -27,25 +27,30 @@ import {
   type Cost,
 } from '../systems/campaign';
 import type { Journey } from '../systems/journey';
-import { VillageView } from '../villageView';
+import { ARRIVE, ENTRANCE, PLACES, placeById, VIEW, VillageView, type PlaceId } from '../villageView';
+import { VillageWalker } from '../villageWalk';
 import { ForgeScene } from './ForgeScene';
 import { HiillosPanel } from './hiillosPanel';
+import { LoreScene } from './LoreScene';
 
 /** Where the drawn village sits on the screen. */
 const VX = 12;
 const VY = 26;
-/** The right-hand column. */
-const COL = { x: 400, w: 228 };
 /** The gear grid: a column per branch, a row per kind. */
 const GEAR_GRID = { x: 84, y: 72, w: 176, h: 78, dx: 182, dy: 82 };
 
-type Tab = 'village' | 'hiillos' | 'gear';
+/** Places that open a panel in this scene (Hilja and her hut open the lore book instead). */
+type Panel = Exclude<PlaceId, 'elder' | 'hilja'>;
 
 /**
- * Väinölä at the end of the moon, before the workshop. Two tabs: **Väinölä**, the village drawn from above beside its
- * buildings (v0.8: the human asked to see the village grow), **Hiillos**, the talent tree and the verses of Hiillos's
- * origin, and **Gear**, what Hiillos has found to wear, made stronger at the smithy. The hearth, where food becomes XP,
- * is on the first two. Rules in systems/campaign.ts.
+ * Väinölä at the end of the moon, before the workshop. The village is the menu (the human, after the tabbed screen of
+ * v0.8 step 2 felt busy): the apprentice walks about, and each place opens what belongs there.
+ * - the longhouse: raise Väinölä's buildings
+ * - the smithy: Hiillos's gear, worn and upgraded
+ * - Hiillos at the fire: talents, and the hearth where food becomes XP
+ * - Old Hilja and her hut: the lore book, with the tale so far
+ * - the sauna, the ski-maker and the lookout: that building, built or raised there
+ * Rules in systems/campaign.ts; walking in villageWalk.ts.
  */
 export class VillageScene extends Scene {
   readonly name = 'Village';
@@ -54,9 +59,12 @@ export class VillageScene extends Scene {
   private time = 0;
   private hiillos!: HiillosPanel;
   private view!: VillageView;
-  private tab: Tab = 'village';
-  /** The building under the mouse in the picture, to light up its row. */
-  private hover: BuildingId | null = null;
+  private you = new VillageWalker(ENTRANCE.x, ENTRANCE.y);
+  /** The panel open, if any. */
+  private open: Panel | null = null;
+  /** Where the apprentice is walking to, to go in when there. */
+  private target: PlaceId | null = null;
+  private hover: PlaceId | null = null;
 
   constructor(
     private readonly c: Campaign,
@@ -69,6 +77,7 @@ export class VillageScene extends Scene {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     this.hiillos = new HiillosPanel(this.c, this.sfx);
     this.view = new VillageView(this.c.seed, this.c.buildings);
+    this.you.walkTo(this.view.map, ARRIVE);
     this.music = new Kantele(`${this.c.seed}:village:${this.c.moon}`, 0.5, 0.4);
     this.engine.audio.playMusic(null, 2);
     playLog.event('village.start', this.snap());
@@ -76,7 +85,19 @@ export class VillageScene extends Scene {
 
   private snap(): Record<string, unknown> {
     const h = this.c.hiillos;
-    return { moon: this.c.moon, home: { ...this.c.home }, buildings: { ...this.c.buildings }, xp: h.xp, level: levelOf(h.xp), talents: [...h.talents] };
+    return { moon: this.c.moon, home: { ...this.c.home }, buildings: { ...this.c.buildings }, xp: h.xp, level: levelOf(h.xp), talents: [...h.talents], gear: { ...this.c.gear } };
+  }
+
+  /** Places with something to do: shown with a mark over them. */
+  private marks(): Set<PlaceId> {
+    const c = this.c;
+    const m = new Set<PlaceId>();
+    if (BUILDINGS.some((b) => canBuild(c, b.id))) m.add('hall');
+    for (const id of ['sauna', 'skis', 'lookout'] as const) if (canBuild(c, id)) m.add(id);
+    if (GEAR.some((g) => canUpgrade(c, g.id))) m.add('smithy');
+    if (talentPoints(c.hiillos) > 0) m.add('hiillos');
+    if (unread(lore)) m.add('elder');
+    return m;
   }
 
   private costRow(g: Gfx, cost: Cost, x: number, y: number): void {
@@ -97,6 +118,9 @@ export class VillageScene extends Scene {
     this.music.update(this.engine.audio);
     this.view.update(dt, c.buildings);
 
+    if (this.open) this.updatePanel(this.open, dt);
+    else this.updateWalk(dt);
+
     // The storehouse, along the top.
     ui.draw((g) =>
       RESOURCES.forEach((r, i) => {
@@ -108,40 +132,118 @@ export class VillageScene extends Scene {
     if (pointInRect(input.mouseX, input.mouseY, rect(362, 2, 270, 20)))
       ui.tooltip("The storehouse. What isn't spent stays here for the next moon. Cards are crafted for this moon's duel only.", 'storehouse', 0.2);
 
-    if (this.tab === 'village') {
-      this.hover = this.view.slotAt(input.mouseX, input.mouseY, VX, VY);
-      if (this.hover) ui.tooltip(this.buildingTip(this.hover), `view:${this.hover}`, 0.2);
-      ui.panel(rect(COL.x, 26, COL.w, 212), { title: 'Build up Väinölä' });
-      BUILDINGS.forEach((b, i) => this.updateBuilding(b.id, 44 + i * 48));
-      this.updateHearth(COL.x, 242, COL.w);
-    } else if (this.tab === 'hiillos') {
-      this.hiillos.update(this.engine, dt, VX, VY);
-      this.updateHearth(330, 26, 298);
-      this.updateOrigin(330, 116, 298, 206);
-    } else this.updateGear();
-
-    // Tabs, and on to the workshop.
-    const points = talentPoints(c.hiillos);
-    if (ui.button('tab:village', rect(12, 330, 110, 22), 'Väinölä', { disabled: this.tab === 'village' })) this.switchTab('village');
-    const hl = points > 0 ? `Hiillos: ${points} point${points > 1 ? 's' : ''}!` : 'Hiillos';
-    if (ui.button('tab:hiillos', rect(128, 330, 150, 22), hl, { disabled: this.tab === 'hiillos', tooltip: "Level, vitality, talents, and the verses of Hiillos's origin." })) this.switchTab('hiillos');
-    if (points > 0 && this.tab !== 'hiillos' && Math.floor(this.time * 2) % 2)
-      ui.draw((g) => g.strokeRect(127, 329, 152, 24, PAL.amber));
-    const found = GEAR.filter((x) => c.gear[x.id]).length;
-    const upgradable = GEAR.some((x) => canUpgrade(c, x.id));
-    if (ui.button('tab:gear', rect(284, 330, 110, 22), `Gear ${found}/${GEAR.length}`, { disabled: this.tab === 'gear', tooltip: 'What Hiillos has found to wear, made stronger at the smithy.' })) this.switchTab('gear');
-    if (upgradable && this.tab !== 'gear' && Math.floor(this.time * 2) % 2) ui.draw((g) => g.strokeRect(283, 329, 112, 24, PAL.amber));
-    if (ui.button('workshop', rect(470, 330, 158, 22), 'To the workshop', { hotkey: 'confirm' })) {
+    if (this.open) {
+      if (ui.button('back', rect(12, 330, 200, 22), 'Back to the village (Esc)', { hotkey: 'cancel' })) this.close();
+      return;
+    }
+    // Enter only (not Space, which goes into buildings): on to the workshop.
+    if (ui.button('workshop', rect(470, 330, 158, 22), 'To the workshop', { hotkey: 'next', tooltip: "Craft this moon's cards, then face the challenger." })) {
       this.sfx.click();
       playLog.event('village.done', this.snap());
       scenes.replace(new ForgeScene(c, this.j));
     }
   }
 
-  private switchTab(tab: Tab): void {
-    this.tab = tab;
+  /** Walking about: the mouse picks a place or a spot, the keys walk, E or Space goes in. */
+  private updateWalk(dt: number): void {
+    const { ui, input } = this.engine;
+    const map = this.view.map;
+    const over = this.view.placeAt(input.mouseX, input.mouseY, VX, VY, this.c.buildings);
+    this.hover = over?.id ?? null;
+    const inView = pointInRect(input.mouseX, input.mouseY, rect(VX, VY, VIEW.w, VIEW.h));
+    if (input.mousePressed(0) && inView) {
+      if (over) this.goTo(over.id);
+      else if (this.you.walkTo(map, { x: input.mouseX - VX, y: input.mouseY - VY })) this.target = null;
+    }
+    const dx = (input.down('right') ? 1 : 0) - (input.down('left') ? 1 : 0);
+    const dy = (input.down('down') ? 1 : 0) - (input.down('up') ? 1 : 0);
+    if (dx || dy) this.target = null;
+    this.you.update(map, dt, dx, dy);
+
+    const near = PLACES.find((p) => this.you.near(p.stand)) ?? null;
+    if (this.target && this.you.arrived) {
+      const t = this.target;
+      this.target = null;
+      if (this.you.near(placeById(t).stand)) this.visit(t);
+    } else if (near && input.pressed('interact')) this.visit(near.id);
+
+    const hint = near ? `${near.name}: press E to ${near.id === 'hiillos' || near.id === 'hilja' ? 'talk' : 'go in'}.` : 'Walk with WASD, or click a building or a person to go there.';
+    ui.draw((g) => g.text(hint, 16, 336, { color: near ? PAL.gold : PAL.dim, shadow: PAL.void }));
+  }
+
+  /** Walk to a place, and go in on arrival (at once if already there). */
+  goTo(id: PlaceId): void {
+    const p = placeById(id);
+    if (this.you.near(p.stand)) return this.visit(id);
+    if (this.you.walkTo(this.view.map, p.stand)) this.target = id;
+  }
+
+  /** Go into a place (or talk to someone). Public for the automated playtest, which skips the walking. */
+  visit(id: PlaceId): void {
+    const p = placeById(id);
+    this.you.x = p.stand.x;
+    this.you.y = p.stand.y;
+    this.you.route = null;
+    this.you.facing = 'up';
+    this.target = null;
+    this.hover = null;
     this.sfx.click();
-    playLog.event('village.tab', { tab });
+    playLog.event('village.visit', { place: id });
+    if (id === 'elder' || id === 'hilja') {
+      const { scenes } = this.engine;
+      scenes.push(new LoreScene(() => scenes.pop()));
+      return;
+    }
+    this.open = id;
+  }
+
+  private close(): void {
+    this.sfx.back();
+    playLog.event('village.leave', { place: this.open });
+    this.open = null;
+  }
+
+  /** The open place's panel, over the darkened village. */
+  private updatePanel(open: Panel, dt: number): void {
+    const { ui } = this.engine;
+    ui.draw((g) => g.withAlpha(0.65, () => g.fillRect(0, 22, g.width, 304, PAL.void)));
+    switch (open) {
+      case 'hall':
+        return this.updateHall();
+      case 'smithy':
+        return this.updateGear();
+      case 'hiillos':
+        this.hiillos.update(this.engine, dt, VX, VY);
+        this.updateHearth(330, 26, 298);
+        ui.panel(rect(330, 116, 298, 70), { title: 'Growing' });
+        ui.draw((g) =>
+          g.text(
+            'Every level gives Hiillos a talent point. Duels give XP, and so does food shared here at the hearth, and the old songs from the runestones. The verses of their origin are in the lore book, at Old Hilja\'s hut.',
+            338,
+            134,
+            { color: PAL.dim, maxWidth: 282, shadow: PAL.void },
+          ),
+        );
+        return;
+      default:
+        return this.updateBuildingCard(open);
+    }
+  }
+
+  /** The longhouse: every building, raised from here. */
+  private updateHall(): void {
+    const { ui } = this.engine;
+    const r = rect(150, 34, 340, 244);
+    ui.panel(r, { title: 'The longhouse: build up Väinölä' });
+    BUILDINGS.forEach((b, i) => this.updateBuilding(b.id, r.x + 12, r.y + 26 + i * 54, r.w - 24));
+  }
+
+  /** One building, visited: built or raised right there. */
+  private updateBuildingCard(id: BuildingId): void {
+    const { ui } = this.engine;
+    const r = rect(170, 120, 300, 76);
+    ui.panel(r, { title: buildingById(id).name });
+    this.updateBuilding(id, r.x + 12, r.y + 26, r.w - 24);
   }
 
   private buildingTip(id: BuildingId): string {
@@ -150,24 +252,22 @@ export class VillageScene extends Scene {
     return `${b.name}. ${b.levels.map((l, i) => `Level ${i + 1}${i < level ? ' (built)' : ''}: ${l.text}`).join(' ')}`;
   }
 
-  private updateBuilding(id: BuildingId, y: number): void {
+  private updateBuilding(id: BuildingId, x: number, y: number, w: number): void {
     const { ui, input } = this.engine;
     const c = this.c;
     const b = buildingById(id);
     const level = c.buildings[id];
     const next = nextLevel(c, id);
-    const x = COL.x + 8;
-    const lit = this.hover === id;
     ui.draw((g) => {
-      if (lit) g.strokeRect(x - 4, y - 4, COL.w - 8, 47, PAL.gold);
       g.text(b.name, x, y, { color: level > 0 ? PAL.gold : PAL.white, shadow: PAL.void });
       for (let l = 0; l < b.levels.length; l++) g.fillRect(x + g.font.measure(b.name) + 6 + l * 7, y + 2, 5, 5, l < level ? PAL.gold : PAL.night3);
       const now = level > 0 ? b.levels[level - 1]!.text : 'Not built.';
-      g.text(next ? `Next: ${next.text}` : now, x, y + 12, { color: PAL.dim, maxWidth: 150, shadow: PAL.void });
-      if (next) this.costRow(g, next.cost, x + 160, y);
+      g.text(next ? `Next: ${next.text}` : now, x, y + 12, { color: PAL.dim, maxWidth: w - 84, shadow: PAL.void });
+      if (next) this.costRow(g, next.cost, x + w - 72, y);
+      else g.text('Top level', x + w, y, { color: PAL.dim, align: 'right', shadow: PAL.void });
     });
-    if (!lit && pointInRect(input.mouseX, input.mouseY, rect(x - 4, y - 4, COL.w - 8, 44))) ui.tooltip(this.buildingTip(id), `building:${id}`, 0.3);
-    if (next && ui.button(`build:${id}`, rect(x + 160, y + 16, 52, 16), level > 0 ? 'Raise' : 'Build', { disabled: !affordable(c.home, next.cost) })) {
+    if (pointInRect(input.mouseX, input.mouseY, rect(x - 4, y - 4, w - 76, 44))) ui.tooltip(this.buildingTip(id), `building:${id}`, 0.3);
+    if (next && ui.button(`build:${id}`, rect(x + w - 72, y + 16, 64, 16), level > 0 ? 'Raise' : 'Build', { disabled: !affordable(c.home, next.cost) })) {
       build(c, id);
       playLog.event('build', { building: id, level: c.buildings[id], left: { ...c.home } });
       this.sfx.fragment();
@@ -204,51 +304,12 @@ export class VillageScene extends Scene {
     } else this.sfx.gather();
   }
 
-  /** For the automated playtest: build what can be afforded, feed spare food, learn what can be learned. */
-  autoSpend(): void {
-    const c = this.c;
-    for (const b of BUILDINGS) build(c, b.id);
-    for (const g of GEAR) upgradeGear(c, g.id);
-    while (c.home.food > 2 && feast(c, 'food') !== null);
-    for (const t of TALENTS) learn(c, t.id);
-  }
-
-  /** The verses of Hiillos's origin, found at embers (the human, after the drawn village: "Hiillos page should show his
-   * origin story"). Verses read in an earlier campaign show faintly, from the lore book, until found again. */
-  private updateOrigin(x: number, y: number, w: number, h: number): void {
-    const { ui, input } = this.engine;
-    const c = this.c;
-    ui.panel(rect(x, y, w, h), { title: 'The origin of Hiillos' });
-    HIILLOS_VERSES.forEach((v, i) => {
-      const vy = y + 22 + i * 60;
-      const found = c.origin.includes(v.id);
-      const remembered = !found && lore.embers.includes(v.id);
-      ui.draw((g) => {
-        if (found || remembered)
-          g.withAlpha(found ? 1 : 0.45, () => {
-            g.fillRect(x + 10, vy, 2, 42, PAL.copper);
-            v.lines.forEach((line, l) => g.text(line, x + 18, vy + l * 11, { color: found ? PAL.gold : PAL.dim, shadow: PAL.void }));
-          });
-        else {
-          g.text('.  .  .', x + 18, vy + 6, { color: PAL.dim, shadow: PAL.void });
-          g.text('An ember not yet found. One glows in the snow each moon.', x + 18, vy + 20, { color: PAL.dim, maxWidth: w - 30, shadow: PAL.void });
-        }
-      });
-      if (pointInRect(input.mouseX, input.mouseY, rect(x + 4, vy - 2, w - 8, 48)))
-        ui.tooltip(
-          found ? v.bonus : remembered ? `Remembered from the lore book, from an earlier telling. Find its ember again in this one to gain its gift: ${v.bonus}` : 'Not even Hiillos knows where they came from.',
-          `origin:${v.id}`,
-          0.2,
-        );
-    });
-  }
-
-  /** Gear: a column per branch, a row per kind (the human's design: three of each kind, one for each build). */
+  /** The smithy: Hiillos's gear, a column per branch, a row per kind (the human's design). */
   private updateGear(): void {
     const { ui } = this.engine;
-    ui.panel(rect(12, 26, 616, 296), { title: "Hiillos's gear" });
+    ui.panel(rect(12, 26, 616, 296), { title: "The smithy: Hiillos's gear" });
     ui.draw((g) => {
-      g.text('Found in the snow on the map, made stronger here at the smithy. Hiillos wears one of each kind.', 22, 42, { color: PAL.dim, maxWidth: 596, shadow: PAL.void });
+      g.text('Found in the snow on the map, made stronger here. Hiillos wears one of each kind.', 22, 42, { color: PAL.dim, maxWidth: 596, shadow: PAL.void });
       BRANCHES.forEach((b, i) => g.text(b.name, GEAR_GRID.x + i * GEAR_GRID.dx + GEAR_GRID.w / 2, GEAR_GRID.y - 12, { color: PAL.copper, align: 'center', shadow: PAL.void }));
       GEAR_SLOTS.forEach((s, i) => g.text(s.name, 22, GEAR_GRID.y + i * GEAR_GRID.dy + 32, { color: PAL.copper, shadow: PAL.void }));
     });
@@ -294,7 +355,7 @@ export class VillageScene extends Scene {
       this.sfx.click();
     }
     if (next) {
-      const tip = next.locked ? `Level ${next.level}: ${next.text} Needs the bigger forge (Smithy level ${GEAR_TOP_SMITHY}).` : `Level ${next.level}: ${next.text}`;
+      const tip = next.locked ? `Level ${next.level}: ${next.text} Needs the bigger forge (Smithy level ${GEAR_TOP_SMITHY}, raised in the longhouse).` : `Level ${next.level}: ${next.text}`;
       if (ui.button(`upgrade:${gear.id}`, rect(x + w - 58, y + h - 20, 52, 15), 'Upgrade', { disabled: !canUpgrade(c, gear.id), tooltip: tip })) {
         upgradeGear(c, gear.id);
         playLog.event('gear.upgrade', { gear: gear.id, level: c.gear[gear.id], left: { ...c.home } });
@@ -303,14 +364,28 @@ export class VillageScene extends Scene {
     }
   }
 
-  /** For the automated playtest. */
-  showTab(tab: Tab): void {
-    this.tab = tab;
+  /** For the automated playtest: build what can be afforded, upgrade gear, feed spare food, learn what can be learned. */
+  autoSpend(): void {
+    const c = this.c;
+    for (const b of BUILDINGS) build(c, b.id);
+    for (const g of GEAR) upgradeGear(c, g.id);
+    while (c.home.food > 2 && feast(c, 'food') !== null);
+    for (const t of TALENTS) learn(c, t.id);
+  }
+
+  /** For the automated playtest: what is open, and where the apprentice is. */
+  get state(): { open: Panel | null; x: number; y: number; walking: boolean } {
+    return { open: this.open, x: this.you.x, y: this.you.y, walking: !this.you.arrived };
+  }
+
+  /** For the automated playtest: close whatever is open. */
+  leave(): void {
+    if (this.open) this.close();
   }
 
   render(g: Gfx): void {
     drawNightSky(g, g.height, this.time, `village:${this.c.seed}`);
     g.text(`Väinölä, the end of moon ${this.c.moon}`, 12, 8, { color: PAL.gold, shadow: PAL.void });
-    if (this.tab === 'village') this.view.render(g, this.engine.assets, VX, VY, this.c.buildings);
+    this.view.render(g, this.engine.assets, VX, VY, this.c.buildings, this.you, this.open ? null : this.hover, this.open ? new Set() : this.marks());
   }
 }

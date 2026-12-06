@@ -3,6 +3,7 @@ import { rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { drawCampfire, drawNightSky, drawWinterGround } from '../art';
 import { vainamoinenVisit } from '../data/story';
+import { recordTale } from '../lore';
 import { playLog } from '../playlog';
 import { clearSave } from '../save';
 import { PAL } from '../palette';
@@ -27,6 +28,7 @@ export class VisitScene extends Scene {
 
   override enter(): void {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
+    recordTale('vipunen');
     playLog.event('visit', { who: 'vainamoinen', act: 1, results: [...this.c.results], origin: [...this.c.origin] });
   }
 

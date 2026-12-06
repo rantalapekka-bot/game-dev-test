@@ -323,33 +323,57 @@ try {
 
   console.log('Village: build, feast and learn');
   await waitScene(page, 'Village');
-  await page.waitForTimeout(300);
-  await shot(page, '12-village');
   const camp = <T,>(fn: string) => page.evaluate((src) => new Function('s', 'c', src)(window.__game!.engine.scenes.top, (window.__game!.engine.scenes.top as AnyScene).c), fn) as Promise<T>;
+  // The village is walked about (v0.8): the apprentice comes in through the trees, and each place opens its own panel.
+  await page.waitForFunction(() => !(window.__game!.engine.scenes.top as AnyScene).state.walking, null, { timeout: 5000 });
+  await hoverGame(page, 12 + 276 + 32, 26 + 34 + 40); // the longhouse: its name, and a mark if something can be built
+  await page.waitForTimeout(200);
+  await shot(page, '12-village');
+  // The keys walk.
+  const before = await camp<{ x: number }>('return s.state');
+  await page.keyboard.down('KeyA');
+  await page.waitForTimeout(300);
+  await page.keyboard.up('KeyA');
+  if ((await camp<{ x: number }>('return s.state')).x >= before.x - 5) problems.push('[village] A did not walk the apprentice left');
+  // Click Hiillos at the fire: the apprentice walks over, and their panel opens.
+  await clickGame(page, 12 + 330 + 8, 26 + 168 + 8);
+  await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).state.open === 'hiillos', null, { timeout: 6000 }).catch(() => problems.push('[village] clicking Hiillos did not walk there and open their panel'));
   // Feed with the mouse once, then let the hook spend the rest.
   const xp0 = await camp<number>('return c.hiillos.xp');
-  await clickGame(page, 459, 287); // the hearth's "Feed 1 food"
+  await clickGame(page, 406, 71); // the hearth's "Feed 1 food"
   await page.waitForTimeout(150);
   if ((await camp<number>('return c.hiillos.xp')) !== xp0 + 1) problems.push('[village] clicking "Feed 1 food" gave no XP');
+  await shot(page, '13b-village-hiillos');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  if ((await camp<string | null>('return s.state.open')) !== null) problems.push('[village] Escape did not close the panel');
   await camp('s.autoSpend()');
   await page.waitForTimeout(60);
   await shot(page, '13-village-rising'); // new buildings rise out of the snow
   await page.waitForTimeout(900);
   await shot(page, '13-village-spent');
-  await camp("s.showTab('hiillos')");
+  await camp("s.visit('hall')");
   await page.waitForTimeout(200);
-  await shot(page, '13b-village-hiillos');
-  // Gear: plant two more pieces, show the tab, and wear the Felted Cloak with the mouse.
+  await shot(page, '13a-village-longhouse');
+  await camp('s.leave()');
+  // Gear at the smithy: plant two more pieces, and wear the Felted Cloak with the mouse.
   await camp("for (const id of ['rune-staff', 'felted-cloak']) c.gear[id] ??= 1; c.gear['rune-staff'] = 2");
-  await camp("s.showTab('gear')");
+  await camp("s.visit('smithy')");
   await page.waitForTimeout(200);
   if ((await camp<string | null>('return c.worn.garment')) !== 'felted-cloak') {
     await clickGame(page, 84 + 2 * 182 + 26, 72 + 82 + 78 - 13); // the Felted Cloak's "Wear"
     await page.waitForTimeout(150);
     if ((await camp<string | null>('return c.worn.garment')) !== 'felted-cloak') problems.push('[gear] clicking "Wear" did not wear the Felted Cloak');
   }
-  await shot(page, '13c-village-gear');
-  await camp("s.showTab('village')");
+  await shot(page, '13c-village-smithy');
+  await camp('s.leave()');
+  // Old Hilja's hut: the lore book, with the tale so far.
+  await camp("s.visit('elder')");
+  await waitScene(page, 'Lore');
+  await page.waitForTimeout(200);
+  await shot(page, '13d-village-hilja-lore');
+  await page.keyboard.press('Escape');
+  await waitScene(page, 'Village');
   const spent = await camp<{ talents: number; built: number }>('return { talents: c.hiillos.talents.length, built: Object.values(c.buildings).reduce((a, b) => a + b, 0) }');
   if (spent.talents < 1) problems.push('[village] no talent learned after the feast');
   if (spent.built < 2) problems.push('[village] nothing built');
@@ -486,7 +510,7 @@ try {
   await page.evaluate((sd) => {
     localStorage.setItem('songs-of-origin:campaign', JSON.stringify({ version: 1, savedAt: '', data: { seed: sd, moon: 2 } }));
     // A lore book from earlier campaigns, to show.
-    localStorage.setItem('songs-of-origin:lore', JSON.stringify({ version: 1, savedAt: '', data: { origins: { wolves: [0, 1], pakkanen: [0, 1, 2] }, embers: ['fall'] } }));
+    localStorage.setItem('songs-of-origin:lore', JSON.stringify({ version: 1, savedAt: '', data: { origins: { wolves: [0, 1], pakkanen: [0, 1, 2] }, embers: ['fall'], tale: ['long-night'] } }));
   }, seed);
   await page.reload();
   await waitScene(page, 'Title');
@@ -495,12 +519,18 @@ try {
   // The lore book keeps what earlier pages of this browser found (cairns and embers), across campaigns.
   await clickGame(page, 68, 17);
   await waitScene(page, 'Lore');
-  await clickGame(page, 20 + 10 + 85, 16 + 26 + 24 + 10); // the first challenger's chapter
+  // Chapters: the tale's two, then Hiillos and the challengers, 24 pixels apart, with a gap after the tale.
+  await clickGame(page, 20 + 10 + 85, 16 + 26 + 3 * 24 + 10 + 10); // the first challenger's chapter
   await page.waitForTimeout(300);
   await shot(page, '22-lore-book');
-  await clickGame(page, 20 + 10 + 85, 16 + 26 + 10); // Hiillos's chapter
+  await clickGame(page, 20 + 10 + 85, 16 + 26 + 2 * 24 + 10 + 10); // Hiillos's chapter
   await page.waitForTimeout(200);
   await shot(page, '22b-lore-book-hiillos');
+  await clickGame(page, 20 + 10 + 85, 16 + 26 + 10); // The Long Night
+  await page.waitForTimeout(200);
+  await clickGame(page, 20 + 196 + 394 - 35, 16 + 328 - 52 + 9); // Next page
+  await page.waitForTimeout(200);
+  await shot(page, '22c-lore-book-tale');
   await page.keyboard.press('Escape');
   await waitScene(page, 'Title');
   await page.keyboard.press('Enter');
