@@ -3,6 +3,7 @@ import type { GridPos } from '../../engine/grid';
 import { Terrain } from '../world/mapgen';
 import {
   bankPack,
+  bonfireSpot,
   collapse,
   doAction,
   DRAIN,
@@ -192,7 +193,8 @@ export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
   }
 
   // Warmth: the ground drains it, wisps make it worse, the village and campfires give it back.
-  const home = terrainAt(j, j.pos) === Terrain.Village;
+  const spot = bonfireSpot(j);
+  const home = j.bonfireLit && (terrainAt(j, j.pos) === Terrain.Village || dist(j.at.x, j.at.y, spot.x, spot.y) < JOURNEY.fireRadius);
   const byFire = j.map.sites.some((s) => s.kind === 'fire' && dist(j.at.x, j.at.y, s.pos.x + 0.5, s.pos.y + 0.5) < JOURNEY.fireRadius);
   if (home) {
     j.warmth += JOURNEY.homeWarmRate * dt;

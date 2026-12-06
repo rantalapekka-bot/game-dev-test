@@ -39,6 +39,8 @@ export const JOURNEY = {
   fireWarmRate: 20,
   /** How close (in tiles, from the fire's centre) a campfire warms you. */
   fireRadius: 1.6,
+  /** Wood the prologue's bonfire needs. */
+  bonfireWood: 3,
 };
 
 /** Warmth lost per second on each kind of ground. */
@@ -106,6 +108,8 @@ export interface Journey {
   /** Tiles (index) already fished from. */
   fished: Set<number>;
   moonOver: boolean;
+  /** The village bonfire. Unlit only in the prologue, when the village gives no warmth until it burns. */
+  bonfireLit: boolean;
 }
 
 export function newJourney(seed: string, challengerId?: string): { journey: Journey; messages: JourneyMsg[] } {
@@ -132,6 +136,7 @@ export function newJourney(seed: string, challengerId?: string): { journey: Jour
     fragments: 0,
     fished: new Set(),
     moonOver: false,
+    bonfireLit: true,
   };
   j.fog.reveal(j.pos.x, j.pos.y, JOURNEY.sight + 1);
   spawnThreats(j);
@@ -358,6 +363,44 @@ function endMoon(j: Journey): JourneyMsg[] {
   j.pos = { ...j.map.village };
   j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
   return msgs;
+}
+
+// ---------------------------------------------------------------- the prologue
+
+/** Where the village bonfire burns: in front of the house, on the field below it. */
+export const bonfireSpot = (j: Journey): { x: number; y: number } => ({ x: j.map.village.x + 0.5, y: j.map.village.y + 1.5 });
+
+/** The night falls for good: the bonfire is out and the land is quiet, with only the cold to face. */
+export function startPrologue(j: Journey): JourneyMsg[] {
+  j.bonfireLit = false;
+  j.threats = [];
+  return [
+    { text: 'The sun sinks behind the forest, and it does not rise again.', tone: 'omen' },
+    { text: `The village bonfire is cold. Bring ${JOURNEY.bonfireWood} wood home to light it before the frost takes Väinölä.`, tone: 'omen' },
+  ];
+}
+
+/** The forest the elders point to: the nearest one by walking time that holds enough wood. */
+export function prologueForest(j: Journey): GridPos | null {
+  const r = reachable(j.map.width, j.map.height, j.map.village, Infinity, (x, y) => (passable(j, x, y) ? 1 / SPEED[j.map.terrain.get(x, y)] : Infinity));
+  let best: GridPos | null = null;
+  let bestCost = Infinity;
+  for (const [i, cost] of r.cost) {
+    const p = { x: i % j.map.width, y: Math.floor(i / j.map.width) };
+    if (terrainAt(j, p) === Terrain.Forest && j.map.stock.get(p.x, p.y) >= JOURNEY.bonfireWood && cost < bestCost) {
+      best = p;
+      bestCost = cost;
+    }
+  }
+  return best;
+}
+
+/** Light the bonfire once enough wood is home. */
+export function lightBonfire(j: Journey): JourneyMsg[] {
+  if (j.bonfireLit || j.home.wood < JOURNEY.bonfireWood) return [];
+  j.home.wood -= JOURNEY.bonfireWood;
+  j.bonfireLit = true;
+  return [{ text: 'The bonfire catches and roars up into the dark. Väinölä is warm again, for now.', tone: 'gold' }];
 }
 
 // ---------------------------------------------------------------- the village workshop

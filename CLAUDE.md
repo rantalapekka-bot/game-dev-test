@@ -40,7 +40,7 @@ and the architecture (pure rules for the journey and the card duel, seeded RNG, 
 | Command | What it does |
 |---------|--------------|
 | `npm install` | Install dependencies (then `npx playwright install chromium` once, for playtests) |
-| `npm run dev` | Dev server at http://localhost:5173. URL params: `?seed=abc&scene=board\|duel\|title&challenger=wolves\|pakkanen\|hiisi-elk&origin=2&debug&nolog`. Every session is logged to `playtests/` |
+| `npm run dev` | Dev server at http://localhost:5173. URL params: `?seed=abc&scene=board\|prologue\|duel\|title&challenger=wolves\|pakkanen\|hiisi-elk&origin=2&debug&nolog`. Every session is logged to `playtests/` |
 | `npm run check` | Typecheck + lint + unit tests. **Run it before every commit.** |
 | `npm test` | Unit tests (Vitest, through `tools/vitest.mjs`, which works around a Windows drive-letter bug) |
 | `npm run playtest` | Headless browser smoke test with screenshots to `screenshots/tmp/`. Fails on any console error. **Look at the screenshots.** |
@@ -52,7 +52,7 @@ and the architecture (pure rules for the journey and the card duel, seeded RNG, 
 - `src/engine/`: generic engine. It **must not import from `src/game/`** (ESLint enforces this).
   The modules are loop, scene, input, ui, gfx, font (a built-in pixel font with ä and ö), light, camera, grid (pathfinding),
   fog, tween/timeline, rng, assets, audio, save, playlog and debug.
-- `src/game/`: Songs of Origin. `systems/` holds pure rules (`journey.ts` for the stamina day, `duel.ts` for the card duel),
+- `src/game/`: Songs of Origin. `systems/` holds pure rules (`journey.ts` for the warmth day and the prologue, `explore.ts` for real-time movement and threats, `duel.ts` for the card duel),
   `world/` holds map generation, `data/` holds content (cards, recipes, verses, challengers), and `scenes/` holds screens
   (Title, Board, Forge, Duel). `assets.ts` is the asset manifest, `art.ts` draws with the pack's sheets, and `music.ts` and
   `sfx.ts` hold generated and pack audio.

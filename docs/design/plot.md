@@ -13,6 +13,9 @@ and unfreezes more of the board. Each act draws its challengers from a pool, so 
 
 ### Act I: The Dark Shore (moons 1 to 3)
 *Region: Väinölä, Tapio's forests, the lake shores.*
+- **Prologue (the human's idea, built 2026-12-06):** the sun sinks and doesn't rise. The village bonfire is cold, and
+  the apprentice fetches 3 wood from the nearby forest to light it. It teaches walking, gathering and the cold, with no
+  threats yet. Then the closing text points to the first challenger. *The wording of the prologue's texts is the AI's draft.*
 - **Beat 1:** The sun is gone and the old heroes are scattered. The village elders send you out for firewood and
   the first lost word while the champion gets ready for Pohjola's first challenger. This is the tutorial moon.
 - **Beat 2:** You meet the land's spirits and keepers: Tapio's forest folk and a fisher hermit. You learn that

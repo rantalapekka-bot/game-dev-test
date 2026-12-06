@@ -131,6 +131,28 @@ export function drawCampfire(g: Gfx, x: number, y: number, time: number): void {
   g.fillRect(x + 15, y + 16, 2, 4, PAL.fire);
 }
 
+/** The village bonfire, centred on (cx, base): a ring of stones and a pile of logs, burning tall when lit. */
+export function drawBonfire(g: Gfx, cx: number, base: number, time: number, lit: boolean): void {
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    g.fillRect(cx + Math.round(Math.cos(a) * 11) - 2, base + Math.round(Math.sin(a) * 4) - 2, 4, 3, PAL.dim);
+  }
+  g.fillRect(cx - 9, base - 3, 18, 3, PAL.bark);
+  g.fillRect(cx - 6, base - 6, 12, 3, '#7b473c');
+  g.fillRect(cx - 3, base - 9, 6, 3, PAL.bark);
+  if (!lit) return;
+  const f = Math.floor(time * 9) % 3;
+  g.fillRect(cx - 7, base - 16 + f, 14, 12 - f, PAL.ember);
+  g.fillRect(cx - 5, base - 22 + (2 - f), 10, 14, PAL.amber);
+  g.fillRect(cx - 2 + (f - 1), base - 28 + f, 4, 10, PAL.fire);
+  g.fillRect(cx - 1, base - 14, 3, 6, PAL.white);
+  // Sparks drifting up.
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 0.8 + i / 3) % 1;
+    g.withAlpha(1 - t, () => g.pixel(cx + Math.round(Math.sin((time + i) * 3) * 5), base - 26 - Math.round(t * 20), PAL.amber));
+  }
+}
+
 // ---------------------------------------------------------------- characters
 
 export const Dir = { Down: 0, Up: 1, Left: 2, Right: 3 } as const;

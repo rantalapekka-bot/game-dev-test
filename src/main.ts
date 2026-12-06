@@ -14,7 +14,7 @@ import { randomSeed } from './game/seed';
 /**
  * Entry point. URL parameters (handy for debugging and the automated playtest):
  *   ?seed=abc          fixed seed
- *   ?scene=board       start on the board (also: title, duel)
+ *   ?scene=board       start on the board (also: prologue, title, duel)
  *   ?challenger=id     challenger for the board or duel (wolves, pakkanen, hiisi-elk)
  *   ?origin=2          origin fragments for ?scene=duel
  *   ?debug             show the debug overlay
@@ -50,6 +50,8 @@ function firstScene(): Scene {
   switch (params.get('scene')) {
     case 'board':
       return new BoardScene(seed, challengerId);
+    case 'prologue':
+      return new BoardScene(seed, challengerId, true);
     case 'duel':
     case 'contest': {
       const challenger = challengerId ? challengerById(challengerId) : CHALLENGERS[0]!;

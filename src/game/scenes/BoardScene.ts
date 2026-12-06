@@ -6,7 +6,7 @@ import type { GridPos } from '../../engine/grid';
 import { LightLayer, type Light } from '../../engine/light';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
-import { bakeBoard, CELL, Dir, drawCharacter, drawIcon, drawSite, type IconKey } from '../art';
+import { bakeBoard, CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawSite, type IconKey } from '../art';
 import { CARDS, RESOURCES, versesFromWords } from '../data/cards';
 import { startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
@@ -15,17 +15,21 @@ import { Sfx } from '../sfx';
 import { THREATS, tick, type ExploreEvent } from '../systems/explore';
 import {
   actions,
+  bonfireSpot,
   canFish,
   DRAIN,
   endDay,
   JOURNEY,
   landmarks,
+  lightBonfire,
   newJourney,
   nightOptions,
   passable,
+  prologueForest,
   routeTo,
   siteAt,
   startAction,
+  startPrologue,
   stockTotal,
   terrainAt,
   tileResource,
@@ -80,10 +84,17 @@ export class BoardScene extends Scene {
   private how: 'keys' | 'click' | 'still' = 'still';
   private warmingFrom: 'home' | 'fire' | null = null;
   private chasedToday = false;
+  /** Prologue: the forest the elders point to, the next hint to give, and whether the bonfire has been lit. */
+  private target: GridPos | null = null;
+  private hint: 'walk' | 'gather' | 'home' | 'done' = 'walk';
+  private tilesWalked = 0;
+  private litAt = -1;
 
   constructor(
     private readonly seed: string,
     private readonly challengerId?: string,
+    /** Play the prologue: the night falls, and the village needs wood for its bonfire. */
+    private readonly prologue = false,
   ) {
     super();
   }
@@ -97,7 +108,11 @@ export class BoardScene extends Scene {
     this.light = new LightLayer(this.engine.width, this.engine.height);
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     this.cam.centerOn(journey.at.x * CELL, journey.at.y * CELL);
-    this.say(messages);
+    if (this.prologue) {
+      this.say(startPrologue(journey));
+      this.target = prologueForest(journey);
+      playLog.event('prologue.start', { seed: this.seed, forest: this.target && [this.target.x, this.target.y] });
+    } else this.say(messages);
     const sites = (k: string) => m.sites.filter((s) => s.kind === k).map((s) => [s.pos.x, s.pos.y]);
     playLog.event('journey.start', {
       seed: this.seed,
@@ -109,8 +124,13 @@ export class BoardScene extends Scene {
       threats: journey.threats.map((t) => ({ kind: t.kind, home: [Math.floor(t.home.x), Math.floor(t.home.y)] })),
       ...journeySnap(journey),
     });
-    this.say([{ text: 'Walk with WASD or the arrows, or click where to go. E: act here. R: sleep. Stay warm.', tone: 'info' }]);
-    this.showBanner(`Day 1 of ${JOURNEY.days}`);
+    if (this.prologue) {
+      this.say([{ text: 'Walk with WASD or the arrow keys, or click where you want to go.', tone: 'info' }]);
+      this.showBanner('The Long Night');
+    } else {
+      this.say([{ text: 'Walk with WASD or the arrows, or click where to go. E: act here. R: sleep. Stay warm.', tone: 'info' }]);
+      this.showBanner(`Day 1 of ${JOURNEY.days}`);
+    }
     this.engine.audio.playMusic(this.engine.assets.sound('musicBoard'), 2);
     this.wind = startWind(this.engine.audio);
     const d = this.engine.debug;
@@ -133,6 +153,17 @@ export class BoardScene extends Scene {
   /** For the automated playtest: sleep where you stand. */
   skipDay(): void {
     this.sleep(nightOptions(this.j)[0]!.kind);
+  }
+
+  /** For the automated playtest: walk to a tile as if it had been clicked. The prologue's forest is `prologueTarget`. */
+  walkTo(x: number, y: number): boolean {
+    this.j.route = routeTo(this.j, { x, y });
+    this.how = 'click';
+    return this.j.route !== null;
+  }
+
+  get prologueTarget(): GridPos | null {
+    return this.target;
   }
 
   /** For the automated playtest: where a tile is on screen. */
@@ -172,6 +203,10 @@ export class BoardScene extends Scene {
     }
     this.updateTopBar();
     if (this.paused) return this.updatePause();
+    if (this.litAt >= 0) {
+      this.updateSidePanel();
+      return this.updatePrologueEnd();
+    }
     if (j.moonOver) return this.updateMoonEnd();
 
     this.updateSidePanel();
@@ -201,6 +236,47 @@ export class BoardScene extends Scene {
       }
     }
     this.cam.follow(j.at.x * CELL, j.at.y * CELL, dt, 6);
+    if (this.prologue) this.updatePrologue();
+  }
+
+  /** The prologue's hints, one at a time as the player does each thing, and the bonfire. */
+  private updatePrologue(): void {
+    const j = this.j;
+    if (this.hint === 'walk' && this.tilesWalked >= 2) {
+      this.hint = 'gather';
+      this.say([{ text: 'The elders point to a forest nearby (the marker). Stand in it and press E, or click "Gather wood".', tone: 'info' }]);
+    } else if (this.hint === 'gather' && j.pack.wood + j.home.wood >= JOURNEY.bonfireWood) {
+      this.hint = 'home';
+      this.say([{ text: 'Now carry it home. Outside, the cold drains your warmth (the bar at the top). Forests shelter you a little.', tone: 'info' }]);
+    }
+    const msgs = lightBonfire(j);
+    if (msgs.length) {
+      this.hint = 'done';
+      this.litAt = this.time;
+      this.say(msgs);
+      this.sfx.win();
+      this.showBanner('The bonfire burns');
+      playLog.event('prologue.done', { seconds: Math.round(this.time), ...journeySnap(j) });
+    }
+  }
+
+  private updatePrologueEnd(): void {
+    const { ui, scenes } = this.engine;
+    if (this.time - this.litAt < 2.5) return;
+    const r = rect(130, 100, 380, 150);
+    ui.panel(r, { title: 'The Long Night' });
+    const lines = [
+      'Väinölä huddles around its fire. But the sun is gone, and the dark is full of things that have been waiting for it.',
+      'At the next full moon the first of them will come: a challenger from Pohjola. Hiillos, born of the last ember of the sun, must face it with what you gather.',
+    ];
+    ui.draw((g) => {
+      let y = r.y + 22;
+      for (const l of lines) y += g.text(l, r.x + 12, y, { color: PAL.white, maxWidth: r.w - 24, shadow: PAL.void }) + 6;
+    });
+    if (ui.button('moon1', rect(r.x + 100, r.y + r.h - 28, 180, 20), 'Begin the first moon', { hotkey: 'confirm' })) {
+      this.sfx.click();
+      scenes.replace(new BoardScene(this.seed, this.challengerId));
+    }
   }
 
   private begin(id: Parameters<typeof startAction>[1]): void {
@@ -221,6 +297,7 @@ export class BoardScene extends Scene {
           this.sfx.gather();
           break;
         case 'tile':
+          this.tilesWalked++;
           playLog.event('tile', { pos: [e.pos.x, e.pos.y], terrain: TERRAIN_INFO[terrainAt(j, e.pos)].name, warmth: Math.round(j.warmth), how: this.how });
           break;
         case 'actionDone':
@@ -284,7 +361,7 @@ export class BoardScene extends Scene {
     if (j.moonOver) {
       playLog.event('moon.end', { home: { ...j.home }, pack: { ...j.pack }, words: [...j.words], fragments: j.fragments });
       this.showBanner('The moon ends');
-    } else this.showBanner(`Day ${j.day} of ${JOURNEY.days}`);
+    } else this.showBanner(this.prologue ? 'Another dark morning' : `Day ${j.day} of ${JOURNEY.days}`);
   }
 
   private updateMap(): void {
@@ -345,10 +422,13 @@ export class BoardScene extends Scene {
       g.fillRect(0, 0, 640, TOP, PAL.night1);
       g.fillRect(0, TOP - 1, 640, 1, '#4a5590');
       drawIcon(g, assets, 'moon', 12, 12);
-      g.text(`Day ${j.day} of ${JOURNEY.days}`, 24, 7, { color: PAL.white, shadow: PAL.void });
-      for (let d = 1; d <= JOURNEY.days; d++) {
-        const c = d < j.day ? PAL.night3 : d === j.day ? PAL.amber : '#3a4270';
-        g.fillRect(104 + (d - 1) * 7, 9, 5, 7, c);
+      if (this.prologue) g.text(`Bonfire: ${Math.min(JOURNEY.bonfireWood, j.home.wood + (j.bonfireLit ? JOURNEY.bonfireWood : 0))}/${JOURNEY.bonfireWood} wood`, 24, 7, { color: j.bonfireLit ? PAL.gold : PAL.white, shadow: PAL.void });
+      else {
+        g.text(`Day ${j.day} of ${JOURNEY.days}`, 24, 7, { color: PAL.white, shadow: PAL.void });
+        for (let d = 1; d <= JOURNEY.days; d++) {
+          const c = d < j.day ? PAL.night3 : d === j.day ? PAL.amber : '#3a4270';
+          g.fillRect(104 + (d - 1) * 7, 9, 5, 7, c);
+        }
       }
       // Warmth: amber when warm, ember, then red and blinking when the cold is close.
       const frac = Math.max(0, j.warmth / JOURNEY.warmth);
@@ -359,6 +439,7 @@ export class BoardScene extends Scene {
       const fill = frac > 0.5 ? PAL.amber : frac > 0.25 ? PAL.ember : blink ? PAL.white : PAL.red;
       g.fillRect(247, 7, Math.round(120 * frac), 9, fill);
       if (this.warmingFrom) g.text('+', 372, 7, { color: PAL.amber, shadow: PAL.void });
+      if (this.prologue) return;
       g.text(j.challenger.name, 634, 2, { color: PAL.copper, align: 'right', shadow: PAL.void });
       g.text(`origin ${j.fragments}/${CAIRNS}`, 634, 12, { color: j.fragments ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
     });
@@ -370,7 +451,7 @@ export class BoardScene extends Scene {
         'hud:warmth',
         0.2,
       );
-    if (at(rect(440, 0, 200, TOP)))
+    if (at(rect(440, 0, 200, TOP)) && !this.prologue)
       ui.tooltip(
         `${j.challenger.description} Weak to ${j.challenger.weaknesses.join(' and ')}.${j.challenger.resists.length ? ` Resists ${j.challenger.resists.join(' and ')}.` : ''} Origin fragments from the marked cairns power the Song of Origin.`,
         'hud:foe',
@@ -501,6 +582,8 @@ export class BoardScene extends Scene {
     const sh = Math.min(MAP_H + CELL, this.board.height - sy);
     if (sw > 0 && sh > 0) g.image(this.board, sx, sy, sw, sh, sx, sy);
     for (const s of m.sites) if (j.fog.isKnown(s.pos.x, s.pos.y)) drawSite(g, assets, s.kind, s.pos.x * CELL, s.pos.y * CELL, s.searched, this.time);
+    const fire = bonfireSpot(j);
+    drawBonfire(g, Math.round(fire.x * CELL), Math.round(fire.y * CELL + 6), this.time, j.bonfireLit);
 
     // What can be gathered where: on the tiles in sight, and the hovered one.
     for (let y = vis.y0; y <= vis.y1; y++)
@@ -561,7 +644,12 @@ export class BoardScene extends Scene {
     const tok = scr(j.at.x * CELL, j.at.y * CELL - 4);
     lights.push({ x: tok.x, y: tok.y, radius: 62 + (Math.floor(this.time * 7) % 2) * 2, intensity: 0.95 });
     const v = scr(m.village.x * CELL + 16, m.village.y * CELL + 12);
-    lights.push({ x: v.x, y: v.y, radius: 72, intensity: 0.9 });
+    const lit = j.bonfireLit ? Math.min(1, this.litAt >= 0 ? (this.time - this.litAt) / 1.5 : 1) : 0;
+    lights.push({ x: v.x, y: v.y, radius: 36 + Math.round(36 * lit), intensity: 0.6 + 0.3 * lit });
+    if (lit > 0) {
+      const b = scr(fire.x * CELL, fire.y * CELL);
+      lights.push({ x: b.x, y: b.y, radius: Math.round(60 + 40 * lit) + (Math.floor(this.time * 8) % 2) * 3, intensity: 0.95 });
+    }
     for (const s of m.sites) {
       if ((s.kind !== 'fire' && s.kind !== 'sauna') || !j.fog.isKnown(s.pos.x, s.pos.y)) continue;
       const c = scr(s.pos.x * CELL + 16, s.pos.y * CELL + 18);
@@ -577,8 +665,17 @@ export class BoardScene extends Scene {
 
     // Over the dark: the cairns the omen showed, and the wisps' own glow.
     g.pushOffset(cam.renderX, cam.renderY - TOP);
+    if (this.target && this.hint !== 'home' && this.hint !== 'done') {
+      // The prologue's forest: a bobbing amber arrow, visible through the dark.
+      const tx = this.target.x * CELL + 15;
+      const ty = this.target.y * CELL + 2 + Math.round(Math.sin(this.time * 4) * 3);
+      g.fillRect(tx - 4, ty - 6, 9, 3, PAL.amber);
+      g.fillRect(tx - 3, ty - 3, 7, 2, PAL.amber);
+      g.fillRect(tx - 2, ty - 1, 5, 2, PAL.amber);
+      g.fillRect(tx - 1, ty + 1, 3, 2, PAL.amber);
+    }
     for (const s of m.sites) {
-      if (s.kind !== 'cairn' || s.searched) continue;
+      if (this.prologue || s.kind !== 'cairn' || s.searched) continue;
       const cx = s.pos.x * CELL + 15;
       const cy = s.pos.y * CELL + 8 + Math.round(Math.sin(this.time * 3) * 2);
       g.fillRect(cx - 1, cy - 5, 3, 11, PAL.gold);

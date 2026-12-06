@@ -68,18 +68,22 @@ export class TitleScene extends Scene {
 
     const { ui, scenes } = this.engine;
     const bx = width / 2 - 80;
-    if (ui.button('begin', rect(bx, 150, 160, 20), 'Begin a moon', { hotkey: 'confirm', tooltip: 'One moon: 12 days on a random map, then the contest.' })) {
+    if (ui.button('begin', rect(bx, 150, 160, 20), 'Begin', { hotkey: 'confirm', tooltip: 'The prologue: the night falls, and the village needs wood for its bonfire. Then the first moon.' })) {
+      this.sfx.click();
+      scenes.replace(new BoardScene(this.seed, undefined, true));
+    }
+    if (ui.button('skip', rect(bx, 176, 160, 20), 'Skip the prologue', { tooltip: 'Straight to the first moon: 12 days on a random map, then the contest.' })) {
       this.sfx.click();
       scenes.replace(new BoardScene(this.seed));
     }
-    if (ui.button('duel', rect(bx, 176, 160, 20), 'Duel test', { tooltip: 'Jump straight to a card duel against a random challenger, with a few crafted cards.' })) {
+    if (ui.button('duel', rect(bx, 202, 160, 20), 'Duel test', { tooltip: 'Jump straight to a card duel against a random challenger, with a few crafted cards.' })) {
       this.sfx.click();
       const rng = new Rng(`title-duel:${this.seed}`);
       const challenger = rng.pick(CHALLENGERS);
       const deck = [...STARTING_DECK, 'iron-spear', 'pine-shield', 'torch', 'trail-bread', 'frost-spear', 'origin'];
       scenes.push(new DuelScene({ challenger, deck, vitality: HERO.vitality, fragments: 2 }, this.seed, () => scenes.pop()));
     }
-    if (ui.button('reseed', rect(bx, 202, 160, 20), 'New seed', { tooltip: 'Every map, event and duel comes from the seed.' })) {
+    if (ui.button('reseed', rect(bx, 228, 160, 20), 'New seed', { tooltip: 'Every map, event and duel comes from the seed.' })) {
       this.sfx.click();
       this.seed = randomSeed();
       this.enter();

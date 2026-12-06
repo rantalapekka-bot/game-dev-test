@@ -10,11 +10,14 @@ import {
   endDay,
   JOURNEY,
   landmarks,
+  lightBonfire,
   newJourney,
   nightOptions,
+  prologueForest,
   recipeFor,
   routeTo,
   startAction,
+  startPrologue,
   stockTotal,
 } from '../src/game/systems/journey';
 import { CAIRNS, Terrain } from '../src/game/world/mapgen';
@@ -123,6 +126,22 @@ describe('journey', () => {
     const route = routeTo(j, target)!;
     expect(route.at(-1)).toEqual(target);
     for (const p of route) expect([Terrain.Lake, Terrain.Darkness]).not.toContain(j.map.terrain.get(p.x, p.y));
+  });
+
+  it('prologue: no threats, a forest with enough wood, and the bonfire lights with 3 wood home', () => {
+    const { journey: j } = newJourney('prologue');
+    startPrologue(j);
+    expect(j.bonfireLit).toBe(false);
+    expect(j.threats).toEqual([]);
+    const f = prologueForest(j)!;
+    expect(j.map.terrain.get(f.x, f.y)).toBe(Terrain.Forest);
+    expect(j.map.stock.get(f.x, f.y)).toBeGreaterThanOrEqual(JOURNEY.bonfireWood);
+    j.home.wood = 2;
+    expect(lightBonfire(j)).toEqual([]);
+    j.home.wood = 4;
+    expect(lightBonfire(j)).toHaveLength(1);
+    expect(j.bonfireLit).toBe(true);
+    expect(j.home.wood).toBe(1);
   });
 
   it('crafting spends home resources; the deck has crafts, verses and the origin song', () => {

@@ -81,11 +81,29 @@ try {
   await page.waitForTimeout(800);
   await shot(page, '01-title');
 
-  console.log('Title -> Begin a moon');
+  console.log('Title -> Begin: the prologue');
   await clickGame(page, 320, 160);
   await waitScene(page, 'Board');
   await page.waitForTimeout(2000);
-  await shot(page, '02-board-start');
+  await shot(page, '02-prologue-start');
+  const scene = <T,>(src: string) => page.evaluate((code) => new Function('s', 'j', code)(window.__game!.engine.scenes.top, (window.__game!.engine.scenes.top as AnyScene).journey), src) as Promise<T>;
+  if (await scene<boolean>('return j.bonfireLit')) problems.push('[prologue] the bonfire starts lit');
+  if (!(await scene<boolean>('const t = s.prologueTarget; return !!t && s.walkTo(t.x, t.y)'))) throw new Error('prologue: no forest to walk to');
+  await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).journey.route === null, null, { timeout: 20000 });
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(3400);
+  if ((await scene<number>('return j.pack.wood')) < 3) problems.push('[prologue] gathering in the marked forest gave less than 3 wood');
+  await scene('s.walkTo(j.map.village.x, j.map.village.y)');
+  await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).journey.bonfireLit === true, null, { timeout: 20000 });
+  await page.waitForTimeout(1600);
+  await shot(page, '03-prologue-lit');
+  await page.waitForTimeout(1500);
+  await shot(page, '04-prologue-end');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).journey?.bonfireLit === true && (window.__game!.engine.scenes.top as AnyScene).journey.home.wood === 0, null, { timeout: 5000 });
+  console.log('Prologue -> the first moon');
+  await page.waitForTimeout(2000);
+  await shot(page, '05-board-start');
 
   const journey = <T,>(fn: string) => page.evaluate((src) => new Function('s', 'j', src)(window.__game!.engine.scenes.top, (window.__game!.engine.scenes.top as AnyScene).journey), fn) as Promise<T>;
 
@@ -111,7 +129,7 @@ try {
   await page.waitForTimeout(500);
   await clickGame(page, forest.screen.x, forest.screen.y);
   await page.waitForTimeout(400);
-  await shot(page, '03-board-click-route');
+  await shot(page, '06-board-click-route');
   await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).journey.route === null, null, { timeout: 15000 });
   const reached = await journey<{ x: number; y: number }>('return j.pos');
   if (reached.x !== forest.x || reached.y !== forest.y) problems.push(`[rules] click route ended at ${reached.x},${reached.y}, not ${forest.x},${forest.y}`);
@@ -120,7 +138,7 @@ try {
   await hoverGame(page, 300, 330);
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(1500);
-  await shot(page, '04-board-gathering');
+  await shot(page, '07-board-gathering');
   await page.waitForTimeout(2000);
   if ((await journey<number>('return j.pack.wood')) <= 0) problems.push('[rules] gathering with E put no wood in the pack');
 
@@ -134,13 +152,13 @@ try {
     await page.waitForTimeout(700);
     await shot(page, name);
   };
-  await posed("(() => { const w = j.threats.find((t) => t.kind === 'wisp'); return w && { x: Math.floor(w.home.x) + 4, y: Math.floor(w.home.y) }; })()", '05-board-wisp');
-  await posed("j.map.sites.find((s) => s.kind === 'sauna')?.pos", '06-board-sauna');
+  await posed("(() => { const w = j.threats.find((t) => t.kind === 'wisp'); return w && { x: Math.floor(w.home.x) + 4, y: Math.floor(w.home.y) }; })()", '08-board-wisp');
+  await posed("j.map.sites.find((s) => s.kind === 'sauna')?.pos", '09-board-sauna');
   await journey('j.warmth = 14');
   await page.waitForTimeout(300);
   await page.keyboard.press('F3');
   await page.waitForTimeout(200);
-  await shot(page, '07-board-cold-debug');
+  await shot(page, '10-board-cold-debug');
   await page.keyboard.press('F3');
 
   console.log('Board: sleep with R');
@@ -159,12 +177,12 @@ try {
     while (!j.moonOver) s.skipDay();
   });
   await page.waitForTimeout(500);
-  await shot(page, '08-moon-end');
+  await shot(page, '11-moon-end');
   await page.keyboard.press('Enter');
   await waitScene(page, 'Forge');
   await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).autoCraft());
   await page.waitForTimeout(300);
-  await shot(page, '09-workshop');
+  await shot(page, '12-workshop');
 
   console.log('Duel');
   await page.keyboard.press('Enter');
@@ -174,7 +192,7 @@ try {
   await page.waitForTimeout(300);
   await hoverGame(page, 150, 300);
   await page.waitForTimeout(200);
-  await shot(page, '10-duel-start');
+  await shot(page, '13-duel-start');
   // Play the leftmost card with the mouse, then end the round with E.
   const hand0 = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).duel.hand.length as number);
   await clickGame(page, 60, 300);
@@ -184,7 +202,7 @@ try {
   await page.waitForTimeout(400);
   await page.keyboard.press('KeyE');
   await page.waitForTimeout(450);
-  await shot(page, '11-duel-foe-acts');
+  await shot(page, '14-duel-foe-acts');
   for (let i = 0; i < 30; i++) {
     await idle();
     const done = await page.evaluate(() => {
@@ -197,7 +215,7 @@ try {
   }
   await idle();
   await page.waitForTimeout(300);
-  await shot(page, '12-duel-result');
+  await shot(page, '15-duel-result');
   await page.keyboard.press('Enter');
   await waitScene(page, 'Title');
   if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the duel');
@@ -219,7 +237,7 @@ try {
     await page.waitForTimeout(1500);
     await hoverGame(page, 300, 300);
     await page.waitForTimeout(200);
-    await shot(page, `13-duel-${id}`);
+    await shot(page, `16-duel-${id}`);
     await closePage(page);
   }
 } catch (err) {

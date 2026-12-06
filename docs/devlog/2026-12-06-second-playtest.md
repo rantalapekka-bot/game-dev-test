@@ -134,3 +134,23 @@ A day lasts roughly 30–50 seconds of walking. That's what the human's play log
 **The human's next idea, received during this work:** a prologue before the first moon. The night falls for good,
 and the village must light a central bonfire, so the apprentice fetches 3 wood from the nearby forest. It teaches the
 controls, gathering and the cold.
+
+## The prologue (the human's idea)
+It was built the same session, on top of real-time exploring. The pieces:
+- `startPrologue` puts the bonfire out and removes the threats.
+- `prologueForest` finds the nearest forest by walking time that holds 3 wood.
+- `lightBonfire` lights the bonfire once 3 wood are home.
+- Until the bonfire burns, the village gives no warmth.
+
+The scene gives one hint at a time:
+- how to walk
+- then the marked forest and E
+- then "carry it home, watch your warmth"
+
+When the bonfire lights, its glow grows over 1.5 s, and a closing panel leads into moon 1 on the same map.
+The title now offers **Begin** (with the prologue) and **Skip the prologue**.
+
+The playtest plays the prologue end to end before the moon, and checks that the bonfire starts out and gets lit.
+The first screenshots caught one bug: the side panel vanished once the bonfire was lit. It's fixed.
+
+The prologue's texts (the sun not rising, the closing panel) are the AI's draft wording for the human to edit.

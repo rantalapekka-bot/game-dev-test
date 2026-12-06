@@ -33,6 +33,17 @@ describe('explore', () => {
     expect(j.warmth).toBe(JOURNEY.warmth);
   });
 
+  it('the village gives no warmth while the bonfire is out', () => {
+    const j = quiet('cold-village');
+    j.bonfireLit = false;
+    j.warmth = 50;
+    run(j, 2);
+    expect(j.warmth).toBe(50);
+    j.bonfireLit = true;
+    run(j, 2);
+    expect(j.warmth).toBe(JOURNEY.warmth);
+  });
+
   it('a campfire warms you', () => {
     const j = quiet('fire');
     const fire = j.map.sites.find((s) => s.kind === 'fire')!;

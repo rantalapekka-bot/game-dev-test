@@ -111,7 +111,7 @@ See `docs/devlog/2026-12-06-first-playtest.md` and `docs/devlog/2026-12-06-phase
 - [x] Wolves (chase, bite for warmth, fear fire) and will-o'-wisps (lure, chill, go out on touch)
 - [x] Board scene rebuilt for real time: warmth bar, frost when cold, pause menu, glowing warmth sources and wisps
 - [x] Play log and `npm run playlog` record tiles walked (keys or click), actions, threats, warm-ups and collapses
-- [ ] **Prologue** (the human's idea): the night falls for good, and the apprentice gathers 3 wood for the village's
+- [x] **Prologue** (the human's idea): the night falls for good, and the apprentice gathers 3 wood for the village's
       bonfire. Teaches walking, gathering and the cold before the first moon.
 - [ ] Human playtest of real-time exploring; tune `DRAIN`, `SPEED`, `ACTION_TIME` and `THREATS` from the play logs
 
