@@ -121,8 +121,21 @@ try {
   if ((await scene<number>('return j.pack.wood')) < 3) problems.push('[prologue] gathering in the marked forest gave less than 3 wood');
   await scene('s.walkTo(j.map.village.x, j.map.village.y)');
   await page.waitForFunction(() => (window.__game!.engine.scenes.top as AnyScene).journey.bonfireLit === true, null, { timeout: 20000 });
+  await scene('s.autoStory = false');
   await page.waitForTimeout(1600);
   await shot(page, '03-prologue-lit');
+  // The closing pages (the v0.7 playtest asked who foretells the challengers and who Hiillos is): click on until
+  // Väinämöinen speaks, then photograph his pages.
+  for (let i = 0; i < 12 && (await scene<string | undefined>('return s.stories[0]?.speaker')) !== 'vainamoinen'; i++) {
+    if (await scene<boolean>('return s.storyOpen')) await page.keyboard.press('Enter');
+    await page.waitForTimeout(600);
+  }
+  if ((await scene<string | undefined>('return s.stories[0]?.speaker')) !== 'vainamoinen') problems.push('[prologue] Väinämöinen never speaks');
+  await shot(page, '03b-prologue-vainamoinen');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(600);
+  await shot(page, '03c-prologue-hiillos');
+  await scene('s.autoStory = true');
   await page.waitForTimeout(1500);
   await shot(page, '04-prologue-end');
   await page.keyboard.press('Enter');

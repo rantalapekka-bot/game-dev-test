@@ -100,8 +100,8 @@ describe('journey', () => {
     expect(actions(j).some((a) => a.id === 'search')).toBe(false);
     // The v0.7 playtest: say what a cairn is for. It tells a line of the origin, and what the Song of Origin now deals.
     expect(told!.tone).toBe('story');
-    expect(told!.text).toContain(CHALLENGER_ORIGINS[j.challenger.id]![0]);
-    expect(told!.text).toContain(`${originPerFragment()} damage now`);
+    expect(told!.quote).toContain(CHALLENGER_ORIGINS[j.challenger.id]![0]);
+    expect(told!.note).toContain(`${originPerFragment()} damage now`);
     const stone = j.map.sites.find((s) => s.kind === 'runestone')!;
     j.pos = { ...stone.pos };
     const [word] = doAction(j, 'search');

@@ -28,7 +28,7 @@ export const BUILDINGS: BuildingDef[] = [
     startLevel: 1,
     levels: [
       { cost: {}, text: 'Makes torches, shields, spears and wards.' },
-      { cost: { iron: 4, wood: 3 }, text: 'A bigger forge: Forged Axe and Iron Shield.' },
+      { cost: { iron: 4, wood: 3 }, text: 'A bigger forge: Forged Axe and Iron Shield, and fire cards deal 2 more.' },
     ],
   },
   {
@@ -68,6 +68,10 @@ export function buildingById(id: BuildingId): BuildingDef {
 
 /** Cards a smithy level unlocks (level 1 makes the basic recipes in data/cards.ts). */
 export const SMITHY_CARDS: Record<number, string[]> = { 2: ['forged-axe', 'iron-shield'] };
+
+/** Extra damage for every fire card (torches and fire verses) once the bigger forge stands (the v0.7 playtest: "upgrading
+ * the workshop doesn't seem to help fire spells"). */
+export const SMITHY_FIRE = 2;
 
 // ---------------------------------------------------------------- Hiillos
 
@@ -121,8 +125,10 @@ export const GROWTH = {
   feast: { food: 1, honey: 3 } as Partial<Record<Resource, number>>,
   /** A lost duel wounds Hiillos: this much less vitality in the next duel, unless the sauna heals it. */
   wound: 15,
-  /** How much stronger the challengers grow each moon (vitality). */
-  moonScale: 0.25,
+  /** How much stronger the challengers grow each moon: vitality, and since the v0.7 playtest ("they do seem somewhat easy
+   * still"; strong decks won with 40+ of 55 vitality left), their attacks too. */
+  moonScale: 0.3,
+  moonHit: 0.05,
   /** Crafted cards Hiillos can take into a duel (verses and the origin song don't count). */
   gearSlots: 8,
   /** Moons playable in this build: all three of Act I. */

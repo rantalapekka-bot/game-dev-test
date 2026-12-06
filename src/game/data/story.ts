@@ -2,6 +2,77 @@ import type { HeroMods } from '../systems/duel';
 import type { Stock } from '../systems/journey';
 
 /**
+ * Who speaks a story box: a portrait and a name. The v0.7 playtest asked who knows the challengers are coming. The
+ * human chose: Väinämöinen foretells them in the prologue (he knows because Väinölä stole the Sampo, which Act II
+ * reveals), and a village elder reads each moon's omen in the bonfire and reacts to how the last moon went.
+ */
+export type Speaker = 'vainamoinen' | 'elder';
+
+export const SPEAKERS: Record<Speaker, { name: string; face: 'vainamoinenFace' | 'elderFace' }> = {
+  vainamoinen: { name: 'Väinämöinen', face: 'vainamoinenFace' },
+  // The elder's name is the AI's draft.
+  elder: { name: 'Old Hilja', face: 'elderFace' },
+};
+
+/** A page of told story: narration, then a quote set apart (speech, a verse, an origin), then a quieter note. */
+export interface StoryPage {
+  speaker?: Speaker;
+  title?: string;
+  text: string;
+  quote?: string;
+  note?: string;
+}
+
+/**
+ * The prologue's end, after the bonfire is lit (the AI's draft). It answers the v0.7 playtest's questions: who knows
+ * the challengers are coming (Väinämöinen, who knows more than he says), and who Hiillos is and why they fight (the
+ * stranger the cold can't touch, repaying the village that took them in). It is midwinter, so the frost was already
+ * deep when the sun failed to rise; the night just never lifts.
+ */
+export const PROLOGUE_END: readonly StoryPage[] = [
+  {
+    title: 'The Long Night',
+    text: 'Väinölä huddles around its fire. It is midwinter, when the sun barely clears the forest at noon. Today it did not rise at all, and no moon has come up either.',
+  },
+  {
+    speaker: 'vainamoinen',
+    text: 'An old man comes in from the dark on skis, a kantele on his back. The village knows him before he speaks: Väinämöinen, the eternal singer.',
+    quote: '"The sun and the moon have been taken, and the dark is full of things that have waited for this. When the moon should next be full, Pohjola will send a challenger to your singing stone, and another every moon after. Sing them down, or lose your fire."',
+  },
+  {
+    speaker: 'vainamoinen',
+    text: "He looks around the fire. Väinölä's heroes are gone, scattered into the dark, and no one steps forward. Then the stranger does: the one who walked in across the frozen lake tonight, with no coat, and did not shiver. They do not know their own name. The village has started calling them Hiillos, the embers, for the warmth that is always about them.",
+    quote: '"The cold does not touch you," Väinämöinen says, and looks at them for a long time. "Then you will stand at the stone."',
+    note: 'Hiillos nods. Väinölä took them in when they had nothing, and they will not leave it to the dark.',
+  },
+  {
+    speaker: 'vainamoinen',
+    text: 'Then he turns to you.',
+    quote: '"And you will walk for them. A singer fights with what is brought home: wood and iron for the smith, and the old words, scattered over the land."',
+    note: 'Before anyone can ask how he knows what Pohjola will do, his ski tracks are filling with snow.',
+  },
+  {
+    speaker: 'elder',
+    text: 'Old Hilja, who keeps the bonfire, puts a hand on your shoulder.',
+    quote: '"I will read the fire each moon and tell you what is coming. Go out by day and come home by night. And look for the cairns out in the snow: their stones remember where each challenger came from, and to know where a thing comes from is power over it."',
+  },
+];
+
+/** What the elder sees in the bonfire for each challenger (the AI's drafts). */
+export const CHALLENGER_OMENS: Record<string, string> = {
+  wolves: 'I hear howling in the fire. The Wolves of Pohjola are running south on the north wind.',
+  pakkanen: 'The flames burn small and blue. Pakkanen, the Frost, is walking towards us over the lake.',
+  'hiisi-elk': "The fire smells of rot and bog water. Hiisi's Elk is coming out of the forest.",
+};
+
+/** How the elder greets a new moon, after the last duel. */
+export function elderGreeting(last: 'won' | 'lost' | undefined): string {
+  if (last === 'won') return 'Hiillos came home from the singing stone on their own feet, and Väinölä sang half the night. Now Old Hilja reads the bonfire again.';
+  if (last === 'lost') return 'Hiillos was carried home from the singing stone, and nobody sang. But the fire still burns, and Old Hilja reads it again.';
+  return 'Old Hilja reads the bonfire.';
+}
+
+/**
  * Story content found on the map: small finds, and the verses of Hiillos's own origin.
  * **All texts here are the AI's drafts** for the human (the creative lead) to rewrite or reject.
  */
@@ -16,14 +87,18 @@ export interface FindDef {
   warmth?: number;
 }
 
+/**
+ * Rewards were 1 to 2 items until the v0.7 playtest ("usually one item, meaning gathering anywhere else is usually
+ * worth more"). A find is now worth a detour: about two gathers, often of two kinds.
+ */
 export const FINDS: readonly FindDef[] = [
-  { id: 'sledge', text: 'A sledge, broken and half buried. Its load of dry logs is still good.', gives: { wood: 2 } },
-  { id: 'trap', text: 'A fish trap frozen into the bank, two fish still in it. Whoever set it never came back.', gives: { food: 2 } },
-  { id: 'cache', text: "A smith's cache under a flat stone: a lump of bog iron wrapped in birch bark.", gives: { iron: 1 } },
-  { id: 'hive', text: 'A hollow pine, humming in its sleep. You take a little of the wild honey and thank the bees.', gives: { honey: 1 } },
-  { id: 'stone', text: "A hearthstone, still warm from someone's fire. You hold it close until it cools.", warmth: 25 },
-  { id: 'tracks', text: "Old ski tracks lead off into the dark and end. You find a dropped mitten, and a bundle of kindling.", gives: { wood: 1 } },
-  { id: 'offering', text: 'A birch-bark box left as an offering, with dried fish inside. The spirits will not mind sharing.', gives: { food: 1 } },
+  { id: 'sledge', text: 'A sledge, broken and half buried. Its load of dry logs is still good, and a strip of iron binds the runners.', gives: { wood: 4, iron: 1 } },
+  { id: 'trap', text: 'A fish trap frozen into the bank, still full. Whoever set it never came back.', gives: { food: 4 } },
+  { id: 'cache', text: "A smith's cache under a flat stone: lumps of bog iron wrapped in birch bark.", gives: { iron: 3 } },
+  { id: 'hive', text: 'A hollow pine, humming in its sleep. You take some of the wild honey and thank the bees.', gives: { honey: 2 } },
+  { id: 'stone', text: "A hearthstone, still warm from someone's fire. You hold it close, and the cold lets go of you.", warmth: 100 },
+  { id: 'tracks', text: 'Old ski tracks lead off into the dark and end. You find a dropped bundle: kindling, and smoked fish.', gives: { wood: 2, food: 2 } },
+  { id: 'offering', text: 'A birch-bark box left as an offering, with dried fish and a honeycomb inside. The spirits will not mind sharing.', gives: { food: 2, honey: 1 } },
 ];
 
 /**
@@ -77,7 +152,7 @@ export function vainamoinenVisit(wins: number, verses: number): string[] {
       ? 'He looks at Hiillos for a long time, longer still at the glow in their hands, and says nothing about it.'
       : 'He looks at Hiillos for a long time, as if trying to remember where he has seen that face before.';
   return [
-    'An old man comes in from the dark on skis, a kantele on his back. The village knows him before he speaks: Väinämöinen, the eternal singer.',
+    'Väinämöinen comes in from the dark on skis, as he did on the first night. This time he sits down by the fire.',
     `${tally} He listens to the tale of the three moons without a word. ${look}`,
     '"The near lands have given what they have," he says at last. "Pohjola will send stronger ones. The oldest words were never carved on any stone. Antero Vipunen swallowed them long ago, and sleeps with them under the earth. Wake him, and make him sing."',
     'Before anyone can ask why he will not go himself, his tracks are already filling with snow.',

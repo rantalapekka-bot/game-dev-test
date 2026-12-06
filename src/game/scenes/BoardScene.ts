@@ -8,6 +8,7 @@ import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { bakeBoard, CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawSite, drawVillageBuildings, type IconKey } from '../art';
 import { CARDS, RESOURCES, VERSES, versesFromWords } from '../data/cards';
+import { PROLOGUE_END, SPEAKERS } from '../data/story';
 import { startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
@@ -39,11 +40,12 @@ import {
   type NightKind,
   type Tone,
 } from '../systems/journey';
-import { challengerOf, firstTime, moonSetup, type Campaign } from '../systems/campaign';
+import { challengerOf, firstTime, learnSongs, moonSetup, type Campaign } from '../systems/campaign';
 import { CAIRNS, Terrain, TERRAIN_INFO } from '../world/mapgen';
 import { TitleScene } from './TitleScene';
 import { saveCampaign } from '../save';
 import { RESOURCE_TIPS, updatePlans } from './plans';
+import { drawStory, storyLayout } from './storyBox';
 import { VillageScene } from './VillageScene';
 
 /** Screen layout (640x360): top bar, map on the left, the "here and now" panel on the right. */
@@ -100,6 +102,8 @@ export class BoardScene extends Scene {
   private hint: 'walk' | 'gather' | 'home' | 'done' = 'walk';
   private tilesWalked = 0;
   private litAt = -1;
+  /** The prologue's closing pages (Väinämöinen and the elder) have been queued. */
+  private endTold = false;
   /** Story and tutorial texts waiting to be read; the world waits while one is open. */
   private stories: JourneyMsg[] = [];
   private storyOpened = 0;
@@ -223,7 +227,8 @@ export class BoardScene extends Scene {
     for (const m of msgs) {
       if (m.tone === 'story' || m.tone === 'omen') {
         // Texts that arrive together in the same voice share one box.
-        if (joined && joined.tone === m.tone && !joined.title && !m.title) joined.text += ` ${m.text}`;
+        const plain = (x: JourneyMsg) => !x.title && !x.speaker && !x.quote && !x.note;
+        if (joined && joined.tone === m.tone && plain(joined) && plain(m)) joined.text += ` ${m.text}`;
         else {
           if (this.stories.length === 0) this.storyOpened = this.time;
           joined = { ...m };
@@ -317,7 +322,7 @@ export class BoardScene extends Scene {
     const j = this.j;
     if (this.hint === 'walk' && this.tilesWalked >= 2) {
       this.hint = 'gather';
-      this.say([{ text: 'The elders point to a forest nearby (the marker). Stand in it and press E, or click "Gather wood".', tone: 'story' }]);
+      this.say([{ text: 'Old Hilja points to a forest nearby (the marker). Stand in it and press E, or click "Gather wood".', tone: 'story' }]);
     } else if (this.hint === 'gather' && j.pack.wood >= JOURNEY.bonfireWood) {
       this.hint = 'home';
       this.say([{ text: 'Now carry it to the bonfire in front of the house. Outside, the cold drains your warmth (the bar at the top). Forests shelter you a little.', tone: 'story' }]);
@@ -336,16 +341,21 @@ export class BoardScene extends Scene {
   private updatePrologueEnd(): void {
     const { ui, scenes } = this.engine;
     if (this.time - this.litAt < 2.5 || this.stories.length) return;
-    const r = rect(130, 100, 380, 150);
-    ui.panel(r, { title: 'The Long Night' });
-    const lines = [
-      'Väinölä huddles around its fire. But the sun is gone, and the dark is full of things that have been waiting for it.',
-      'At the next full moon the first of them will come: a challenger from Pohjola. Hiillos must face it with what you gather: the stranger who walked into Väinölä as the night began, and who does not know where they came from.',
-    ];
-    ui.draw((g) => {
-      let y = r.y + 22;
-      for (const l of lines) y += g.text(l, r.x + 12, y, { color: PAL.white, maxWidth: r.w - 24, shadow: PAL.void }) + 6;
-    });
+    // The v0.7 playtest asked who foretells the challengers and who Hiillos is: Väinämöinen and the elder tell it.
+    if (!this.endTold) {
+      this.endTold = true;
+      this.say(PROLOGUE_END.map((p) => ({ ...p, tone: 'story' as const, logLine: '' })));
+      return;
+    }
+    const r = rect(130, 120, 380, 96);
+    ui.panel(r, { title: 'The first moon' });
+    ui.draw((g) =>
+      g.text('The first moon of the Long Night begins. Hiillos waits by the fire, and the land waits for you.', r.x + 12, r.y + 24, {
+        color: PAL.white,
+        maxWidth: r.w - 24,
+        shadow: PAL.void,
+      }),
+    );
     if (ui.button('moon1', rect(r.x + 100, r.y + r.h - 28, 180, 20), 'Begin the first moon', { hotkey: 'confirm' })) {
       this.sfx.click();
       scenes.replace(new BoardScene(this.campaign));
@@ -367,27 +377,26 @@ export class BoardScene extends Scene {
       this.waveFx = 0.4;
       this.sfx.camp();
       if (e.scared) this.say([{ text: e.scared > 1 ? 'The wolves flee from the flame.' : 'The wolf flees from the flame.', tone: 'good' }]);
-      playLog.event('wave', { scared: e.scared, ...journeySnap(this.j) });
+      if (e.doused) this.say([{ text: 'The flame outshines the wisp, and it goes out.', tone: 'good' }]);
+      playLog.event('wave', { scared: e.scared, doused: e.doused, ...journeySnap(this.j) });
     }
   }
 
   private updateStory(): void {
     const { ui, input } = this.engine;
     const m = this.stories[0]!;
-    // Size the box to the text, so a long text never runs under the button (the v0.6 playtest's screenshot).
-    const font = this.engine.gfx.font;
-    const textH = font.metrics.blockHeight(font.wrap(m.text, MAP_W - 144).length);
-    const h = Math.max(110, textH + 64);
-    const r = rect(60, Math.round(TOP + (MAP_H - h) / 2), MAP_W - 120, h);
-    ui.panel(r, { title: m.title ?? (m.tone === 'omen' ? 'Omen' : 'Väinölä') });
-    ui.draw((g) => g.text(m.text, r.x + 12, r.y + 24, { color: m.tone === 'omen' ? PAL.copper : PAL.white, maxWidth: r.w - 24, shadow: PAL.void }));
+    const layout = storyLayout(this.engine.gfx.font, m, MAP_H);
+    const r = rect(Math.round((MAP_W - layout.w) / 2), Math.round(TOP + (MAP_H - layout.h) / 2), layout.w, layout.h);
+    ui.panel(r, { title: m.title ?? (m.speaker ? SPEAKERS[m.speaker].name : m.tone === 'omen' ? 'Omen' : 'Väinölä') });
+    ui.draw((g) => drawStory(g, this.engine.assets, m, layout, r.x, r.y));
     const more = this.stories.length > 1 ? ` (${this.stories.length - 1} more)` : '';
     const done = ui.button('story', rect(r.x + r.w / 2 - 70, r.y + r.h - 26, 140, 18), `Continue${more}`, { hotkey: 'confirm' }) || input.pressed('interact') || this.autoStory;
     // A short grace so a key held from the game doesn't skip the text unread.
     if (done && (this.autoStory || this.time - this.storyOpened > 0.4)) {
-      playLog.event('story', { text: m.text, seconds: Math.round((this.time - this.storyOpened) * 10) / 10 });
+      playLog.event('story', { text: [m.text, m.quote, m.note].filter(Boolean).join('\n\n'), seconds: Math.round((this.time - this.storyOpened) * 10) / 10 });
       this.stories.shift();
-      this.messages.push({ text: m.logLine ?? m.text, tone: m.logLine ? 'gold' : m.tone === 'omen' ? 'omen' : 'info', age: 0 });
+      // An empty logLine leaves nothing in the log (the prologue's pages).
+      if (m.logLine !== '') this.messages.push({ text: m.logLine ?? m.text, tone: m.logLine ? 'gold' : m.tone === 'omen' ? 'omen' : 'info', age: 0 });
       while (this.messages.length > 4) this.messages.shift();
       this.storyOpened = this.time;
       this.sfx.click();
@@ -450,6 +459,8 @@ export class BoardScene extends Scene {
           this.hurt = 0.5;
           this.sfx.verse();
           this.say([{ text: `The wisp's light goes out in your hands, and its cold goes into you (-${THREATS.wisp.touch} warmth).`, tone: 'bad' }]);
+          // Teach the counter at the moment it's needed (the v0.7 playtest: "wisps can't really be dodged").
+          if (firstTime(this.campaign, 'wisp')) this.say([{ text: 'Wisps are hard to outwalk in a bog. Wave your torch (F) as one comes near: the flame outshines it, and it goes out.', tone: 'story' }]);
           playLog.event('wisp', journeySnap(j));
           break;
         case 'warming':
@@ -624,7 +635,7 @@ export class BoardScene extends Scene {
 
     // The torch.
     const cd = j.torchCooldown;
-    if (ui.button('wave', rect(x + 8, y + 2, SIDE_W - 16, 18), cd > 0 ? `Wave torch (${cd.toFixed(1)}s)` : 'Wave torch [F]', { disabled: cd > 0, tooltip: `Drive off wolves within ${JOURNEY.torchReach} tiles until morning. Costs ${JOURNEY.torchCost} warmth, and stops what you're doing.` }))
+    if (ui.button('wave', rect(x + 8, y + 2, SIDE_W - 16, 18), cd > 0 ? `Wave torch (${cd.toFixed(1)}s)` : 'Wave torch [F]', { disabled: cd > 0, tooltip: `Drive off wolves and put out wisps within ${JOURNEY.torchReach} tiles, until morning. Costs ${JOURNEY.torchCost} warmth, and stops what you're doing.` }))
       this.wave();
     y += 23;
 
@@ -718,6 +729,7 @@ export class BoardScene extends Scene {
       `Home: ${RESOURCES.map((res) => `${j.home[res]} ${res}`).join(', ')}.`,
       `Words: ${j.words.length ? j.words.join(', ') : 'none'}.`,
       `Origin fragments: ${j.fragments}/${CAIRNS}.`,
+      ...(j.songs ? [`Old songs from the runestones: ${j.songs}, for ${j.songs * JOURNEY.runeXp} XP to Hiillos.`] : []),
       "Tonight: build, feast with Hiillos, and craft their cards.",
     ];
     ui.draw((g) => {
@@ -726,6 +738,8 @@ export class BoardScene extends Scene {
     });
     if (ui.button('forge', rect(r.x + 90, r.y + r.h - 28, 160, 20), 'To the village', { hotkey: 'confirm' })) {
       this.sfx.click();
+      const levels = learnSongs(this.campaign, j.songs);
+      if (j.songs) playLog.event('songs', { songs: j.songs, xp: j.songs * JOURNEY.runeXp, levels });
       scenes.replace(new VillageScene(this.campaign, j));
     }
   }

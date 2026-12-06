@@ -15,7 +15,7 @@ import {
   type Resource,
 } from '../data/cards';
 import { CAIRNS, generateBoard, Terrain, type BoardMap, type Site } from '../world/mapgen';
-import { CHALLENGER_ORIGINS, FINDS, HIILLOS_VERSES } from '../data/story';
+import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, elderGreeting, FINDS, HIILLOS_VERSES, type Speaker } from '../data/story';
 import { awayFromCamp, spawnThreats, type Threat } from './explore';
 
 /**
@@ -57,6 +57,9 @@ export const JOURNEY = {
   torchReach: 2.2,
   /** Wood the prologue's bonfire needs. */
   bonfireWood: 3,
+  /** XP for Hiillos from a runestone read once every word is known (the v0.7 playtest: the last word came on day 3 of a
+   * moon, and the stones were worthless after that). */
+  runeXp: 4,
 };
 
 /** Warmth lost per second on each kind of ground. */
@@ -99,6 +102,12 @@ export interface JourneyMsg {
   title?: string;
   /** For a box: the short line left in the message log once it's closed (the default is the whole text). */
   logLine?: string;
+  /** For a box: who speaks it (a portrait and a name). */
+  speaker?: Speaker;
+  /** For a box: the story itself (speech, an origin, a verse), set apart from the advice around it (the v0.7 playtest). */
+  quote?: string;
+  /** For a box: advice after the quote, in a quieter colour. */
+  note?: string;
 }
 
 export type ActionId = keyof typeof ACTION_TIME;
@@ -116,6 +125,8 @@ export interface MoonSetup {
   lookout: number;
   /** Verses of Hiillos's origin found (ids), shared with the campaign. */
   origin: string[];
+  /** How the last moon's duel went, for the elder's greeting. */
+  last?: 'won' | 'lost';
 }
 
 export interface Journey {
@@ -162,6 +173,8 @@ export interface Journey {
   origin: string[];
   /** Scouted today: an arrow at the screen's edge points to the nearest unopened cairn until the day ends. */
   guide: boolean;
+  /** Old songs read at runestones once every word is known: runeXp each for Hiillos at the moon's end. */
+  songs: number;
 }
 
 export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
@@ -199,20 +212,30 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     markLore: (setup?.lookout ?? 0) >= 2,
     guide: false,
     origin: setup?.origin ?? [],
+    songs: 0,
   };
   j.fog.reveal(j.pos.x, j.pos.y, (setup?.lookout ?? 0) >= 1 ? JOURNEY.lookoutSight : JOURNEY.sight + 1);
   spawnThreats(j);
-  const when = moon === 1 ? '' : `The ${ORDINAL[moon] ?? `${moon}th`} moon rises. `;
+  // The elder reads the omen (the v0.7 playtest: who knows they are coming?). The cairns show through the dark on the
+  // board itself: there is no separate map, so the text no longer says "marked on your map".
+  const omen = CHALLENGER_OMENS[challenger.id] ?? `${challenger.name} is coming.`;
   return {
     journey: j,
     messages: [
-      { text: `${when}${challenger.name} will come when the moon ends, in ${JOURNEY.days} days.`, tone: 'omen' },
-      { text: `Its origin lies in ${CAIRNS} cairns, marked on your map. Bring home wood, iron and words.`, tone: 'omen' },
+      {
+        speaker: 'elder',
+        title: `The ${ORDINAL[moon] ?? `${moon}th`} moon`,
+        text: elderGreeting(setup?.last),
+        quote: `"${omen} It will be at the singing stone when the moon ends, in ${JOURNEY.days} days."`,
+        note: `Its origin is told in ${CAIRNS} cairns out in the snow: their stones show through the dark. Bring home wood, iron and words.`,
+        tone: 'omen',
+        logLine: `${challenger.name} comes in ${JOURNEY.days} days. Its origin is in ${CAIRNS} cairns.`,
+      },
     ],
   };
 }
 
-const ORDINAL: Record<number, string> = { 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth' };
+const ORDINAL: Record<number, string> = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth' };
 
 /** Walking speed on a kind of ground, with skis if the village has made them. */
 export function walkSpeed(j: Journey, t: Terrain): number {
@@ -412,12 +435,9 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       const song = originPerFragment() * j.fragments;
       return [
         {
-          text: [
-            `Under the stones lies a fragment of the origin of ${name} (${j.fragments}/${CAIRNS}):`,
-            '',
-            ...(line ? [line, ''] : []),
-            `Knowing where a thing comes from is power over it. In the duel, Hiillos sings this as the Song of Origin: ${song} damage now, ${originPerFragment()} more for each fragment you find.`,
-          ].join('\n'),
+          text: `Under the stones lies a fragment of the origin of ${name} (${j.fragments}/${CAIRNS}):`,
+          ...(line ? { quote: line } : {}),
+          note: `Knowing where a thing comes from is power over it. In the duel, Hiillos sings this as the Song of Origin: ${song} damage now, ${originPerFragment()} more for each fragment you find.`,
           tone: 'story',
           title: `The origin of ${name}`,
           logLine: `Origin of ${name}: ${j.fragments}/${CAIRNS}. The Song of Origin now deals ${song}.`,
@@ -431,7 +451,10 @@ function search(j: Journey, site: Site): JourneyMsg[] {
     }
     case 'runestone': {
       const word = pickWord(j);
-      if (!word) return [{ text: 'The runes say nothing you do not already know.', tone: 'info' }];
+      if (!word) {
+        j.songs++;
+        return [{ text: `Every word here is one you know. But read aloud, the runes hold an old song between them, and you learn it to sing to Hiillos: +${JOURNEY.runeXp} XP when the moon ends.`, tone: 'gold' }];
+      }
       j.words.push(word);
       // Say what a word is for every time (the v0.7 playtest: "what I don't understand are the words").
       const verses = versesFromWords(j.words).filter((v) => v.words.includes(word));
@@ -446,7 +469,9 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       const got = Object.entries(f.gives ?? {}).map(([r, n]) => `${addToPack(j, r as Resource, n)} ${r}`);
       if (f.warmth) j.warmth = Math.max(j.warmth, Math.min(j.maxWarmth, j.warmth + f.warmth));
       const full = f.gives && got.every((g) => g.startsWith('0 ')) ? ' Your pack is full, so you leave it.' : '';
-      return [{ text: `${f.text}${full}`, tone: 'good' }];
+      const taken = got.filter((g) => !g.startsWith('0 '));
+      const gain = taken.length ? ` (+${taken.join(', +')})` : f.warmth ? ' (warm again)' : '';
+      return [{ text: `${f.text}${gain}${full}`, tone: 'good' }];
     }
     case 'ember': {
       const verse = HIILLOS_VERSES.find((v) => !j.origin.includes(v.id));
@@ -454,13 +479,9 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       j.origin.push(verse.id);
       return [
         {
-          text: [
-            "You lift the ember from the snow. It does not burn you. In its glow you hear a song, in a voice like Hiillos's own:",
-            '',
-            ...verse.lines,
-            '',
-            verse.bonus,
-          ].join('\n'),
+          text: "You lift the ember from the snow. It does not burn you. In its glow you hear a song, in a voice like Hiillos's own:",
+          quote: verse.lines.join('\n'),
+          note: verse.bonus,
           tone: 'story',
           title: 'An ember in the snow',
           logLine: "You found a verse of Hiillos's origin.",
@@ -577,8 +598,14 @@ export function startPrologue(j: Journey): JourneyMsg[] {
   const forest = nearestForest(j, () => true);
   if (forest) j.map.stock.set(forest.x, forest.y, Math.max(JOURNEY.bonfireWood, j.map.stock.get(forest.x, forest.y)));
   return [
-    { text: 'The sun sinks behind the forest, and it does not rise again.', tone: 'omen' },
-    { text: `The village bonfire is cold. Bring ${JOURNEY.bonfireWood} wood to it before the frost takes Väinölä.`, tone: 'omen' },
+    { text: 'It is midwinter. The sun sinks behind the forest, and it does not rise again.', tone: 'omen' },
+    {
+      speaker: 'elder',
+      title: 'The bonfire',
+      text: 'Old Hilja, who keeps the village bonfire, holds her hands over cold ashes.',
+      quote: `"The fire has gone out, and the frost is coming in. Bring ${JOURNEY.bonfireWood} wood, before it takes Väinölä."`,
+      tone: 'omen',
+    },
   ];
 }
 

@@ -44,6 +44,8 @@ export const THREATS = {
   },
   wisp: {
     drift: 0.5,
+    /** Faster than the apprentice can escape in a bog: the counter is the torch, which puts a wisp out (the v0.7
+     * playtest: "wisps can't really be dodged"; the human chose the torch over a slower wisp). */
     approach: 0.7,
     /** Starts luring within this many tiles. */
     sense: 3,
@@ -80,7 +82,8 @@ export type ExploreEvent =
   | { type: 'bite' }
   | { type: 'wispTouch' }
   | { type: 'chased' }
-  | { type: 'wave'; scared: number }
+  /** scared: wolves that fled; doused: wisps put out. */
+  | { type: 'wave'; scared: number; doused: number }
   | { type: 'warming'; source: 'home' | 'fire' }
   | { type: 'collapse'; msgs: JourneyMsg[] };
 
@@ -177,12 +180,19 @@ export function waveTorch(j: Journey): ExploreEvent[] {
     j.busy = null;
   }
   let scared = 0;
-  for (const t of j.threats)
-    if (t.kind === 'wolf' && (t.state === 'roam' || t.state === 'chase') && dist(t.x, t.y, j.at.x, j.at.y) < JOURNEY.torchReach) {
+  let doused = 0;
+  for (const t of j.threats) {
+    if (dist(t.x, t.y, j.at.x, j.at.y) >= JOURNEY.torchReach) continue;
+    if (t.kind === 'wolf' && (t.state === 'roam' || t.state === 'chase')) {
       flee(t);
       scared++;
+    } else if (t.kind === 'wisp' && t.state !== 'out') {
+      // The flame outshines a wisp, and it goes out until morning (the v0.7 playtest: the torch was tried on one).
+      t.state = 'out';
+      doused++;
     }
-  events.push({ type: 'wave', scared });
+  }
+  events.push({ type: 'wave', scared, doused });
   return events;
 }
 

@@ -1,9 +1,9 @@
 import { Rng } from '../../engine/rng';
 import { CHALLENGERS, HERO, RESOURCES, challengerById, type ChallengerDef, type Resource } from '../data/cards';
-import { BUILDINGS, GROWTH, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
+import { BUILDINGS, GROWTH, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
 import { HIILLOS_VERSES, type OriginVerse } from '../data/story';
 import type { DuelInput, HeroMods, Outcome } from './duel';
-import { emptyStock, type MoonSetup, type Stock } from './journey';
+import { emptyStock, JOURNEY, type MoonSetup, type Stock } from './journey';
 
 /**
  * The campaign: what lasts from moon to moon. The storehouse, the words known, Väinölä's buildings and Hiillos's
@@ -73,6 +73,7 @@ export function moonSetup(c: Campaign): MoonSetup {
     skis: c.buildings.skis >= 1,
     lookout: c.buildings.lookout,
     origin: c.origin,
+    last: c.results.at(-1) === 'ongoing' ? undefined : (c.results.at(-1) as 'won' | 'lost' | undefined),
   };
 }
 
@@ -140,6 +141,11 @@ export function gainXp(c: Campaign, xp: number): number {
   return levelOf(c.hiillos.xp) - before;
 }
 
+/** Teach Hiillos the old songs read at runestones this moon. Returns the levels gained. */
+export function learnSongs(c: Campaign, songs: number): number {
+  return songs > 0 ? gainXp(c, songs * JOURNEY.runeXp) : 0;
+}
+
 /** Feed Hiillos one food or honey at the hearth. Returns the levels gained, or null if there's none to give. */
 export function feast(c: Campaign, r: Resource): number | null {
   const xp = GROWTH.feast[r];
@@ -182,6 +188,7 @@ export function heroMods(c: Campaign): Partial<HeroMods> {
     firstBreath: (has('deep-breath') ? 1 : 0) + (c.buildings.sauna >= 2 ? 1 : 0) + verseMod(c, 'firstBreath'),
     strikeBonus: (has('heavy-hands') ? 1 : 0) + verseMod(c, 'strikeBonus'),
     ironBonus: has('iron-mastery') ? 3 : 0,
+    fireBonus: c.buildings.smithy >= 2 ? SMITHY_FIRE : 0,
     verseMult: has('verse-power') ? 1.5 : 1,
     originBonus: has('origin-singer') ? 3 : 0,
     regen: has('soothing-tune') ? 2 : 0,
@@ -192,7 +199,15 @@ export function heroMods(c: Campaign): Partial<HeroMods> {
 
 /** The challengers grow stronger as the moons pass. */
 export function scaledChallenger(def: ChallengerDef, moon: number): ChallengerDef {
-  return { ...def, vitality: Math.round(def.vitality * (1 + GROWTH.moonScale * (moon - 1))) };
+  const hit = 1 + GROWTH.moonHit * (moon - 1);
+  return {
+    ...def,
+    vitality: Math.round(def.vitality * (1 + GROWTH.moonScale * (moon - 1))),
+    moves: def.moves.map((m) => ({
+      ...m,
+      effects: m.effects.map((e) => (e.kind === 'attack' ? { ...e, amount: Math.round(e.amount * hit) } : e)),
+    })),
+  };
 }
 
 export function duelInput(c: Campaign, deck: string[], fragments: number): DuelInput {

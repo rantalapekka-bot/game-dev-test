@@ -173,7 +173,7 @@ describe('explore', () => {
     j.threats.push({ kind: 'wolf', x: home.x, y: home.y, home, state: 'chase', timer: 0, tx: home.x, ty: home.y });
     j.threats.push({ kind: 'wolf', x: far.x, y: far.y, home: far, state: 'roam', timer: 0, tx: far.x, ty: far.y });
     const w = j.warmth;
-    expect(waveTorch(j)).toEqual([{ type: 'wave', scared: 1 }]);
+    expect(waveTorch(j)).toEqual([{ type: 'wave', scared: 1, doused: 0 }]);
     expect(j.warmth).toBe(w - JOURNEY.torchCost);
 
     expect(waveTorch(j)).toEqual([]); // cooling down
@@ -245,6 +245,17 @@ describe('explore', () => {
     expect(events.some((e) => e.type === 'wispTouch')).toBe(true);
     expect(j.at.x).toBeGreaterThan(x0);
     expect(j.threats[0]!.state).toBe('out');
+  });
+
+  it('the torch puts a wisp out until morning', () => {
+    // The v0.7 playtest: "wisps can't really be dodged". The human chose the torch as the counter.
+    const j = quiet('douse');
+    standOn(j, Terrain.Snow);
+    const home = { x: j.at.x + 1.5, y: j.at.y };
+    j.threats.push({ kind: 'wisp', x: home.x, y: home.y, home, state: 'roam', timer: 0, tx: home.x, ty: home.y });
+    expect(waveTorch(j)).toEqual([{ type: 'wave', scared: 0, doused: 1 }]);
+    expect(j.threats[0]!.state).toBe('out');
+    expect(run(j, 4).some((e) => e.type === 'wispTouch')).toBe(false);
   });
 
   it('threats are back home the next morning', () => {

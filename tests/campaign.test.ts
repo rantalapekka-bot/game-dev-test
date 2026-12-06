@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cardById, CHALLENGERS, HERO, STARTING_DECK } from '../src/game/data/cards';
-import { GROWTH } from '../src/game/data/progress';
+import { cardById, CHALLENGERS, HERO, STARTING_DECK, WORDS } from '../src/game/data/cards';
+import { GROWTH, SMITHY_FIRE } from '../src/game/data/progress';
 import {
   build,
   canLearn,
@@ -11,6 +11,7 @@ import {
   firstTime,
   heroMods,
   learn,
+  learnSongs,
   levelOf,
   moonSetup,
   newCampaign,
@@ -19,7 +20,7 @@ import {
 } from '../src/game/systems/campaign';
 import { effectAmount, endRound, foeAttackAmount, playCard, startDuel } from '../src/game/systems/duel';
 import { HIILLOS_VERSES } from '../src/game/data/story';
-import { doAction, newJourney, type Journey } from '../src/game/systems/journey';
+import { doAction, JOURNEY, newJourney, type Journey } from '../src/game/systems/journey';
 
 /** Stand on the moon's ember site and take its verse. */
 function takeEmber(j: Journey): ReturnType<typeof doAction> {
@@ -30,13 +31,51 @@ function takeEmber(j: Journey): ReturnType<typeof doAction> {
 }
 
 describe('campaign', () => {
+  it('the bigger forge makes fire cards hit harder', () => {
+    // The v0.7 playtest: "upgrading the workshop doesn't seem to help fire spells".
+    const c = newCampaign('fire');
+    expect(heroMods(c).fireBonus).toBe(0);
+    c.buildings.smithy = 2;
+    expect(heroMods(c).fireBonus).toBe(SMITHY_FIRE);
+    const { state: st } = startDuel(duelInput(c, [...STARTING_DECK], 0), 'fire');
+    const torch = cardById('torch');
+    expect(effectAmount(st, torch, torch.effects[0]!)).toBe(4 + SMITHY_FIRE);
+    const spear = cardById('iron-spear');
+    expect(effectAmount(st, spear, spear.effects[0]!)).toBe(10);
+  });
+
+  it('runestones teach old songs once every word is known, for XP at the moon end', () => {
+    // The v0.7 playtest: the last word came on day 3, and the stones were worthless after that.
+    const c = newCampaign('songs');
+    c.words.push(...WORDS);
+    const { journey: j } = newJourney(c.seed, undefined, moonSetup(c));
+    const stone = j.map.sites.find((s) => s.kind === 'runestone')!;
+    j.pos = { ...stone.pos };
+    const [msg] = doAction(j, 'search');
+    expect(msg!.text).toContain('old song');
+    expect(j.songs).toBe(1);
+    const xp = c.hiillos.xp;
+    learnSongs(c, j.songs);
+    expect(c.hiillos.xp).toBe(xp + JOURNEY.runeXp);
+  });
+
+  it('the elder reads each moon in the bonfire and remembers the last duel', () => {
+    const c = newCampaign('elder');
+    const first = newJourney(c.seed, undefined, moonSetup(c)).messages[0]!;
+    expect(first.speaker).toBe('elder');
+    expect(first.quote).toContain(`${JOURNEY.days} days`);
+    expect(first.note).not.toContain('map');
+    finishMoon(c, 'lost');
+    expect(newJourney(c.seed, undefined, moonSetup(c)).messages[0]!.text).toContain('carried home');
+  });
+
   it("an ember site each moon gives a verse of Hiillos's origin, with a bonus for good", () => {
     const c = newCampaign('ember');
     const base = vitality(c);
     const { journey: j } = newJourney(c.seed, undefined, moonSetup(c));
     const msgs = takeEmber(j);
     expect(msgs[0]!.tone).toBe('story');
-    expect(msgs[0]!.text).toContain(HIILLOS_VERSES[0]!.lines[0]!);
+    expect(msgs[0]!.quote).toContain(HIILLOS_VERSES[0]!.lines[0]!);
     expect(c.origin).toEqual([HIILLOS_VERSES[0]!.id]); // shared with the campaign
     expect(vitality(c)).toBe(base + HIILLOS_VERSES[0]!.vitality!);
     c.moon = 2;
@@ -50,21 +89,22 @@ describe('campaign', () => {
     expect(after.map.sites.some((s) => s.kind === 'ember')).toBe(false); // none left to find for now
   });
 
-  it('small finds tell a little and give a little', () => {
+  it('small finds tell a little and are worth a detour', () => {
     const { journey: j } = newJourney('finds');
     const finds = j.map.sites.filter((s) => s.kind === 'find');
     expect(finds.length).toBeGreaterThanOrEqual(4);
-    let gained = 0;
     for (const f of finds) {
       j.pos = { ...f.pos };
       j.pack = { wood: 0, food: 0, iron: 0, honey: 0 };
       j.warmth = 50;
       const [msg] = doAction(j, 'search');
       expect(msg!.tone).toBe('good');
-      gained += j.pack.wood + j.pack.food + j.pack.iron + j.pack.honey + (j.warmth > 50 ? 1 : 0);
+      const items = j.pack.wood + j.pack.food + j.pack.iron + j.pack.honey;
+      // The v0.7 playtest: "usually one item". Now at least two, or full warmth.
+      expect(items >= 2 || j.warmth === j.maxWarmth).toBe(true);
+      if (items) expect(msg!.text).toMatch(/\(\+\d/);
       expect(f.searched).toBe(true);
     }
-    expect(gained).toBeGreaterThan(0);
   });
 
   it('draws Act I challengers in a seeded order, and honours a chosen first one', () => {

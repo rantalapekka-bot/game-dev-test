@@ -29,6 +29,8 @@ export interface HeroMods {
   strikeBonus: number;
   /** Extra damage and block for iron cards. */
   ironBonus: number;
+  /** Extra damage for fire cards (the bigger forge). */
+  fireBonus: number;
   /** Multiplier for verses' damage, block and healing. */
   verseMult: number;
   /** Extra Song of Origin damage per fragment. */
@@ -41,7 +43,7 @@ export interface HeroMods {
   healBonus: number;
 }
 
-export const NO_MODS: HeroMods = { firstBreath: 0, strikeBonus: 0, ironBonus: 0, verseMult: 1, originBonus: 0, regen: 0, lull: false, healBonus: 0 };
+export const NO_MODS: HeroMods = { firstBreath: 0, strikeBonus: 0, ironBonus: 0, fireBonus: 0, verseMult: 1, originBonus: 0, regen: 0, lull: false, healBonus: 0 };
 
 export interface HeroState {
   hp: number;
@@ -212,9 +214,10 @@ export function effectAmount(state: DuelState, card: CardDef, e: CardEffect): nu
   const m = state.mods;
   const verse = card.source === 'verse' ? m.verseMult : 1;
   const iron = card.tags.includes('iron') ? m.ironBonus : 0;
+  const fire = card.tags.includes('fire') ? m.fireBonus : 0;
   switch (e.kind) {
     case 'damage':
-      return Math.round((e.amount + iron + (card.id === 'strike' ? m.strikeBonus : 0)) * verse);
+      return Math.round((e.amount + iron + fire + (card.id === 'strike' ? m.strikeBonus : 0)) * verse);
     case 'origin':
       return (e.perFragment + m.originBonus) * state.fragments;
     case 'block':

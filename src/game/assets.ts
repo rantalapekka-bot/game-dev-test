@@ -17,6 +17,8 @@ export const IMAGES = {
   apprenticeFace: `${N}Actor/Character/Eskimo/Faceset.png`,
   hiillos: `${N}Actor/Character/Boy/SpriteSheet.png`,
   hiillosFace: `${N}Actor/Character/Boy/Faceset.png`,
+  vainamoinenFace: `${N}Actor/Character/OldMan3/Faceset.png`,
+  elderFace: `${N}Actor/Character/OldWoman/Faceset.png`,
   wolves: `${N}Actor/Animal/Hyena/SpriteSheet.png`,
   wolvesFace: `${N}Actor/Animal/Hyena/Faceset.png`,
   pakkanen: `${N}Actor/Boss/GiantSpirit/Idle.png`,

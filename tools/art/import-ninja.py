@@ -27,6 +27,9 @@ FILES = [
     'Actor/Character/Eskimo/Faceset.png',
     'Actor/Character/Boy/SpriteSheet.png',
     'Actor/Character/Boy/Faceset.png',
+    # Story voices: Väinämöinen and the village elder.
+    'Actor/Character/OldMan3/Faceset.png',
+    'Actor/Character/OldWoman/Faceset.png',
     'Actor/Animal/Hyena/SpriteSheet.png',
     'Actor/Animal/Hyena/Faceset.png',
     'Actor/Boss/GiantSpirit/Idle.png',
