@@ -38,7 +38,7 @@ import {
   type NightKind,
   type Tone,
 } from '../systems/journey';
-import { challengerOf, moonSetup, type Campaign } from '../systems/campaign';
+import { challengerOf, firstTime, moonSetup, type Campaign } from '../systems/campaign';
 import { CAIRNS, Terrain, TERRAIN_INFO } from '../world/mapgen';
 import { TitleScene } from './TitleScene';
 import { VillageScene } from './VillageScene';
@@ -84,7 +84,6 @@ export class BoardScene extends Scene {
   /** How the apprentice is being moved, for the play log: keys, a click route, or standing. */
   private how: 'keys' | 'click' | 'still' = 'still';
   private warmingFrom: 'home' | 'fire' | null = null;
-  private chasedToday = false;
   /** Prologue: the forest the elders point to, the next hint to give, and whether the bonfire has been lit. */
   private target: GridPos | null = null;
   private hint: 'walk' | 'gather' | 'home' | 'done' = 'walk';
@@ -396,9 +395,10 @@ export class BoardScene extends Scene {
           playLog.event('action.cancel', { id: e.id, ...journeySnap(j) });
           break;
         case 'chased':
-          if (!this.chasedToday)
+          // The full advice once per campaign (the fourth playtest saw it every day); after that, a line in the log.
+          if (firstTime(this.campaign, 'wolf'))
             this.say([{ text: 'A wolf has your scent! Wave your torch (F) to drive it off for the night. It costs a little warmth. On open snow you can also outrun them.', tone: 'story' }]);
-          this.chasedToday = true;
+          else this.say([{ text: 'A wolf has your scent!', tone: 'bad' }]);
           playLog.event('chased', journeySnap(j));
           break;
         case 'bite':
@@ -443,7 +443,6 @@ export class BoardScene extends Scene {
 
   private newDay(): void {
     const j = this.j;
-    this.chasedToday = false;
     this.cam.centerOn(j.at.x * CELL, j.at.y * CELL);
     if (j.moonOver) {
       playLog.event('moon.end', { home: { ...j.home }, pack: { ...j.pack }, words: [...j.words], fragments: j.fragments });

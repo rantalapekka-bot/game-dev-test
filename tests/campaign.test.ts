@@ -8,6 +8,7 @@ import {
   duelInput,
   feast,
   finishMoon,
+  firstTime,
   heroMods,
   learn,
   levelOf,
@@ -142,5 +143,15 @@ describe('duel with talents', () => {
     endRound(state);
     expect(state.foeHasAttacked).toBe(true);
     expect(foeAttackAmount(state, 10)).toBe(10);
+  });
+});
+
+describe('hints', () => {
+  it('each hint is shown once per campaign, across moons', () => {
+    const c = newCampaign('hints');
+    expect(firstTime(c, 'wolf')).toBe(true);
+    expect(firstTime(c, 'wolf')).toBe(false);
+    finishMoon(c, 'won');
+    expect(firstTime(c, 'wolf')).toBe(false);
   });
 });

@@ -30,6 +30,8 @@ export interface Campaign {
   words: string[];
   buildings: Record<BuildingId, number>;
   hiillos: Hiillos;
+  /** Tutorial hints already shown, so each appears once per campaign. */
+  hintsSeen: string[];
 }
 
 /** Act I's pool (plot.md): the Wolves of Pohjola, Pakkanen and Hiisi's Elk, in a random order. */
@@ -48,6 +50,7 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
     words: [],
     buildings: Object.fromEntries(BUILDINGS.map((b) => [b.id, b.startLevel])) as Record<BuildingId, number>,
     hiillos: { xp: 0, talents: [], wounded: false },
+    hintsSeen: [],
   };
 }
 
@@ -63,6 +66,13 @@ export function moonSetup(c: Campaign): MoonSetup {
     skis: c.buildings.skis >= 1,
     lookout: c.buildings.lookout,
   };
+}
+
+/** True the first time a hint is asked for in this campaign (and marks it seen). */
+export function firstTime(c: Campaign, hint: string): boolean {
+  if (c.hintsSeen.includes(hint)) return false;
+  c.hintsSeen.push(hint);
+  return true;
 }
 
 /** Is this the last moon in this build? */
