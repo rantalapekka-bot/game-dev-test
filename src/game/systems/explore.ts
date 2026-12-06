@@ -117,6 +117,35 @@ export function spawnThreats(j: Journey): void {
 }
 
 /** Is a point near fire (a campfire, a sauna or the village)? Wolves keep away from it. */
+/** How far from where the apprentice slept a threat must wake (tiles). */
+const CAMP_CLEAR = 5;
+
+/**
+ * A threat whose home is too close to where the apprentice slept moves its home to the nearest suitable tile further
+ * away, so camping next to a bog doesn't mean a wisp in your face at dawn (the v0.6 playtest).
+ */
+export function awayFromCamp(j: Journey, t: Threat): void {
+  if (dist(t.home.x, t.home.y, j.at.x, j.at.y) >= CAMP_CLEAR) return;
+  const want = t.kind === 'wolf' ? Terrain.Forest : Terrain.Bog;
+  const v = j.map.village;
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (let y = 0; y < j.map.height; y++)
+    for (let x = 0; x < j.map.width; x++) {
+      if (j.map.terrain.get(x, y) !== want || Math.max(Math.abs(x - v.x), Math.abs(y - v.y)) < 5) continue;
+      if (dist(x + 0.5, y + 0.5, j.at.x, j.at.y) < CAMP_CLEAR) continue;
+      const d = dist(x + 0.5, y + 0.5, t.home.x, t.home.y);
+      if (d < bestD) {
+        bestD = d;
+        best = { x: x + 0.5, y: y + 0.5 };
+      }
+    }
+  if (!best) return;
+  t.home = best;
+  t.x = t.tx = best.x;
+  t.y = t.ty = best.y;
+}
+
 export function nearFire(j: Journey, x: number, y: number, radius: number): boolean {
   const v = j.map.village;
   if (dist(x, y, v.x + 0.5, v.y + 0.5) < radius + 1) return true;

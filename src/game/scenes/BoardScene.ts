@@ -350,7 +350,11 @@ export class BoardScene extends Scene {
   private updateStory(): void {
     const { ui, input } = this.engine;
     const m = this.stories[0]!;
-    const r = rect(60, 120, MAP_W - 120, 110);
+    // Size the box to the text, so a long text never runs under the button (the v0.6 playtest's screenshot).
+    const font = this.engine.gfx.font;
+    const textH = font.metrics.blockHeight(font.wrap(m.text, MAP_W - 144).length);
+    const h = Math.max(110, textH + 64);
+    const r = rect(60, Math.round(TOP + (MAP_H - h) / 2), MAP_W - 120, h);
     ui.panel(r, { title: m.tone === 'omen' ? 'Omen' : 'Väinölä' });
     ui.draw((g) => g.text(m.text, r.x + 12, r.y + 24, { color: m.tone === 'omen' ? PAL.copper : PAL.white, maxWidth: r.w - 24, shadow: PAL.void }));
     const more = this.stories.length > 1 ? ` (${this.stories.length - 1} more)` : '';

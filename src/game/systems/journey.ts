@@ -15,7 +15,7 @@ import {
   type Resource,
 } from '../data/cards';
 import { CAIRNS, generateBoard, Terrain, type BoardMap, type Site } from '../world/mapgen';
-import { spawnThreats, type Threat } from './explore';
+import { awayFromCamp, spawnThreats, type Threat } from './explore';
 
 /**
  * One moon's journey, explored in real time. Pure rules over plain data: systems/explore.ts moves the apprentice and
@@ -389,7 +389,10 @@ function nextDay(j: Journey): JourneyMsg[] {
   j.busy = null;
   j.route = null;
   j.torchCooldown = 0;
-  for (const t of j.threats) resetThreat(t);
+  for (const t of j.threats) {
+    resetThreat(t);
+    awayFromCamp(j, t);
+  }
   if (j.day > JOURNEY.days) return endMoon(j);
   if (j.day === JOURNEY.days) return [{ text: `The last day of the moon. ${j.challenger.name} is near.`, tone: 'omen' }];
   return [];

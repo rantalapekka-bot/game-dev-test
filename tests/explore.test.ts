@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { THREATS, tick, waveTorch, type ExploreEvent } from '../src/game/systems/explore';
-import { DRAIN, JOURNEY, newJourney, routeTo, SPEED, startAction, type Journey } from '../src/game/systems/journey';
+import { DRAIN, endDay, JOURNEY, newJourney, routeTo, SPEED, startAction, type Journey } from '../src/game/systems/journey';
 import { NODES, Terrain } from '../src/game/world/mapgen';
 import { standOn, standOnNode } from './helpers';
 
@@ -181,6 +181,17 @@ describe('explore', () => {
     j.threats.push({ kind: 'wolf', x: home.x, y: home.y, home, state: 'chase', timer: 0, tx: home.x, ty: home.y });
     const events = run(j, 6);
     expect(events.some((e) => e.type === 'bite')).toBe(true);
+  });
+
+  it('threats wake away from where the apprentice camped', () => {
+    // The v0.6 playtest: camping on a wisp's bog meant being touched the moment the day began.
+    const { journey: j } = newJourney('camp-wisp');
+    const w = j.threats.find((t) => t.kind === 'wisp')!;
+    j.at = { x: w.home.x + 1, y: w.home.y };
+    j.pos = { x: Math.floor(j.at.x), y: Math.floor(j.at.y) };
+    endDay(j, 'camp');
+    expect(Math.hypot(w.x - j.at.x, w.y - j.at.y)).toBeGreaterThanOrEqual(5);
+    expect(run(j, 1).some((e) => e.type === 'wispTouch')).toBe(false);
   });
 
   it('a wisp pulls you in and goes out on touch', () => {

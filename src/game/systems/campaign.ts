@@ -32,6 +32,8 @@ export interface Campaign {
   hiillos: Hiillos;
   /** Tutorial hints already shown, so each appears once per campaign. */
   hintsSeen: string[];
+  /** Cards crafted in this moon's workshop (kept when going back to the village; cleared when the moon ends). */
+  crafted: string[];
 }
 
 /** Act I's pool (plot.md): the Wolves of Pohjola, Pakkanen and Hiisi's Elk, in a random order. */
@@ -51,6 +53,7 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
     buildings: Object.fromEntries(BUILDINGS.map((b) => [b.id, b.startLevel])) as Record<BuildingId, number>,
     hiillos: { xp: 0, talents: [], wounded: false },
     hintsSeen: [],
+    crafted: [],
   };
 }
 
@@ -185,6 +188,7 @@ export function duelInput(c: Campaign, deck: string[], fragments: number): DuelI
 /** After the duel: XP, a wound if lost (the sauna heals it), and on to the next moon. Returns what to tell the player. */
 export function finishMoon(c: Campaign, outcome: Outcome): string[] {
   c.results.push(outcome);
+  c.crafted = [];
   const won = outcome === 'won';
   const xp = won ? GROWTH.winXp : GROWTH.lossXp;
   const levels = gainXp(c, xp);

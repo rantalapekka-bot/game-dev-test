@@ -8,6 +8,7 @@ import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
+import { GROWTH } from '../data/progress';
 import { duelInput, finishMoon, lastMoon, type Campaign } from '../systems/campaign';
 import { buildDeck, canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
 import { CAIRNS } from '../world/mapgen';
@@ -22,7 +23,6 @@ import { VillageScene } from './VillageScene';
  */
 export class ForgeScene extends Scene {
   readonly name = 'Forge';
-  private crafted: string[] = [];
   private sfx!: Sfx;
   private music!: Kantele;
   private time = 0;
@@ -46,15 +46,15 @@ export class ForgeScene extends Scene {
     for (let again = true; again; ) {
       again = false;
       for (const r of RECIPES)
-        if (smithyAllows(r, this.c.buildings.smithy) && craft(this.c.home, r)) {
-          this.crafted.push(r.card);
+        if (this.c.crafted.length < GROWTH.gearSlots && smithyAllows(r, this.c.buildings.smithy) && craft(this.c.home, r)) {
+          this.c.crafted.push(r.card);
           again = true;
         }
     }
   }
 
   private uncraft(card: string): void {
-    this.crafted.splice(this.crafted.lastIndexOf(card), 1);
+    this.c.crafted.splice(this.c.crafted.lastIndexOf(card), 1);
     for (const r of RESOURCES) this.c.home[r] += recipeFor(card).needs[r] ?? 0;
   }
 
@@ -76,11 +76,12 @@ export class ForgeScene extends Scene {
     );
 
     // Recipes. The bigger smithy's are shown, locked, until it's built.
-    ui.panel(rect(12, 70, 300, 236), { title: `The workshop (smithy level ${c.buildings.smithy})` });
+    const full = c.crafted.length >= GROWTH.gearSlots;
+    ui.panel(rect(12, 70, 300, 236), { title: `Workshop: gear ${c.crafted.length}/${GROWTH.gearSlots} (smithy ${c.buildings.smithy})` });
     RECIPES.forEach((recipe, i) => {
       const card = cardById(recipe.card);
       const y = 88 + i * 27;
-      const count = this.crafted.filter((x) => x === recipe.card).length;
+      const count = this.c.crafted.filter((x) => x === recipe.card).length;
       const allowed = smithyAllows(recipe, c.buildings.smithy);
       ui.draw((g) =>
         g.withAlpha(allowed ? 1 : 0.5, () => {
@@ -97,9 +98,10 @@ export class ForgeScene extends Scene {
           }
         }),
       );
-      if (ui.button(`craft:${recipe.card}`, rect(258, y - 1, 24, 16), '+', { disabled: !allowed || !canCraft(home, recipe), tooltip: `Craft ${card.name}.` })) {
+      const tip = full ? `Hiillos can carry ${GROWTH.gearSlots} crafted cards. Take one apart to make room.` : `Craft ${card.name}.`;
+      if (ui.button(`craft:${recipe.card}`, rect(258, y - 1, 24, 16), '+', { disabled: !allowed || full || !canCraft(home, recipe), tooltip: tip })) {
         craft(home, recipe);
-        this.crafted.push(recipe.card);
+        this.c.crafted.push(recipe.card);
         playLog.event('craft', { card: recipe.card, left: { ...home } });
         this.sfx.gather();
       }
@@ -111,7 +113,7 @@ export class ForgeScene extends Scene {
     });
 
     // The deck.
-    const deck = buildDeck(this.crafted, j.words, j.fragments);
+    const deck = buildDeck(this.c.crafted, j.words, j.fragments);
     ui.panel(rect(322, 26, 306, 280), { title: `Hiillos's deck: ${deck.length} cards` });
     const counts = new Map<string, number>();
     for (const id of deck) counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -139,14 +141,13 @@ export class ForgeScene extends Scene {
       const weak = `Weak to ${foe.weaknesses.join(', ')}${foe.resists.length ? `; resists ${foe.resists.join(', ')}` : ''}. Origin ${j.fragments}/${CAIRNS}. Hiillos: ${duel.vitality} vitality.`;
       g.text(weak, 56, 326, { color: PAL.dim, shadow: PAL.void, maxWidth: 300 });
     });
-    if (ui.button('back', rect(364, 330, 100, 22), 'Back', { tooltip: 'Back to the village. The cards crafted here are taken apart again.' })) {
-      for (const card of [...this.crafted]) this.uncraft(card);
+    if (ui.button('back', rect(364, 330, 100, 22), 'Back', { tooltip: 'Back to the village. The cards you crafted stay made.' })) {
       this.sfx.back();
       scenes.replace(new VillageScene(c, j));
     }
     if (ui.button('face', rect(470, 330, 158, 22), 'Face the challenger', { hotkey: 'confirm' })) {
       this.sfx.click();
-      playLog.event('forge.done', { crafted: [...this.crafted], unused: { ...home }, deck });
+      playLog.event('forge.done', { crafted: [...this.c.crafted], unused: { ...home }, deck });
       const last = lastMoon(c);
       let lines: string[] = [];
       const reward = (outcome: 'won' | 'lost'): string[] => {
