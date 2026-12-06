@@ -4,6 +4,7 @@ import { Scene } from '../../engine/scene';
 import { drawIcon, drawNightSky, type IconKey } from '../art';
 import { RESOURCES, type Resource } from '../data/cards';
 import { BRANCHES, BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId, type TalentDef } from '../data/progress';
+import { HIILLOS_VERSES } from '../data/story';
 import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
@@ -18,6 +19,7 @@ import {
   levelProgress,
   nextLevel,
   talentPoints,
+  originVerses,
   vitality,
   type Campaign,
   type Cost,
@@ -150,9 +152,20 @@ export class VillageScene extends Scene {
     ui.draw((g) => {
       g.text(`Level ${level}`, 332, 44, { color: this.flashLevel > 0 && Math.floor(this.time * 8) % 2 ? PAL.white : PAL.gold, shadow: PAL.void });
       g.text(`${vitality(c)} vitality${h.wounded ? ' (wounded)' : ''}`, 618, 44, { color: h.wounded ? PAL.red : PAL.dim, align: 'right', shadow: PAL.void });
-      const hint = points > 0 ? `${points} talent point${points > 1 ? 's' : ''} to spend` : 'Each level gives a talent point. Feast or win duels for XP.';
-      g.text(hint, 332, 64, { color: points > 0 ? PAL.amber : PAL.dim, maxWidth: 288, shadow: PAL.void });
+      const hint = points > 0 ? `${points} talent point${points > 1 ? 's' : ''} to spend` : 'Feast or win duels to level up.';
+      g.text(hint, 332, 64, { color: points > 0 ? PAL.amber : PAL.dim, shadow: PAL.void });
+      g.text(`Origin ${c.origin.length}/${HIILLOS_VERSES.length}`, 618, 64, { color: c.origin.length ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
     });
+    if (pointInRect(this.engine.input.mouseX, this.engine.input.mouseY, rect(540, 60, 84, 14))) {
+      const found = originVerses(c);
+      ui.tooltip(
+        found.length
+          ? ["Verses of Hiillos's own origin, from embers in the snow:", ...found.map((v) => `${v.lines.join(' ')} (${v.bonus})`)].join('\n')
+          : "Not even Hiillos knows where they came from. Look for embers glowing in the snow: one each moon.",
+        'village:origin',
+        0.2,
+      );
+    }
     if (prog) ui.bar(rect(380, 44, 140, 10), prog[0], prog[1], PAL.amber, `${h.xp} XP`);
     else ui.draw((g) => g.text(`${h.xp} XP`, 380, 44, { color: PAL.dim, shadow: PAL.void }));
 

@@ -292,3 +292,71 @@ export function drawWinterGround(g: Gfx, assets: Assets, horizon: number, seed =
     g.image(nature, tree.x, tree.y, 32, 32, x, horizon - 26 + r.int(-3, 2));
   }
 }
+
+/**
+ * Väinölä's buildings around the house on the board (x, y: the village tile's top-left, in pixels). Each built level
+ * adds something you can see, so spending shows (the v0.6 playtest: "not much visible change").
+ */
+export function drawVillageBuildings(g: Gfx, levels: { smithy: number; sauna: number; skis: number; lookout: number }, x: number, y: number, time: number): void {
+  const C = CELL;
+  const smoke = (sx: number, sy: number, phase: number) => {
+    for (let i = 0; i < 3; i++) {
+      const t = (time * 0.5 + i / 3 + phase) % 1;
+      g.withAlpha(0.5 * (1 - t), () => g.fillRect(sx + Math.round(Math.sin((time + i) * 2) * 2), sy - Math.round(t * 12), 3, 3, PAL.dim));
+    }
+  };
+  // The smithy, left of the house: a stone forge with an anvil; the bigger forge has a chimney.
+  if (levels.smithy >= 1) {
+    const sx = x - C - 2;
+    const sy = y + 1;
+    g.fillRect(sx, sy + 6, 16, 12, PAL.stoneDark);
+    g.fillRect(sx + 1, sy + 7, 14, 4, PAL.stone);
+    const glow = (Math.floor(time * 6) % 2) * 1;
+    g.fillRect(sx + 4, sy + 12, 8, 4, PAL.ember);
+    g.fillRect(sx + 6, sy + 13 - glow, 4, 2, PAL.fire);
+    g.fillRect(sx + 18, sy + 13, 7, 2, PAL.stoneDark); // the anvil
+    g.fillRect(sx + 20, sy + 15, 3, 3, PAL.stoneDark);
+    if (levels.smithy >= 2) {
+      g.fillRect(sx + 11, sy - 4, 4, 10, PAL.stoneDark);
+      g.fillRect(sx + 11, sy - 4, 4, 1, PAL.stone);
+      smoke(sx + 11, sy - 6, 0.3);
+    }
+  }
+  // The sauna, down by the bonfire's right: a low log hut; the bigger one has a porch and steam.
+  if (levels.sauna >= 1) {
+    const sx = x + C + 6;
+    const sy = y + C + 8;
+    g.fillRect(sx, sy + 4, 18, 11, PAL.bark);
+    for (let i = 0; i < 3; i++) g.fillRect(sx, sy + 6 + i * 3, 18, 1, '#7b473c');
+    g.fillRect(sx - 2, sy + 1, 22, 4, PAL.snowLight); // snow on the roof
+    g.fillRect(sx + 7, sy + 9, 4, 6, PAL.void);
+    smoke(sx + 14, sy - 1, 0.6);
+    if (levels.sauna >= 2) {
+      g.fillRect(sx + 18, sy + 11, 6, 4, '#7b473c');
+      g.fillRect(sx + 23, sy + 7, 1, 8, PAL.bark);
+    }
+  }
+  // The ski-maker, above right: skis leaning on a rack; the sledge waits beside it.
+  if (levels.skis >= 1) {
+    const sx = x + C + 6;
+    const sy = y - C + 10;
+    g.fillRect(sx, sy + 14, 16, 2, PAL.bark);
+    for (let i = 0; i < 3; i++) g.fillRect(sx + 2 + i * 5, sy + 1, 2, 15, i % 2 ? PAL.amber : '#c98a4a');
+    if (levels.skis >= 2) {
+      g.fillRect(sx + 18, sy + 13, 9, 3, '#c98a4a');
+      g.fillRect(sx + 18, sy + 16, 10, 1, PAL.bark);
+    }
+  }
+  // The lookout cairn, above left: piled stones with a watch-fire; taller once raised.
+  if (levels.lookout >= 1) {
+    const sx = x - C;
+    const sy = y - C - 2;
+    const tall = levels.lookout >= 2 ? 5 : 0;
+    g.fillRect(sx, sy + 14, 16, 6, PAL.stoneDark);
+    g.fillRect(sx + 2, sy + 9 - tall, 12, 6 + tall, PAL.stone);
+    g.fillRect(sx + 4, sy + 5 - tall, 8, 5, PAL.stoneDark);
+    const f = Math.floor(time * 7) % 2;
+    g.fillRect(sx + 5, sy + 1 - tall + f, 6, 4 - f, PAL.ember);
+    g.fillRect(sx + 7, sy - 1 - tall + f, 2, 3, PAL.fire);
+  }
+}

@@ -6,7 +6,7 @@ import type { GridPos } from '../../engine/grid';
 import { LightLayer, type Light } from '../../engine/light';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
-import { bakeBoard, CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawSite, type IconKey } from '../art';
+import { bakeBoard, CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawSite, drawVillageBuildings, type IconKey } from '../art';
 import { CARDS, RESOURCES, versesFromWords } from '../data/cards';
 import { startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
@@ -722,6 +722,7 @@ export class BoardScene extends Scene {
     const sw = Math.min(MAP_W + CELL, this.board.width - sx);
     const sh = Math.min(MAP_H + CELL, this.board.height - sy);
     if (sw > 0 && sh > 0) g.image(this.board, sx, sy, sw, sh, sx, sy);
+    drawVillageBuildings(g, this.campaign.buildings, m.village.x * CELL, m.village.y * CELL, this.time);
     for (const s of m.sites) if (j.fog.isKnown(s.pos.x, s.pos.y)) drawSite(g, assets, s.kind, s.pos.x * CELL, s.pos.y * CELL, s.searched, this.time);
     const fire = bonfireSpot(j);
     drawBonfire(g, Math.round(fire.x * CELL), Math.round(fire.y * CELL + 6), this.time, j.bonfireLit);

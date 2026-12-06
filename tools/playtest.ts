@@ -311,6 +311,8 @@ try {
   const saved = await page.evaluate(() => localStorage.getItem('songs-of-origin:campaign'));
   if (!saved || JSON.parse(saved).data.moon !== 2) problems.push('[save] no autosave of the campaign at the start of moon 2');
   await scene('s.autoStory = true');
+  await page.waitForTimeout(400);
+  await shot(page, '18b-moon2-village-built');
   await page.evaluate(() => {
     const s = window.__game!.engine.scenes.top as AnyScene;
     while (!s.journey.moonOver) s.skipDay();
