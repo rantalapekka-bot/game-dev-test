@@ -83,3 +83,26 @@ export function vainamoinenVisit(wins: number, verses: number): string[] {
     'Before anyone can ask why he will not go himself, his tracks are already filling with snow.',
   ];
 }
+
+/**
+ * The challengers' origins, a line per cairn (the AI's drafts). Knowing an origin is power over it: each fragment found
+ * makes the Song of Origin stronger against that challenger. Pakkanen's and the elk's follow the Kalevala's own tellings
+ * (the Frost as Puhuri's son, born in a willow thicket; Hiisi building the elk from rotten wood, runo 13).
+ */
+export const CHALLENGER_ORIGINS: Record<string, [string, string, string]> = {
+  wolves: [
+    'The first wolf was shaped from the north wind\'s howl, out on the bare fells where nothing grows.',
+    'Louhi fed the pack on frozen moonlight, and taught them the way south by the cold stars.',
+    'Every wolf of Pohjola remembers it was once only wind. Sing them that, and the pack falters.',
+  ],
+  pakkanen: [
+    'The Frost was born in a willow thicket, on a bed of hoarfrost: Puhuri\'s son, the north wind\'s child.',
+    'A wicked crone rocked him in an icy cradle, and he grew without a name, biting at the reeds.',
+    'Each winter he forgets his birth and grows proud. Name it, and he remembers how small he was.',
+  ],
+  'hiisi-elk': [
+    'Hiisi built the elk from rotten wood: its head a stump, its antlers a willow\'s crooked branches.',
+    'Its legs were fence stakes from the bog, its veins dry reeds, its eyes two seeds of the water lily.',
+    'Its hide was pine bark, its flesh soft rot. Say what it is made of, and it remembers it is only wood.',
+  ],
+};

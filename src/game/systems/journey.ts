@@ -15,7 +15,7 @@ import {
   type Resource,
 } from '../data/cards';
 import { CAIRNS, generateBoard, Terrain, type BoardMap, type Site } from '../world/mapgen';
-import { FINDS, HIILLOS_VERSES } from '../data/story';
+import { CHALLENGER_ORIGINS, FINDS, HIILLOS_VERSES } from '../data/story';
 import { awayFromCamp, spawnThreats, type Threat } from './explore';
 
 /**
@@ -301,9 +301,9 @@ export function actions(j: Journey): ActionInfo[] {
   }
   else if (site && site.kind !== 'fire' && !site.searched) {
     const what = {
-      runestone: 'Read the runestone: learn a lost word.',
+      runestone: 'Read the runestone: learn a lost word. Two words make a verse.',
       grove: 'Make an offering: honey, and warmth.',
-      cairn: 'Open the cairn: a fragment of the origin.',
+      cairn: `Open the cairn: a fragment of the origin of ${j.challenger.name}, for the Song of Origin.`,
       find: 'Something lies here in the snow.',
       ember: 'An ember glows in the snow, though no fire ever burned here.',
     }[site.kind];
@@ -404,9 +404,26 @@ export function nearestGoal(j: Journey): GridPos | null {
 function search(j: Journey, site: Site): JourneyMsg[] {
   site.searched = true;
   switch (site.kind) {
-    case 'cairn':
+    case 'cairn': {
+      // The v0.7 playtest: what a cairn does wasn't clear. Show the origin itself, and say what it's worth in the duel.
       j.fragments = Math.min(CAIRNS, j.fragments + 1);
-      return [{ text: `Under the stones, a fragment of the origin of ${j.challenger.name} (${j.fragments}/${CAIRNS}).`, tone: 'gold' }];
+      const name = j.challenger.name;
+      const line = CHALLENGER_ORIGINS[j.challenger.id]?.[j.fragments - 1];
+      const song = originPerFragment() * j.fragments;
+      return [
+        {
+          text: [
+            `Under the stones lies a fragment of the origin of ${name} (${j.fragments}/${CAIRNS}):`,
+            '',
+            ...(line ? [line, ''] : []),
+            `Knowing where a thing comes from is power over it. In the duel, Hiillos sings this as the Song of Origin: ${song} damage now, ${originPerFragment()} more for each fragment you find.`,
+          ].join('\n'),
+          tone: 'story',
+          title: `The origin of ${name}`,
+          logLine: `Origin of ${name}: ${j.fragments}/${CAIRNS}. The Song of Origin now deals ${song}.`,
+        },
+      ];
+    }
     case 'grove': {
       const got = addToPack(j, 'honey', 1);
       j.warmth = Math.max(j.warmth, Math.min(j.maxWarmth, j.warmth + JOURNEY.groveWarmth));
@@ -416,9 +433,13 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       const word = pickWord(j);
       if (!word) return [{ text: 'The runes say nothing you do not already know.', tone: 'info' }];
       j.words.push(word);
+      // Say what a word is for every time (the v0.7 playtest: "what I don't understand are the words").
       const verses = versesFromWords(j.words).filter((v) => v.words.includes(word));
-      const verse = verses.length ? ` A verse awakens: ${verses.map((v) => CARDS[v.card]!.name).join(', ')}!` : '';
-      return [{ text: `You learn the lost word "${word}".${verse}`, tone: 'gold' }];
+      if (verses.length) {
+        const made = verses.map((v) => `"${v.words.join('" + "')}" make ${CARDS[v.card]!.name}`).join('; ');
+        return [{ text: `You learn the lost word "${word}". ${made}: a verse, and a new card Hiillos will sing in every duel!`, tone: 'gold' }];
+      }
+      return [{ text: `You learn the lost word "${word}". On its own it does nothing: find the word it pairs with, and the two make a verse, a card for Hiillos.`, tone: 'gold' }];
     }
     case 'find': {
       const f = j.rng.pick(FINDS);
@@ -449,6 +470,12 @@ function search(j: Journey, site: Site): JourneyMsg[] {
     default:
       return [];
   }
+}
+
+/** Damage the Song of Origin deals per fragment (before talents). */
+export function originPerFragment(): number {
+  const e = CARDS.origin!.effects.find((x) => x.kind === 'origin');
+  return e && e.kind === 'origin' ? e.perFragment : 0;
 }
 
 /** A new word, preferring one that completes a verse with a word already known. */

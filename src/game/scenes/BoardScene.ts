@@ -7,7 +7,7 @@ import { LightLayer, type Light } from '../../engine/light';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { bakeBoard, CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawSite, drawVillageBuildings, type IconKey } from '../art';
-import { CARDS, RESOURCES, versesFromWords } from '../data/cards';
+import { CARDS, RESOURCES, VERSES, versesFromWords } from '../data/cards';
 import { startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
@@ -72,6 +72,8 @@ export class BoardScene extends Scene {
   private cam!: Camera;
   /** Verses known, to spot the first new one. */
   private versesKnown = 0;
+  /** Origin fragments found, to play the fragment sound. */
+  private fragmentsSeen = 0;
   /** The scouting arrow as last drawn (screen pixels), for the automated playtest. */
   arrow: { x: number; y: number; ux: number; uy: number; target: { x: number; y: number } } | null = null;
   private board!: HTMLCanvasElement;
@@ -422,6 +424,8 @@ export class BoardScene extends Scene {
               },
             ]);
           this.versesKnown = versesFromWords(j.words).length;
+          if (j.fragments > this.fragmentsSeen) this.sfx.fragment();
+          this.fragmentsSeen = j.fragments;
           if (e.id === 'gather' || e.id === 'fish') this.sfx.gather();
           else if (e.id === 'bathe') this.sfx.camp();
           playLog.event('action', { id: e.id, msgs: texts(e.msgs), ...journeySnap(j) });
@@ -523,9 +527,9 @@ export class BoardScene extends Scene {
     const site = siteAt(j, p);
     if (site) {
       const what = {
-        runestone: 'A runestone: lost words.',
+        runestone: 'A runestone: a lost word. Two words that belong together make a verse, a card for Hiillos.',
         grove: 'A sacred grove: honey and warmth.',
-        cairn: 'A cairn: a fragment of the origin.',
+        cairn: `A cairn: a fragment of the origin of ${j.challenger.name}. Each makes the Song of Origin stronger.`,
         fire: `An old campfire, still burning. Stand by it to warm up to ${JOURNEY.fireWarmth}.`,
         sauna: j.bathed.has(p.y * j.map.width + p.x) ? 'A sauna by the lake. Its stones have cooled until tomorrow.' : 'A sauna by the lake. Bathe once a day for full warmth.',
         find: 'Something lies in the snow here.',
@@ -567,7 +571,7 @@ export class BoardScene extends Scene {
       if (this.warmingFrom) g.text('+', 372, 7, { color: PAL.amber, shadow: PAL.void });
       if (this.prologue) return;
       g.text(j.challenger.name, 634, 2, { color: PAL.copper, align: 'right', shadow: PAL.void });
-      g.text(`origin ${j.fragments}/${CAIRNS}`, 634, 12, { color: j.fragments ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
+      g.text(`Song of Origin ${j.fragments}/${CAIRNS}`, 634, 12, { color: j.fragments ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
     });
     const at = (r: ReturnType<typeof rect>) => pointInRect(input.mouseX, input.mouseY, r);
     if (at(rect(0, 0, 190, TOP))) ui.tooltip(`The moon has ${JOURNEY.days} days. When it ends, ${j.challenger.name} comes, and Hiillos duels it with what you bring home.`, 'hud:day', 0.2);
@@ -657,11 +661,29 @@ export class BoardScene extends Scene {
       ui.tooltip("At the end of the moon, what is home builds up the village, feeds Hiillos and becomes their cards. What you don't use stays in the storehouse. Rest at home to unload your pack (that ends the day). If you collapse from the cold, or the moon ends while you're away, half the pack is lost.", 'side:pack', 0.3);
 
     // Words and verses.
-    label(`Words ${j.words.length}`);
-    const verses = versesFromWords(j.words).map((v) => CARDS[v.card]!.name);
-    const text = j.words.length ? j.words.join(', ') + (verses.length ? `. Verses: ${verses.join(', ')}.` : '.') : 'Read runestones to learn lost words. Two words make a verse.';
-    const yy = y;
-    ui.draw((g) => g.text(text, x + 8, yy, { color: j.words.length ? PAL.white : PAL.dim, maxWidth: SIDE_W - 16, shadow: PAL.void }));
+    // Words as the verses they belong to, so it's plain that two words make one (the v0.7 playtest: "what I don't
+    // understand are the words").
+    const wordsTop = y;
+    label(`Words ${j.words.length}: two make a verse`);
+    const known = new Set(j.words);
+    const pairs = VERSES.filter((v) => v.words.some((w) => known.has(w))).sort((a, b) => Number(b.words.every((w) => known.has(w))) - Number(a.words.every((w) => known.has(w))));
+    if (pairs.length === 0) {
+      const yy = y;
+      ui.draw((g) => g.text('Read runestones (the carved standing stones) to learn lost words.', x + 8, yy, { color: PAL.dim, maxWidth: SIDE_W - 16, shadow: PAL.void }));
+    }
+    const room = Math.floor((330 - y) / 11);
+    pairs.slice(0, pairs.length > room ? room - 1 : room).forEach((v, i) => {
+      const done = v.words.every((w) => known.has(w));
+      const text = done ? `${v.words.join(' + ')}: ${CARDS[v.card]!.name}` : v.words.map((w) => (known.has(w) ? w : '?')).join(' + ');
+      const yy = y + i * 11;
+      ui.draw((g) => g.text(text, x + 8, yy, { color: done ? PAL.gold : PAL.white, shadow: PAL.void }));
+    });
+    if (pairs.length > room) {
+      const yy = y + (room - 1) * 11;
+      ui.draw((g) => g.text(`+${pairs.length - room + 1} more (Plans)`, x + 8, yy, { color: PAL.dim, shadow: PAL.void }));
+    }
+    if (pointInRect(input.mouseX, input.mouseY, rect(x, wordsTop - 2, SIDE_W, 330 - wordsTop)))
+      ui.tooltip("Words come from runestones. Two words that belong together make a verse (gold): a card Hiillos sings in every duel from now on. You don't craft verses; you find their words.", 'side:words', 0.3);
 
     if (!this.prologue && ui.button('plans', rect(x + 8, 334, SIDE_W - 16, 18), this.plansOpen ? 'Close plans [P]' : 'Plans [P]', { tooltip: 'What the village can build, what the workshop can make, and which words pair into verses. The world waits while you read.' }))
       this.togglePlans();

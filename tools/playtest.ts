@@ -179,6 +179,7 @@ try {
       const p = ${where};
       if (!p) return;
       j.at = { x: p.x + 0.5, y: p.y + 0.5 }; j.pos = { x: p.x, y: p.y }; j.route = null; j.busy = null;
+      j.warmth = 100; // posing jumps around the map; don't let the cold end the day in the middle of it
       j.fog.reveal(p.x, p.y, 3);`);
     await page.waitForTimeout(700);
     await shot(page, name);
@@ -203,6 +204,12 @@ try {
   if ((await journey<number>('return j.origin.length')) !== 1) problems.push("[rules] the ember site gave no verse of Hiillos's origin");
   if (!(await scene<boolean>('return s.storyOpen'))) problems.push('[board] the ember verse is not in a story box');
   await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await posed("j.map.sites.find((s) => s.kind === 'cairn')?.pos", '09e2-board-cairn');
+  await act('09e3-board-cairn-origin', 4);
+  if (!(await scene<boolean>('return s.storyOpen'))) problems.push('[board] the cairn did not tell its origin in a story box');
+  await page.keyboard.press('Enter');
+  await journey('j.fragments = 0');
   await scene('s.autoStory = true');
   await posed(
     `(() => { for (let y = 1; y < j.map.height - 1; y++) for (let x = 1; x < j.map.width - 1; x++) if (j.map.terrain.get(x, y) === 5 && !j.map.sites.some((s) => s.pos.x === x && s.pos.y === y) && j.map.sites.every((s) => s.kind !== 'cairn' || Math.hypot(s.pos.x - x, s.pos.y - y) > 12)) return { x, y }; })()`,

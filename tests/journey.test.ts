@@ -12,6 +12,7 @@ import {
   landmarks,
   lightBonfire,
   nearestGoal,
+  originPerFragment,
   newJourney,
   nightOptions,
   prologueForest,
@@ -23,6 +24,7 @@ import {
 } from '../src/game/systems/journey';
 import { CAIRNS, NODES, Terrain } from '../src/game/world/mapgen';
 import { standOn, standOnNode } from './helpers';
+import { CHALLENGER_ORIGINS } from '../src/game/data/story';
 
 describe('journey', () => {
   it('starts at home, warm, with the cairns marked and threats out on the land', () => {
@@ -93,13 +95,18 @@ describe('journey', () => {
     const { journey: j } = newJourney('search');
     const cairn = j.map.sites.find((s) => s.kind === 'cairn')!;
     j.pos = { ...cairn.pos };
-    doAction(j, 'search');
+    const [told] = doAction(j, 'search');
     expect(j.fragments).toBe(1);
     expect(actions(j).some((a) => a.id === 'search')).toBe(false);
+    // The v0.7 playtest: say what a cairn is for. It tells a line of the origin, and what the Song of Origin now deals.
+    expect(told!.tone).toBe('story');
+    expect(told!.text).toContain(CHALLENGER_ORIGINS[j.challenger.id]![0]);
+    expect(told!.text).toContain(`${originPerFragment()} damage now`);
     const stone = j.map.sites.find((s) => s.kind === 'runestone')!;
     j.pos = { ...stone.pos };
-    doAction(j, 'search');
+    const [word] = doAction(j, 'search');
     expect(j.words).toHaveLength(1);
+    expect(word!.text).toContain('make a verse');
   });
 
   it('camping is free anywhere and you wake warm where you slept', () => {
