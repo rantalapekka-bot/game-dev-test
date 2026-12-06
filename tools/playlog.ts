@@ -102,7 +102,8 @@ function report(file: string): void {
   let dayLines: string[] = [];
   let walk: { tiles: number; keys: number; click: number; to: number[]; terrain: string; warmth: number } | null = null;
   let minWarmth = 100;
-  const totals = { tiles: 0, keys: 0, click: 0, routes: 0, bites: 0, wisps: 0, chases: 0, collapses: 0, cancelled: 0, waves: 0, scared: 0 };
+  const totals = { tiles: 0, keys: 0, click: 0, routes: 0, bites: 0, wisps: 0, chases: 0, collapses: 0, cancelled: 0, waves: 0, scared: 0, plans: 0, plansMs: 0 };
+  let plansAt = 0;
   const actionCount: Record<string, number> = {};
   const nights: Record<string, number> = {};
   const flushWalk = () => {
@@ -143,6 +144,7 @@ function report(file: string): void {
         p(`JOURNEY${e.moon ? ` (moon ${e.moon})` : ''} vs ${e.challenger}: village at ${at(e.village)}, cairns at ${(e.cairns as number[][]).map(at).join(' ')}`);
         if (e.hiillos) p(`  Hiillos: ${e.hiillos.xp} XP, talents ${e.hiillos.talents.join(', ') || 'none'}${e.hiillos.wounded ? ', wounded' : ''}; buildings ${Object.entries(e.buildings).map(([k, v]) => `${k} ${v}`).join(', ')}`);
         if (e.fires) p(`  campfires at ${(e.fires as number[][]).map(at).join(' ')}; saunas at ${(e.saunas as number[][]).map(at).join(' ')}`);
+        if (e.embers) p(`  ember site at ${(e.embers as number[][]).map(at).join(' ') || 'none'} (origin verses found before: ${(e.origin as string[]).length}); finds at ${(e.finds as number[][]).map(at).join(' ')}`);
         dayStart = e.t;
         dayLines = [];
         break;
@@ -180,7 +182,26 @@ function report(file: string): void {
         break;
       case 'action.cancel':
         totals.cancelled++;
-        line(`${e.id} cancelled by moving`);
+        line(`${e.id} cancelled by ${e.by === 'torch' ? 'waving the torch' : 'moving or a bite'}`);
+        break;
+      case 'plans.open':
+        totals.plans++;
+        plansAt = e.t;
+        break;
+      case 'plans.close':
+        totals.plansMs += e.t - plansAt;
+        line(`read the plans for ${dur(e.t - plansAt)}`);
+        break;
+      case 'continue':
+        p();
+        p(`CONTINUED a saved campaign at moon ${e.moon}`);
+        break;
+      case 'visit':
+        p();
+        p(`VISIT: ${e.who} at the end of act ${e.act} (results ${e.results.join(', ')}; origin verses ${e.origin.length})`);
+        break;
+      case 'act.end':
+        p(`  act ${e.act} over`);
         break;
       case 'chased':
         totals.chases++;
@@ -212,7 +233,7 @@ function report(file: string): void {
         break;
       case 'moon.end':
         p(`Moon ends. Home: ${stock(e.home)}. Pack: ${stock(e.pack)}. Words: ${e.words.join(', ') || 'none'}. Fragments: ${e.fragments}.`);
-        p(`  Walked ${totals.tiles} tiles (keys ${totals.keys}, click ${totals.click} over ${totals.routes} routes). Wolves: chased ${totals.chases}, bitten ${totals.bites}. Torch waved ${totals.waves} times (${totals.scared} wolves fled). Wisps touched ${totals.wisps}. Actions cancelled ${totals.cancelled}.`);
+        p(`  Walked ${totals.tiles} tiles (keys ${totals.keys}, click ${totals.click} over ${totals.routes} routes). Wolves: chased ${totals.chases}, bitten ${totals.bites}. Torch waved ${totals.waves} times (${totals.scared} wolves fled). Wisps touched ${totals.wisps}. Actions cancelled ${totals.cancelled}. Plans opened ${totals.plans} times (${dur(totals.plansMs)}).`);
         p(`  Actions: ${Object.entries(actionCount).map(([k, n]) => `${k} x${n}`).join(', ') || 'none'}. Nights: ${Object.entries(nights).map(([k, n]) => `${k} x${n}`).join(', ')}.`);
         break;
       case 'journey.abandon':

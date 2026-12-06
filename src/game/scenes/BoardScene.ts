@@ -151,6 +151,9 @@ export class BoardScene extends Scene {
       cairns: sites('cairn'),
       fires: sites('fire'),
       saunas: sites('sauna'),
+      embers: sites('ember'),
+      finds: sites('find'),
+      origin: [...c.origin],
       threats: journey.threats.map((t) => ({ kind: t.kind, home: [Math.floor(t.home.x), Math.floor(t.home.y)] })),
       ...journeySnap(journey),
     });
