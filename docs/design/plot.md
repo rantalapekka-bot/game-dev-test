@@ -84,3 +84,11 @@ Origin of the Long Night.
 - **The traditional heroes appear as visitors and random events** in the village, not as permanent fixtures.
 
 - **The champion is Hiillos** (working name), **born of the sun's last ember.**
+
+## Decided (2026-12-06, after the v0.7 playtest)
+- **Väinämöinen foretells the challengers** at the end of the prologue, then leaves before anyone can ask how he knows
+  (he knows because Väinölä stole the Sampo: a clue for Act II). **A village elder** (drafted as Old Hilja) reads each
+  moon's omen in the bonfire and reacts to how the last duel went.
+- **Why Hiillos fights:** the cold can't touch the stranger, so Väinämöinen asks them to stand at the singing stone, and
+  they agree to repay the village that took them in. The origin itself stays a mystery.
+- **It is midwinter** when the sun fails to rise, so the frost is deep from the first night; the night just never lifts.

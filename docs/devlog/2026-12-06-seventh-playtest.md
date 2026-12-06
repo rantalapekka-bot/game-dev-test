@@ -1,0 +1,104 @@
+# 2026-12-06: Seventh human playtest (v0.7 with follow-ups) and the Act I fixes
+
+The human played v0.7 again with the follow-ups (build 100cf1e, 25 min 58 s, seed rune-7060) and won all three duels:
+Pakkanen in round 10, Hiisi's Elk in round 6 and the Wolves in round 5, ending each with 43 to 52 of 55 vitality. Then
+came the interview. **v0.7 was pushed** up to 100cf1e, the build they played.
+
+## What the human wrote first
+- "At the next full moon the first of them will come": who knows this? Could an elder prophesy it, or Väinämöinen
+  visit? Research world building and storytelling tips, and apply them throughout v0.8.
+- "Hiillos must face it": nothing says who or what Hiillos is, or why they fight.
+- "Marked on your map" suggests a separate map that can be opened.
+- Upgrading the smithy doesn't seem to help fire verses.
+- Dawn Song seems expensive, at least early on.
+- The origin story text could stand out from the generic advice around it.
+- The last word was found on day 3 of a moon. More words, or something that gives the stones value after that?
+- Wisps can't really be dodged.
+- Finds are underwhelming: usually one item, so gathering anywhere else is worth more.
+
+Later, while the AI was working: settings (at least muting sound and music), more sound effects and more variety in the music.
+
+## The interview
+Ratings (the fixed four, out of 4): **exploring 3, village 2, duel 3, overall 3**. v0.6 scored 2, 2, 3 and 2, so
+exploring and overall went up.
+- **Village (2):** "It's still not very apparent to me how the village gets built up. Maybe if there was a more vivid
+  visual representation somehow... not sure how tho considering the tileset we're using."
+- **Duel (3):** "Quite a lot, but they do seem somewhat easy still."
+- **Overall (3):** "Interested to learn more about the world and lore especially."
+- *Cued: in moon 2, you went between the village and the workshop three times before crafting. What were you weighing?*
+  "Comparing costs."
+- *Cued: you left the last workshop with 15 wood and 14 iron. What were you weighing?* "I at least thought I had
+  already bought everything." The 8 gear slots were full (the workshop's title said "gear 8/8"), so that was right. The
+  leftovers stay in the storehouse, but nothing in Act I needed them: Act II needs something to spend them on.
+
+Design round (the human's calls):
+- **Who foretells:** Väinämöinen foretells the challengers in the prologue and leaves, and a village elder reads each
+  moon's omen in the bonfire. The AI's reason for recommending this: in the plot Väinämöinen knows because Väinölä
+  stole the Sampo, so his prophecy becomes a clue that the Act II twist pays off.
+- **Why Hiillos fights:** "The cold can't touch them" (the stranger walked in through the frost without shivering, and
+  repays the village that took them in). The human: "very good and mythic", and asked whether that means the sun had
+  been gone a while, for the cold to have settled in. The AI's answer, in the text: it's midwinter, so the frost was
+  already deep; the night simply never lifts.
+- **The village's look:** a drawn village screen for v0.8.
+
+## What the log showed
+- **Exploring is the game:** board 20 min 15 s, village 51 s, workshop 1 min 3 s, duels 3 min 8 s. Plans were opened 10
+  times (1 min 1 s), so teaching in the place of use worked: v0.7 itself had 0.
+- **The cold bites:** 4 collapses and 8 camps. Two collapses followed a wisp touch, and one a wisp touch right after
+  waving the torch at a wolf.
+- **Cairn texts were read:** 20.7 s and 16.1 s on moon 1, and up to 30.6 s on moon 3. The ember verses were read for 6.7 s.
+- **All 10 words were known by moon 3.** After that, a runestone said "The runes say nothing you do not already know."
+- **Duels were easy for this deck:** a full 8 crafts, all three origin fragments and four to six verses. The
+  simulator agrees: "strong" decks win 100% in every moon.
+- At the last hearth, 11 food went into feasting, one click at a time.
+
+## What was built
+- **Story voices.** The prologue ends with five pages. Väinämöinen comes in on skis, foretells that Pohjola will send a
+  challenger every moon, sees that the cold doesn't touch the stranger, and leaves "before anyone can ask how he knows".
+  Then the elder, **Old Hilja** (a name the AI drafted), promises to read the fire each moon. Each moon opens with
+  Hilja's omen: what the fire shows of the challenger, and how the last duel went (won or lost). Both characters use
+  the pack's facesets (OldMan3 and OldWoman), the AI's picks for the human to review.
+- **Story boxes** now have a portrait, the narration, the story itself in a gold inset (speech, an origin line, an ember
+  verse), and the advice below it in a quieter colour.
+- "Marked on your map" became "their stones show through the dark".
+- **Fire:** the bigger forge (smithy 2) gives fire cards +2, and its text says so. **Dawn Song** costs 2 breath and
+  deals 18 (it was 3 breath for 22, about 7 per breath, barely more than Ember Strike's 6).
+- **Runestones after the last word** teach an old song: +4 XP for Hiillos at the moon's end.
+- **Finds** give about two gathers' worth, often of two kinds, or full warmth, and say what they gave.
+- **Wisps:** the torch puts them out until morning, and the first wisp touch teaches it. The AI first also slowed the
+  wisps and weakened their pull (in a bog, the walk minus the pull was slower than a wisp). The human said the torch was
+  enough, so the speeds went back.
+- **Difficulty:** challengers grow +30% in vitality and +5% in attack per moon (it was +25% and 0).
+
+## Research: storytelling for v0.8
+The human asked for research on world building and storytelling tips. The sources are mostly developer blogs and
+articles (opinion more than established practice):
+- **Show, don't tell:** objects and places that suggest what happened. Players enjoy working out the story themselves.
+  [Game Design Skills](https://gamedesignskills.com/game-design/environmental-storytelling/),
+  [Game Developer](https://gamedeveloper.com/design/environmental-storytelling)
+- **Tie the story to the mechanics.** Weave the systems into the world, so teaching doesn't feel like a kludge.
+  Take stock of the game's verbs to see what stories it can tell.
+  [Game Developer: narrative design tips](https://gamedeveloper.com/design/narrative-design-tips-i-wish-i-d-known)
+- **A hub whose characters react to how each run went** (Hades): unique lines for milestones, filler lines in between,
+  and a reason to come back. Withholding the protagonist's motive can pull players along, but here it confused the
+  player, so Hiillos's motive is now given and only the origin stays a mystery.
+  [Game Developer on Hades](https://gamedeveloper.com/design/how-supergiant-weaves-narrative-rewards-into-i-hades-i-cycle-of-perpetual-death),
+  [itch.io: loops and arcs in Hades](https://itch.io/blog/774695/to-hell-and-back-again-a-look-at-loops-and-arcs-in-hades)
+- **Lore inside the run** (Slay the Spire): encounters, events and enemy design carry the world, not long cutscenes.
+  [ComicBook](https://comicbook.com/gaming/list/5-addicting-roguelikes-that-actually-have-great-stories/)
+
+Applied so far: a character with a reason says each omen (Hilja, Väinämöinen), Hilja reacts to the last duel, and the
+story is set apart from the advice. **For v0.8:** the drawn village shows what was built, and villagers can react there.
+Act II's challengers and Vipunen should be told through places and finds on the map, not long texts.
+
+## Process notes
+- **Balance: the AI tried two bigger difficulty steps and backed out of both.** At +40% vitality per moon, and at +20%
+  attack per moon, ordinary decks dropped to 0 to 26% in moon 3, while strong decks still won 99% with 36 or more
+  vitality left. Scaling every challenger can't close the gap between a strong deck and the rest. That needs
+  challengers designed to test strong decks (Act II) and the v0.9 balance pass. The voice talent branch is also weak
+  against Hiisi's Elk (3% in moon 3).
+- **The AI suggested a fix the human didn't want** (slower wisps). Their call was simpler: one counter, the torch.
+- **The escaping problem struck again:** a backslash in a shell heredoc was eaten twice. Edits with backslashes now go
+  through a script file written with the Write tool.
+- "Old Hilja" (the name), the facesets, the prologue pages and the omens are **the AI's drafts** for the human to
+  review, in `src/game/data/story.ts`.

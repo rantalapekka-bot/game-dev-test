@@ -161,6 +161,33 @@ Fixes the human hit in v0.6, the tuning they asked for, and the roadmap's Act I.
 - [x] Follow-ups: the talent screen right after a duel that gives a level; Hiillos uses the pack's Boy sprite (the human's
       pick); cairns tell a line of the challenger's origin and what the Song of Origin deals; words show as verse pairs
       in the side panel
+- [x] Second human playtest of v0.7 (build 100cf1e, 25 min 58 s, all three duels won) and the interview: exploring 3,
+      village 2, duel 3, overall 3. v0.7 pushed up to 100cf1e. See [the devlog](devlog/2026-12-06-seventh-playtest.md).
+- [x] Act I follow-ups (the human's notes and the interview):
+  - **Who tells the story:** Väinämöinen foretells the challengers at the end of the prologue, and Old Hilja (the
+    elder, a drafted name) reads each moon's omen in the bonfire and reacts to the last duel. Both have portraits.
+  - **Why Hiillos fights:** the cold can't touch the stranger, and they repay the village that took them in.
+  - Story boxes set the story itself (speech, origins, verses) apart from the advice, in a gold inset.
+  - No more "marked on your map": the cairns' stones show through the dark.
+  - The bigger forge (smithy 2) makes fire cards deal 2 more. Dawn Song costs 2 breath (was 3) and deals 18.
+  - Runestones teach an old song (+4 XP for Hiillos) once every word is known.
+  - Finds are worth a detour: about two gathers, often of two kinds, and they say what they gave.
+  - Wisps: the torch puts them out until morning (the human chose this over slowing them down).
+  - Challengers grow a little more each moon (+30% vitality and +5% attack per moon, were +25% and 0).
+
+## v0.8: Act II (sixth playtest build)
+The roadmap's Act II, plus what the v0.7 playtest asked for. To be planned with the human.
+- [ ] Act II: Joukahainen, Loviatar's Fevers and Iku-Turso as challengers; Antero Vipunen; new words and verses
+- [ ] Hope (the lose condition), the darkness receding, and gear for Hiillos
+- [ ] **A drawn village screen** (the human's pick): Väinölä seen from above, built from the pack's house tiles. Each
+      building appears and grows, with smoke, villagers and the bonfire (the v0.7 village rating was 2: "not very
+      apparent how the village gets built up")
+- [ ] **Settings** (the human's idea): mute the sound and the music, at least
+- [ ] More sound effects, and more variety in the music (the human's idea)
+- [ ] Storytelling throughout: apply the research notes in the
+      [devlog](devlog/2026-12-06-seventh-playtest.md) (characters with a reason say things; show it in the world; let
+      the village react to how the moons went; unique lines for milestones)
+- [ ] Difficulty: Act II challengers built to test strong decks (Act I's strong decks win 100% in the simulator)
 
 ## Roadmap to v0.9 (decided 2026-12-06)
 **Goal (the human's):** v0.9 is a **full playable session with most of the core features**. Every build adds new
