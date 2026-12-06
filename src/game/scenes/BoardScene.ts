@@ -7,7 +7,7 @@ import { LightLayer, type Light } from '../../engine/light';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { bakeBoard, CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawSite, drawVillageBuildings, type IconKey } from '../art';
-import { CARDS, RESOURCES, VERSES, versesFromWords } from '../data/cards';
+import { CARDS, resourcesShown, VERSES, versesFromWords } from '../data/cards';
 import { PROLOGUE_END, SPEAKERS } from '../data/story';
 import { boardTrack, startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
@@ -40,7 +40,7 @@ import {
   type NightKind,
   type Tone,
 } from '../systems/journey';
-import { challengerOf, firstTime, learnSongs, moonSetup, type Campaign } from '../systems/campaign';
+import { actOf, challengerOf, firstTime, learnSongs, moonSetup, type Campaign } from '../systems/campaign';
 import { CAIRNS, Terrain, TERRAIN_INFO } from '../world/mapgen';
 import { TitleScene } from './TitleScene';
 import { saveCampaign } from '../save';
@@ -675,16 +675,18 @@ export class BoardScene extends Scene {
 
     // Pack and home.
     y += 6;
+    const shown = resourcesShown(actOf(j.moon), j.pack, j.home);
+    const step = shown.length > 4 ? 34 : 42;
     const resRow = (stock: Record<string, number>, yy: number) => {
       ui.draw((g) => {
-        RESOURCES.forEach((r, i) => {
-          const cx = x + 18 + i * 42;
+        shown.forEach((r, i) => {
+          const cx = x + 18 + i * step;
           g.withAlpha(stock[r]! > 0 ? 1 : 0.4, () => drawIcon(g, assets, r as IconKey, cx, yy + 6));
           g.text(`${stock[r]}`, cx + 11, yy + 1, { color: stock[r]! > 0 ? PAL.white : PAL.dim, shadow: PAL.void });
         });
       });
-      RESOURCES.forEach((r, i) => {
-        if (pointInRect(input.mouseX, input.mouseY, rect(x + 10 + i * 42, yy - 2, 36, 16))) ui.tooltip(RESOURCE_TIPS[r], `side:${r}`, 0.2);
+      shown.forEach((r, i) => {
+        if (pointInRect(input.mouseX, input.mouseY, rect(x + 10 + i * step, yy - 2, step - 6, 16))) ui.tooltip(RESOURCE_TIPS[r], `side:${r}`, 0.2);
       });
     };
     const packTop = y;
@@ -757,7 +759,7 @@ export class BoardScene extends Scene {
     ui.panel(r, { title: j.moon === 1 ? 'The first moon ends' : `Moon ${j.moon} ends` });
     const lines = [
       `${j.challenger.name} comes to the singing stone at Väinölä.`,
-      `Home: ${RESOURCES.map((res) => `${j.home[res]} ${res}`).join(', ')}.`,
+      `Home: ${resourcesShown(actOf(j.moon), j.home).map((res) => `${j.home[res]} ${res}`).join(', ')}.`,
       `Words: ${j.words.length ? j.words.join(', ') : 'none'}.`,
       `Origin fragments: ${j.fragments}/${CAIRNS}.`,
       ...(j.songs ? [`Old songs from the runestones: ${j.songs}, for ${j.songs * JOURNEY.runeXp} XP to Hiillos.`] : []),

@@ -16,7 +16,7 @@ function searchFinds(j: Journey): string[] {
   for (const f of j.map.sites.filter((s) => s.kind === 'find')) {
     j.pos = { ...f.pos };
     j.at = { x: f.pos.x + 0.5, y: f.pos.y + 0.5 };
-    j.pack = { wood: 0, food: 0, iron: 0, honey: 0 };
+    j.pack = { wood: 0, food: 0, iron: 0, honey: 0, copper: 0 };
     out.push(...doAction(j, 'search').map((m) => m.logLine ?? m.text));
   }
   return out;
@@ -65,7 +65,7 @@ describe('gear', () => {
     const c = newCampaign('upgrade');
     takeGear(c.gear, c.worn, 'elk-hide-coat');
     const base = vitality(c);
-    c.home = { wood: 20, food: 0, iron: 20, honey: 5 };
+    c.home = { wood: 20, food: 0, iron: 20, honey: 5, copper: 0 };
     expect(upgradeGear(c, 'elk-hide-coat')).toBe(true);
     expect(c.gear['elk-hide-coat']).toBe(2);
     expect(vitality(c) - base).toBe(gearById('elk-hide-coat').levels[1].vitality! - gearById('elk-hide-coat').levels[0].vitality!);

@@ -101,7 +101,7 @@ export const SPEED: Record<Terrain, number> = {
 export const ACTION_TIME = { gather: 3, fish: 3, search: 4, scout: 2, bathe: 3 } as const;
 
 export type Stock = Record<Resource, number>;
-export const emptyStock = (): Stock => ({ wood: 0, food: 0, iron: 0, honey: 0 });
+export const emptyStock = (): Stock => ({ wood: 0, food: 0, iron: 0, honey: 0, copper: 0 });
 export const stockTotal = (s: Stock): number => RESOURCES.reduce((n, r) => n + s[r], 0);
 
 /** 'story' and 'omen' are shown in a box that waits to be clicked away; the rest go to the message log. */

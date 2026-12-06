@@ -22,7 +22,14 @@ export function loadCampaign(storage?: KeyValueStorage | null): Campaign | null 
   const data = slot(storage).load();
   if (!data || typeof data.seed !== 'string' || typeof data.moon !== 'number') return null;
   const fresh = newCampaign(data.seed);
-  const c = { ...fresh, ...data, hiillos: { ...fresh.hiillos, ...data.hiillos }, buildings: { ...fresh.buildings, ...data.buildings }, worn: { ...fresh.worn, ...data.worn } };
+  const c = {
+    ...fresh,
+    ...data,
+    home: { ...fresh.home, ...data.home },
+    hiillos: { ...fresh.hiillos, ...data.hiillos },
+    buildings: { ...fresh.buildings, ...data.buildings },
+    worn: { ...fresh.worn, ...data.worn },
+  };
   // Saved before Act II existed (v0.7: only Act I's three), or naming a challenger this build doesn't know.
   const known = (id: string) => CHALLENGERS.some((x) => x.id === id);
   if (!Array.isArray(c.challengers) || !c.challengers.every(known)) c.challengers = fresh.challengers;

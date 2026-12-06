@@ -3,7 +3,7 @@ import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import type { ImageKey } from '../assets';
 import { drawCardArt, drawIcon, drawNightSky, FOE_SPRITES, type IconKey } from '../art';
-import { cardById, ELEMENTS, recipeElement, RECIPES, RESOURCES, type Tag } from '../data/cards';
+import { cardById, ELEMENTS, recipeElement, RECIPES, RESOURCES, resourcesShown, type Tag } from '../data/cards';
 import { Kantele } from '../music';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
@@ -72,9 +72,10 @@ export class ForgeScene extends Scene {
 
     // The storehouse.
     ui.panel(rect(12, 26, 300, 40), { title: 'Storehouse' });
+    const shown = resourcesShown(actOf(c.moon), home);
     ui.draw((g) =>
-      RESOURCES.forEach((r, i) => {
-        const cx = 34 + i * 70;
+      shown.forEach((r, i) => {
+        const cx = 34 + i * (shown.length > 4 ? 56 : 70);
         drawIcon(g, assets, r as IconKey, cx, 52);
         g.text(`${home[r]} ${r}`, cx + 11, 47, { color: home[r] > 0 ? PAL.white : PAL.dim, shadow: PAL.void });
       }),

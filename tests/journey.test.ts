@@ -144,9 +144,9 @@ describe('journey', () => {
     expect(nightOptions(j).some((o) => o.enabled)).toBe(false);
     expect(endDay(j, 'camp')).toEqual([]);
     expect(j.day).toBe(1);
-    j.pack = { wood: 0, food: 0, iron: 2, honey: 1 };
+    j.pack = { wood: 0, food: 0, iron: 2, honey: 1, copper: 0 };
     endDay(j, 'camp');
-    expect(j.pack).toEqual({ wood: 0, food: 0, iron: 1, honey: 0 });
+    expect(j.pack).toEqual({ wood: 0, food: 0, iron: 1, honey: 0, copper: 0 });
     expect(j.day).toBe(2);
     expect(j.warmth).toBe(JOURNEY.warmth);
     expect(j.pos).toEqual(where);
@@ -155,10 +155,10 @@ describe('journey', () => {
   it('camping can bring you home by morning, the pack unloaded', () => {
     const { journey: j } = newJourney('camp-home');
     standOn(j, Terrain.Forest);
-    j.pack = { wood: 3, food: 2, iron: 0, honey: 0 };
+    j.pack = { wood: 3, food: 2, iron: 0, honey: 0, copper: 0 };
     endDay(j, 'return');
     expect(atHome(j)).toBe(true);
-    expect(j.home).toEqual({ wood: 2, food: 1, iron: 0, honey: 0 });
+    expect(j.home).toEqual({ wood: 2, food: 1, iron: 0, honey: 0, copper: 0 });
     expect(stockTotal(j.pack)).toBe(0);
   });
 
@@ -180,7 +180,7 @@ describe('journey', () => {
     collapse(j);
     expect(atHome(j)).toBe(true);
     expect(j.day).toBe(2);
-    expect(j.home).toEqual({ wood: 2, food: 0, iron: 1, honey: 0 });
+    expect(j.home).toEqual({ wood: 2, food: 0, iron: 1, honey: 0, copper: 0 });
     expect(stockTotal(j.pack)).toBe(0);
   });
 
@@ -230,7 +230,7 @@ describe('journey', () => {
   });
 
   it('crafting spends home resources; the deck has crafts, verses and the origin song', () => {
-    const home = { wood: 3, food: 0, iron: 2, honey: 0 };
+    const home = { wood: 3, food: 0, iron: 2, honey: 0, copper: 0 };
     expect(craft(home, recipeFor('iron-spear'))).toBe(true);
     expect(craft(home, recipeFor('iron-spear'))).toBe(false);
     expect(home.iron).toBe(0);
@@ -254,9 +254,9 @@ describe('journey', () => {
     expect(c.words).not.toContain(OLD_WORDS[0]);
     expect(c.quests).toContain('vipunen-found');
     expect(canForgeStaff(c)).toBe(false); // nothing in the storehouse yet
-    c.home = { wood: 2, food: 0, iron: 3, honey: 0 };
+    c.home = { wood: 2, food: 0, iron: 3, honey: 0, copper: 0 };
     expect(forgeStaff(c)).toBe(true);
-    expect(c.home).toEqual({ wood: 0, food: 0, iron: 0, honey: 0 });
+    expect(c.home).toEqual({ wood: 0, food: 0, iron: 0, honey: 0, copper: 0 });
     expect(canForgeStaff(c)).toBe(false); // one is enough
     // The next moon, the staff wakes him.
     c.moon = 5;

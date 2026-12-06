@@ -4,8 +4,15 @@
  * Rules live in systems/duel.ts; see docs/design/mechanics.md for the design.
  */
 
-export type Resource = 'wood' | 'food' | 'iron' | 'honey';
-export const RESOURCES: Resource[] = ['wood', 'food', 'iron', 'honey'];
+export type Resource = 'wood' | 'food' | 'iron' | 'honey' | 'copper';
+export const RESOURCES: Resource[] = ['wood', 'food', 'iron', 'honey', 'copper'];
+
+/**
+ * The resources shown in an act. Copper ore is found only on the Fells of Pohjola (Act III, the human's call after the
+ * eighth playtest), so it is hidden before then unless some is held.
+ */
+export const resourcesShown = (act: number, ...stocks: Partial<Record<Resource, number>>[]): Resource[] =>
+  RESOURCES.filter((r) => r !== 'copper' || act >= 3 || stocks.some((s) => (s[r] ?? 0) > 0));
 
 /** Elements and kinds. A challenger is weak to some tags (+50% damage) and resists others (-50%). */
 export type Tag = 'fire' | 'iron' | 'frost' | 'stone' | 'wolf' | 'light' | 'water';

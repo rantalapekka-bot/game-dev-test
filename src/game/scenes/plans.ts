@@ -2,7 +2,7 @@ import type { Engine } from '../../engine/engine';
 import type { Gfx } from '../../engine/gfx';
 import { pointInRect, rect, type Rect } from '../../engine/math';
 import { drawIcon, type IconKey } from '../art';
-import { CARDS, RECIPES, RESOURCES, VERSES, type Resource } from '../data/cards';
+import { CARDS, RECIPES, RESOURCES, resourcesShown, VERSES, type Resource } from '../data/cards';
 import { BUILDINGS, GROWTH } from '../data/progress';
 import { PAL } from '../palette';
 import { nextLevel, type Campaign, type Cost } from '../systems/campaign';
@@ -14,6 +14,7 @@ export const RESOURCE_TIPS: Record<Resource, string> = {
   food: 'Food: from bogs, fields and fishing. Feeds Hiillos (XP) and makes Trail Bread.',
   iron: 'Iron: bog iron, from bogs. The smithy, spears and wards.',
   honey: 'Honey: wild honey from groves and bee trees. The best food for Hiillos (3 XP) and makes Honey Mead.',
+  copper: "Copper: ore from the fell sides of Pohjola. Copper cards and the village's greatest buildings.",
 };
 
 /**
@@ -42,16 +43,18 @@ export function updatePlans(engine: Engine, c: Campaign, j: Journey, area: Rect)
 
   // The legend: what the icons are.
   const legendY = r.y + 20;
+  const shown = resourcesShown(Math.ceil(j.moon / 3), j.home);
+  const step = shown.length > 4 ? 58 : 70;
   ui.draw((g) => {
-    RESOURCES.forEach((res, i) => {
-      const x = left + 6 + i * 70;
+    shown.forEach((res, i) => {
+      const x = left + 6 + i * step;
       drawIcon(g, assets, res as IconKey, x, legendY + 6, 12);
       g.text(res, x + 9, legendY + 1, { color: PAL.dim, shadow: PAL.void });
     });
     g.text('Red: not enough at home yet.', right + colW, legendY + 1, { color: PAL.dim, align: 'right', shadow: PAL.void });
   });
-  RESOURCES.forEach((res, i) => {
-    if (pointInRect(input.mouseX, input.mouseY, rect(left + i * 70, legendY - 2, 64, 14))) ui.tooltip(RESOURCE_TIPS[res], `plans:${res}`, 0.2);
+  shown.forEach((res, i) => {
+    if (pointInRect(input.mouseX, input.mouseY, rect(left + i * step, legendY - 2, step - 6, 14))) ui.tooltip(RESOURCE_TIPS[res], `plans:${res}`, 0.2);
   });
 
   // Left: the village and the hearth.

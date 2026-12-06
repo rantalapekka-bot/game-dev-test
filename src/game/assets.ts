@@ -63,6 +63,7 @@ export const IMAGES = {
   // Resource and HUD icons.
   wood: `${N}Items/Resource/Log.png`,
   iron: `${N}Items/Resource/BarIron.png`,
+  copper: `${N}Items/Resource/BarCopper.png`,
   food: `${N}Items/Food/Fish.png`,
   honey: `${N}Items/Food/Honey.png`,
   moon: `${N}Items/Other/Moon.png`,

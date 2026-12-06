@@ -101,7 +101,7 @@ describe('campaign', () => {
     expect(finds.length).toBeGreaterThanOrEqual(4);
     for (const f of finds) {
       j.pos = { ...f.pos };
-      j.pack = { wood: 0, food: 0, iron: 0, honey: 0 };
+      j.pack = { wood: 0, food: 0, iron: 0, honey: 0, copper: 0 };
       j.warmth = 50;
       const [msg] = doAction(j, 'search');
       expect(msg!.tone).toBe('good');
@@ -123,7 +123,7 @@ describe('campaign', () => {
     const said = (sites: typeof east) =>
       sites.flatMap((f) => {
         j.pos = { ...f.pos };
-        j.pack = { wood: 0, food: 0, iron: 0, honey: 0 };
+        j.pack = { wood: 0, food: 0, iron: 0, honey: 0, copper: 0 };
         return doAction(j, 'search').map((m) => m.text);
       });
     const from = (texts: string[], pool: readonly { text: string }[]) => texts.filter((t) => pool.some((f) => t.startsWith(f.text))).length;

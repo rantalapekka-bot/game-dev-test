@@ -68,6 +68,7 @@ FILES = [
     # Resource and HUD icons.
     'Items/Resource/Log.png',
     'Items/Resource/BarIron.png',
+    'Items/Resource/BarCopper.png',
     'Items/Food/Fish.png',
     'Items/Food/Honey.png',
     'Items/Other/Moon.png',

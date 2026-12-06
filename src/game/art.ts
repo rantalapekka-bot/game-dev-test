@@ -231,7 +231,7 @@ export const FOE_SPRITES: Record<string, { image: ImageKey; face: ImageKey; fram
 // ---------------------------------------------------------------- icons
 
 export type IconKey = Resource | 'moon';
-const ICON_IMAGE: Record<IconKey, ImageKey> = { wood: 'wood', food: 'food', iron: 'iron', honey: 'honey', moon: 'moon' };
+const ICON_IMAGE: Record<IconKey, ImageKey> = { wood: 'wood', food: 'food', iron: 'iron', honey: 'honey', copper: 'copper', moon: 'moon' };
 const trimmed = new Map<string, { img: HTMLCanvasElement; w: number; h: number }>();
 
 /** Pack icons come in different sizes with transparent borders; trim them once so they can be centred. */

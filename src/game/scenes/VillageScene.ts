@@ -2,7 +2,7 @@ import type { Gfx } from '../../engine/gfx';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { drawGearIcon, drawIcon, drawNightSky, type IconKey } from '../art';
-import { RESOURCES, type Resource } from '../data/cards';
+import { RESOURCES, resourcesShown, type Resource } from '../data/cards';
 import { GEAR, GEAR_SLOTS, GEAR_TOP_SMITHY, type GearDef } from '../data/gear';
 import { BRANCHES, BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId } from '../data/progress';
 import { SPEAKERS } from '../data/story';
@@ -31,6 +31,7 @@ import {
   type Campaign,
   type Cost,
   VIPUNEN_STAFF,
+  actOf,
 } from '../systems/campaign';
 import type { Journey } from '../systems/journey';
 import { ARRIVE, ENTRANCE, isPerson, isVillager, PLACES, placeById, VIEW, VillageView, type PlaceId } from '../villageView';
@@ -146,9 +147,10 @@ export class VillageScene extends Scene {
     else this.updateWalk(dt);
 
     // The storehouse, along the top.
+    const shown = resourcesShown(actOf(c.moon), c.home);
     ui.draw((g) =>
-      RESOURCES.forEach((r, i) => {
-        const cx = 372 + i * 66;
+      shown.forEach((r, i) => {
+        const cx = 372 + i * (shown.length > 4 ? 53 : 66);
         drawIcon(g, assets, r as IconKey, cx, 13);
         g.text(`${c.home[r]} ${r}`, cx + 11, 8, { color: c.home[r] > 0 ? PAL.white : PAL.dim, shadow: PAL.void });
       }),
