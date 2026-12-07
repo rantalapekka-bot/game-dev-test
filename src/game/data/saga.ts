@@ -110,23 +110,23 @@ export const UKKO_STONE: { noHoney: StoryPage; done: StoryPage } = {
  * (runo 43); the rest of the mill sank, and Väinämöinen sowed what washed ashore. How the lid came to lie in pieces on
  * the fells is the AI's draft: it would not grind without the mill, and Louhi broke it in her grief and kept the last
  * piece in her own nest. The mill ground a binful for eating, a binful for selling and a binful for keeping (runo 10),
- * and its pieces make things grow (runo 43). In-game noun: "a piece of the Sampo's lid", or "lid piece" where short.
+ * and its pieces make things grow (runo 43). In-game noun (the human, 2026-12-07): "a piece of the kirjokansi" in the story, "Sampo piece" where short.
  * Code names (`SAMPO_SHARDS`, quests `shard-1..3`) are unchanged.
  */
 export const SAMPO_SHARDS: readonly [StoryPage, StoryPage, StoryPage] = [
   {
-    title: "A piece of the Sampo's lid",
+    title: 'A piece of the kirjokansi',
     text: 'Something glints in the snow at the foot of a crag, where nothing should glint: a curved piece of copper worked in many colours, warm as new milk. It was a lid once, and someone threw this piece down hard.',
     quote: 'It hums under your hand like a mill turning far away: a binful for eating, a binful for selling, a binful for keeping.',
-    note: "A piece of the Sampo's lid. When the bright mill broke in the sea, Louhi carried its lid home to Pohjola. Without the mill, it would not grind.",
+    note: "A piece of the kirjokansi, the Sampo's lid of many colours. When the bright mill broke in the sea, Louhi carried its lid home to Pohjola. Without the mill, it would not grind.",
   },
   {
-    title: "A piece of the Sampo's lid",
+    title: 'A piece of the kirjokansi',
     text: 'A piece of the lid is frozen into a waterfall, its colours caught in the ice like a fish. You chip it free with a stone. Around the hole it leaves, the ice melts into a little pool, and green shoots stand up in it, in midwinter.',
     note: 'A second piece of the lid. Someone broke it apart and left it all over the fells.',
   },
   {
-    title: "A piece of the Sampo's lid",
+    title: 'A piece of the kirjokansi',
     text: "On a ledge of the fell is an eagle's nest as wide as a sauna roof, built of whole birches. It is empty. In the middle of it, where the eggs should be, lies the last piece of the lid, and it is still warm.",
     quote: 'Under it the nest is lined with grain.',
     note: "The third piece: you hold the whole lid, all of the bright mill that Pohjola kept. With the whole Origin of the Long Night, it could be sung true.",

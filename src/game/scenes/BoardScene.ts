@@ -817,7 +817,7 @@ export class BoardScene extends Scene {
       const told: Partial<Record<string, string>> = {
         cairn: 'A cairn the omen showed you. The origin lies here.',
         barrow: "Vipunen's barrow lies here, under the dark.",
-        shard: "A piece of the Sampo's lid glints here, under the dark.",
+        shard: 'A Sampo piece glints here, under the dark.',
         eyrie: "Louhi's eagle's eyrie, where it carried what it took.",
         forge: "Ilmarinen's forge smokes here, under the dark.",
         ukko: "Ukko's offering stone stands here, under the dark.",
@@ -924,7 +924,7 @@ export class BoardScene extends Scene {
     const site = siteAt(j, j.pos);
     const siteName =
       site &&
-      ({ find: 'something in the snow', ember: 'an ember', shard: 'a lid piece', eyrie: "the eagle's eyrie", forge: "Ilmarinen's forge", ukko: "Ukko's stone", oldforge: 'the old forge', carving: 'a carving' } as Partial<Record<string, string>>)[site.kind];
+      ({ find: 'something in the snow', ember: 'an ember', shard: 'a Sampo piece', eyrie: "the eagle's eyrie", forge: "Ilmarinen's forge", ukko: "Ukko's stone", oldforge: 'the old forge', carving: 'a carving' } as Partial<Record<string, string>>)[site.kind];
     label(site ? `${here}, ${siteName ?? site.kind}${site.searched ? ' (searched)' : ''}` : here, PAL.white);
     y += 2;
     const acts = actions(j);

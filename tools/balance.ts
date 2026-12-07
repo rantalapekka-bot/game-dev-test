@@ -9,6 +9,7 @@
 import { actPool, ELEMENTS, HERO, louhiChallenger, recipeElement, RECIPES, STARTING_DECK, type ChallengerDef } from '../src/game/data/cards';
 import { GEAR } from '../src/game/data/gear';
 import { talentById, type TalentId } from '../src/game/data/progress';
+import { HIILLOS_VERSES } from '../src/game/data/story';
 import { heroMods, newCampaign, scaledChallenger, vitality } from '../src/game/systems/campaign';
 import { simulateDuel, type DuelInput } from '../src/game/systems/duel';
 
@@ -204,13 +205,16 @@ const ACT3_BUILDS: { name: string; talents: TalentId[] }[] = [
   { name: 'kantele', talents: ['soothing-tune', 'lull', 'mending-hands', 'tough-hide', 'deep-breath', 'verse-power'] },
 ];
 
-/** A late campaign: the build's talents, every ember verse of Acts I-II, and its own three pieces of gear. */
+/**
+ * A late campaign: the build's talents, an ember verse a moon so far (Acts I-II's six, then Act III's new bonuses: by
+ * moon 9 all nine), and its own three pieces of gear.
+ */
 function lateCampaign(moon: number, talents: TalentId[], smithy: number, gearLevel: number) {
   const c = newCampaign('balance');
   c.moon = moon;
   c.buildings.smithy = smithy;
   c.hiillos.talents = talents;
-  c.origin = ['fall', 'stranger', 'dropped', 'river', 'talons', 'name'];
+  c.origin = HIILLOS_VERSES.slice(0, Math.min(HIILLOS_VERSES.length, moon)).map((v) => v.id);
   const branch = talentById(talents[0]!).branch;
   for (const g of GEAR.filter((x) => x.branch === branch)) {
     c.gear[g.id] = gearLevel;
@@ -241,7 +245,7 @@ if (onlyAct === 0 || onlyAct === 3) {
   pool = actPool(3);
   for (const moon of [7, 8, 9]) {
     const level = moon === 9 ? 3 : 2;
-    console.log(`\nMOON ${moon} (Act III; challengers +${growth(moon)}% vitality), 6 talents, 6 ember verses, own gear at L${level}`);
+    console.log(`\nMOON ${moon} (Act III; challengers +${growth(moon)}% vitality), 6 talents, an ember verse a moon, own gear at L${level}`);
     console.log(header());
     lateRows(moon, Object.keys(ACT3_DECKS), level);
   }
@@ -256,7 +260,7 @@ if (onlyAct === 0 || onlyAct === 4) {
     ['wolves', 'serpent', 'hiisi-elk', 'swan', 'kalma', 'joukahainen', 'pohjola-master', 'kivutar'],
   ];
   pool = runs3.map((beaten, i) => ({ ...louhiChallenger(beaten), id: `louhi-${'ABC'[i]}` }));
-  console.log(`\nLOUHI (moon 10; +${growth(10)}% vitality), 6 talents, 6 ember verses, own gear at L3. Columns: three runs' beaten sets`);
+  console.log(`\nLOUHI (moon 10; +${growth(10)}% vitality), 6 talents, an ember verse a moon, own gear at L3. Columns: three runs' beaten sets`);
   console.log(header());
   lateRows(10, ['balanced III', 'strong III'], 3);
   console.log('With the True Origin in the deck (the ending of song; wins include songs):');

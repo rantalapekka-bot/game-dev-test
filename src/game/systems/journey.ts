@@ -369,7 +369,7 @@ function omenNote(map: BoardMap, opened: boolean): string {
     has('barrow') ? "Vipunen's barrow shows through the dark, far out." : '',
     has('forge') ? "Ilmarinen's forge smokes on a fell: he needs copper ore." : '',
     has('ukko') ? "Ukko's offering stone stands on a height: the thunder god takes honey." : '',
-    has('shard') ? "A piece of the Sampo's lid glints somewhere on the fells." : '',
+    has('shard') ? "A Sampo piece glints somewhere on the fells." : '',
     has('oldforge') ? 'The old forge where the Sampo was made shows through the dark.' : '',
   ]
     .filter(Boolean)
@@ -685,7 +685,7 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       // One shard of the Sampo each moon on the fells, found in order (campaign.ts QUESTS).
       const n = Math.min(3, shardsFound(j.quests) + 1);
       if (!j.quests.includes(QUESTS.shard(n))) j.quests.push(QUESTS.shard(n));
-      return [{ ...SAMPO_SHARDS[n - 1]!, tone: 'story', logLine: `You found a piece of the Sampo's lid (${n}/3).` }];
+      return [{ ...SAMPO_SHARDS[n - 1]!, tone: 'story', logLine: `You found a Sampo piece (${n}/3).` }];
     }
     case 'forge': {
       // Ilmarinen's quest (act3.md §3d): bring him copper ore for Louhi's chain, and he gives the word Copper. The forge

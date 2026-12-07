@@ -20,7 +20,7 @@ describe("Act III's ember verses", () => {
     const before = vitality(c);
     expect(heroMods(c)).toMatchObject({ keepBlock: 0, freeVerses: 0, answerHeal: 0 });
     c.origin = ['mountain', 'mother', 'calling'];
-    expect(heroMods(c)).toMatchObject({ keepBlock: 5, freeVerses: 1, answerHeal: 6 });
+    expect(heroMods(c)).toMatchObject({ keepBlock: 4, freeVerses: 1, answerHeal: 4 });
     expect(vitality(c)).toBe(before);
     for (const v of HIILLOS_VERSES.filter((x) => x.act === 3)) expect(Object.keys(v.mods ?? {}), v.id).toHaveLength(1);
   });

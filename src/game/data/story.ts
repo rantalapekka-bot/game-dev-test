@@ -235,8 +235,8 @@ export const HIILLOS_VERSES: readonly OriginVerse[] = [
     id: 'mountain',
     act: 3,
     lines: ['Far north stands a copper mountain,', 'nine locks on it, nine bolts on it;', 'in the stone the sun lies sleeping,', 'and the moon lies there beside her.'],
-    bonus: 'Hiillos remembers the mountain that holds what it keeps: up to 5 of his block lasts into his next round.',
-    mods: { keepBlock: 5 },
+    bonus: 'Hiillos remembers the mountain that holds what it keeps: up to 4 of his block lasts into his next round.',
+    mods: { keepBlock: 4 },
   },
   {
     id: 'mother',
@@ -249,8 +249,8 @@ export const HIILLOS_VERSES: readonly OriginVerse[] = [
     id: 'calling',
     act: 3,
     lines: ['Still the mother calls the ember', 'through the rock and through the winter,', 'calls him by the name she gave him;', 'and the ember, hearing, answers.'],
-    bonus: 'Hiillos hears his name called, and answers: once a duel, when he falls to half vitality, he heals 6.',
-    mods: { answerHeal: 6 },
+    bonus: 'Hiillos hears his name called, and answers: once a duel, when he falls to half vitality, he heals 4.',
+    mods: { answerHeal: 4 },
   },
 ];
 

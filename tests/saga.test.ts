@@ -34,11 +34,11 @@ describe('the saga of Act III', () => {
     expect(ilmarinenConfession(0, 0).join(' ')).toContain('old way');
   });
 
-  it("calls the Sampo's pieces on the fells pieces of its lid, never shards", () => {
+  it("calls the Sampo's pieces on the fells pieces of the kirjokansi (its lid), never shards", () => {
     // The human's call (2026-12-07): Louhi carried the lid home to Pohjola (runo 43).
     const texts = [...SAMPO_SHARDS.flatMap((p) => [p.title ?? '', p.text, p.quote ?? '', p.note ?? '']), ...[0, 1, 2, 3].flatMap((n) => ilmarinenConfession(1, n)), ...endingOfSong(9), ...THE_SHORE.map((p) => p.text)];
     for (const s of texts) expect(s, s).not.toMatch(/shard/i);
-    for (const p of SAMPO_SHARDS) expect(p.title).toMatch(/lid/);
+    for (const p of SAMPO_SHARDS) expect(p.title).toMatch(/kirjokansi/); // the human: "piece of kirjokansi"
   });
 
   it('ends both ways in the Sun Shared, and only the whole origin remembers his name', () => {
