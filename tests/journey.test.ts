@@ -3,6 +3,7 @@ import { LEGENDARY_WORDS, OLD_WORDS, STARTING_DECK } from '../src/game/data/card
 import { canForgeStaff, forgeStaff, moonSetup, newCampaign, QUESTS, shardsFound } from '../src/game/systems/campaign';
 import { reachable } from '../src/engine/grid';
 import {
+  daysIn,
   ACTION_TIME,
   actions,
   atHome,
@@ -195,6 +196,19 @@ describe('journey', () => {
     expect(j.day).toBe(2);
     expect(j.home).toEqual({ wood: 2, food: 0, iron: 1, honey: 0, copper: 0 });
     expect(stockTotal(j.pack)).toBe(0);
+  });
+
+  it('Act I moons have 9 days, later moons 7 (the Act II playtest of v0.10)', () => {
+    expect([1, 2, 3].map(daysIn)).toEqual([9, 9, 9]);
+    expect([4, 6, 7, 9].map(daysIn)).toEqual([7, 7, 7, 7]);
+    const c = newCampaign('days');
+    c.moon = 4;
+    const { journey: j, messages } = newJourney('days4', undefined, moonSetup(c));
+    expect(messages[0]!.quote).toContain('in 7 days');
+    for (let d = 1; d < 7; d++) endDay(j, 'home');
+    expect(j.moonOver).toBe(false);
+    endDay(j, 'home');
+    expect(j.moonOver).toBe(true);
   });
 
   it('the moon ends after the last day; far from home, half the pack is lost', () => {

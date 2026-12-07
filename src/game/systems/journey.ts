@@ -35,8 +35,13 @@ import { takeGear, unfoundGear, type OwnedGear, type WornGear } from './gear';
  * If warmth runs out, the apprentice collapses, is carried home, and loses half the pack. Positions are in tiles (fractions allowed): tile (3, 4) spans x 3..4 and y 4..5.
  */
 export const JOURNEY = {
-  /** Days in a moon: 9 since v0.7 (a campaign is 9 moons of 9 days). */
+  /** Days in an Act I moon: 9 since v0.7. Later acts have `laterDays`: see daysIn. */
   days: 9,
+  /**
+   * Days in a moon of Acts II and III. The human's Act II playtest of v0.10 finished moon 6 by day 4 with food and iron
+   * piling up; they chose 7 from Act II on, keeping 9 in Act I while the land is learned.
+   */
+  laterDays: 7,
   warmth: 100,
   /** What the pack holds (the sledge adds to it). Was 10 until the fourth playtest found gathering too easy. */
   packSize: 6,
@@ -264,6 +269,11 @@ export interface Journey {
   brand: boolean;
 }
 
+/** How many days the moon has: 9 in Act I (moons 1-3), 7 after. */
+export function daysIn(moon: number): number {
+  return moon >= 4 ? JOURNEY.laterDays : JOURNEY.days;
+}
+
 export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
   const moon = setup?.moon ?? 1;
   const land = landOf(moon);
@@ -350,10 +360,10 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
         speaker: 'elder',
         title: `The ${ORDINAL[moon] ?? `${moon}th`} moon`,
         text: elderGreeting(setup?.last),
-        quote: `"${omen} It will be at the singing stone when the moon ends, in ${JOURNEY.days} days."`,
+        quote: `"${omen} It will be at the singing stone when the moon ends, in ${daysIn(moon)} days."`,
         note: omenNote(map, setup?.last === 'won' && actWins > 0 && openWidth(actWins) > openWidth(actWins - 1)),
         tone: 'omen',
-        logLine: `${challenger.name} comes in ${JOURNEY.days} days. Its origin is in ${CAIRNS} cairns.`,
+        logLine: `${challenger.name} comes in ${daysIn(moon)} days. Its origin is in ${CAIRNS} cairns.`,
       },
     ],
   };
@@ -965,15 +975,15 @@ function nextDay(j: Journey): JourneyMsg[] {
     resetThreat(j, t);
     awayFromCamp(j, t);
   }
-  if (j.day > JOURNEY.days) return endMoon(j);
-  if (j.day === JOURNEY.days) return [{ text: `The last day of the moon. ${j.challenger.name} is near.`, tone: 'omen' }];
+  if (j.day > daysIn(j.moon)) return endMoon(j);
+  if (j.day === daysIn(j.moon)) return [{ text: `The last day of the moon. ${j.challenger.name} is near.`, tone: 'omen' }];
   return [];
 }
 
 
 function endMoon(j: Journey): JourneyMsg[] {
   j.moonOver = true;
-  j.day = JOURNEY.days;
+  j.day = daysIn(j.moon);
   const msgs: JourneyMsg[] = [];
   if (!atHome(j) && stockTotal(j.pack) > 0) {
     loseHalfPack(j);

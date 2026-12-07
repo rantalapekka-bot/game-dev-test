@@ -44,6 +44,7 @@ import {
   DRAIN,
   endDay,
   JOURNEY,
+  daysIn,
   landmarks,
   lightBonfire,
   newJourney,
@@ -254,13 +255,13 @@ export class BoardScene extends Scene {
             tone: 'story',
           },
         ]);
-      this.showBanner(journey.moon === 1 ? `Day 1 of ${JOURNEY.days}` : journey.moon === 4 ? 'Act II: Words of the Deep' : journey.moon === 7 ? 'Act III: The Fells of Pohjola' : `Moon ${journey.moon}`);
+      this.showBanner(journey.moon === 1 ? `Day 1 of ${daysIn(journey.moon)}` : journey.moon === 4 ? 'Act II: Words of the Deep' : journey.moon === 7 ? 'Act III: The Fells of Pohjola' : `Moon ${journey.moon}`);
     }
     this.engine.music.play(this.prologue ? 'mystical' : boardTrack(this.j.moon), 2);
     this.wind = startWind(this.engine.audio);
     const d = this.engine.debug;
     d.watch('seed', () => this.seed);
-    d.watch('day', () => `${this.j.day}/${JOURNEY.days} warmth ${this.j.warmth.toFixed(1)} at ${this.j.at.x.toFixed(2)},${this.j.at.y.toFixed(2)}`);
+    d.watch('day', () => `${this.j.day}/${daysIn(this.j.moon)} warmth ${this.j.warmth.toFixed(1)} at ${this.j.at.x.toFixed(2)},${this.j.at.y.toFixed(2)}`);
     d.watch('challenger', () => `${this.j.challenger.id} (origin ${this.j.fragments}/${CAIRNS})`);
     d.watch('threats', () => this.j.threats.map((t) => `${t.kind[1]}:${t.state[0]}`).join(' '));
   }
@@ -890,7 +891,7 @@ export class BoardScene extends Scene {
     if (j.moonOver) {
       playLog.event('moon.end', { home: { ...j.home }, pack: { ...j.pack }, words: [...j.words], fragments: j.fragments });
       this.showBanner('The moon ends');
-    } else this.showBanner(this.prologue ? 'Another dark morning' : `Day ${j.day} of ${JOURNEY.days}`);
+    } else this.showBanner(this.prologue ? 'Another dark morning' : `Day ${j.day} of ${daysIn(j.moon)}`);
   }
 
   private updateMap(): void {
@@ -975,7 +976,7 @@ export class BoardScene extends Scene {
       if (this.prologue) g.text(`Bonfire: ${j.bonfireLit ? JOURNEY.bonfireWood : Math.min(JOURNEY.bonfireWood, j.pack.wood)}/${JOURNEY.bonfireWood} wood`, 24, 7, { color: j.bonfireLit ? PAL.gold : PAL.white, shadow: PAL.void });
       else {
         g.text(`Moon ${j.moon}  Day ${j.day}`, 24, 7, { color: PAL.white, shadow: PAL.void });
-        for (let d = 1; d <= JOURNEY.days; d++) {
+        for (let d = 1; d <= daysIn(j.moon); d++) {
           const c = d < j.day ? PAL.night3 : d === j.day ? PAL.amber : '#3a4270';
           g.fillRect(110 + (d - 1) * 7, 9, 5, 7, c);
         }
@@ -998,7 +999,7 @@ export class BoardScene extends Scene {
       g.text(`Song of Origin ${j.fragments}/${CAIRNS}`, 634, 12, { color: j.fragments ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
     });
     const at = (r: ReturnType<typeof rect>) => pointInRect(input.mouseX, input.mouseY, r);
-    if (at(rect(0, 0, 190, TOP))) ui.tooltip(`The moon has ${JOURNEY.days} days. When it ends, ${j.challenger.name} comes, and Hiillos duels it with what you bring home.`, 'hud:day', 0.2);
+    if (at(rect(0, 0, 190, TOP))) ui.tooltip(`The moon has ${daysIn(j.moon)} days. When it ends, ${j.challenger.name} comes, and Hiillos duels it with what you bring home.`, 'hud:day', 0.2);
     const brand = j.brand ? ` Your brand is lit: the cold bites ${Math.round(BRAND.cut * 100)}% less until you sleep.` : '';
     if (at(rect(196, 0, j.brand ? 280 : 190, TOP)))
       ui.tooltip(

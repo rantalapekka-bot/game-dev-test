@@ -330,6 +330,8 @@ That's a strong visual reward in a game about bringing back the light.
   - **Searched sites leave the map.** Only campfires, saunas and the barrow stay; Ilmarinen's forge and Ukko's stone stay
     until their word is learned.
   - **The wolf element is called Beast.** The word Wolf and the verse Wolf's Hush keep their names.
+- **After the Act II playtest of v0.10** (2026-12-07): **moons of Acts II and III have 7 days**, Act I keeps 9 (the
+  human's choice; `daysIn` in systems/journey.ts). Moon 6 was done by day 4, with food and iron piling up.
 
 ## Fun checklist (to check at each playtest)
 - [ ] Does every moon have a clear goal and a meaningful risk?

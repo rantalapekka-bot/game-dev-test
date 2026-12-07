@@ -304,6 +304,8 @@ run on how to implement the combat in something like classic zelda and secret of
       seen facing north; work sounds per action; no resources on sauna tiles; talking to villagers where they stand; the
       wolf element is now **Beast**; wounds carry over between moons and the sauna heals a share by level; a **brand**
       from a campfire (1 wood: 20% less cold for the day)
+- [x] The human's Act II playtest (2026-12-07): moons of Acts II and III have **7 days** (Act I keeps 9), the human's
+      choice after moon 6 was done by day 4; the workshop's long card texts no longer overlap
 - [ ] The human's full-run playtest
 
 ## Roadmap to v0.9 (decided 2026-12-06)

@@ -427,6 +427,11 @@ try {
   await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).autoCraft());
   await page.waitForTimeout(300);
   await shot(page, '14-workshop');
+  // The Water tab: its long card texts ran into each other before the Act II playtest of v0.10.
+  await scene("s.tab = 'water'");
+  await page.waitForTimeout(150);
+  await shot(page, '14b-workshop-water');
+  await scene("s.tab = 'fire'");
 
   console.log('Duel');
   await page.keyboard.press('Enter');
@@ -692,7 +697,10 @@ try {
 
   // The play log of that moon should be on disk, from the start of the journey to the end of the duel.
   const logFile = join(process.cwd(), 'playtests', 'auto', `${session}.jsonl`);
-  const types = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).type as string) : [];
+  const onDisk = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).type as string) : [];
+  // The dev server stamps each new log with a 'build' line of its own (tools/playlog-server.ts).
+  if (onDisk[0] !== 'build') problems.push('[playlog] the server did not stamp the build');
+  const types = onDisk.filter((t) => t !== 'build');
   for (const t of ['session', 'journey.start', 'tile', 'route', 'action', 'night', 'moon.end', 'village.start', 'feast', 'village.done', 'forge.done', 'duel.start', 'duel.step', 'duel.end', 'moon.result', 'visit', 'act.end', 'tale', 'campaign.won'])
     if (!types.includes(t)) problems.push(`[playlog] ${logFile} has no "${t}" event`);
   console.log(`Play log: ${logFile} (${types.length} events)`);
