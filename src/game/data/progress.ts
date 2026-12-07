@@ -21,6 +21,14 @@ export interface BuildingDef {
   levels: BuildingLevel[];
 }
 
+/**
+ * The share of Hiillos's wounds a night heals, by the sauna's level (index 0: no sauna yet). The human, after the Act I
+ * playtest of v0.9: the sauna "should not fully heal Hiillos in between runs, but on lower levels only heal partly".
+ * AI drafts.
+ */
+export const SAUNA_HEAL = [0.7, 0.8, 0.9, 1];
+const healText = (level: number) => (SAUNA_HEAL[level]! >= 1 ? 'Each night heals all his wounds.' : `Each night heals ${Math.round(SAUNA_HEAL[level]! * 100)}% of his wounds.`);
+
 export const BUILDINGS: BuildingDef[] = [
   {
     id: 'smithy',
@@ -39,9 +47,9 @@ export const BUILDINGS: BuildingDef[] = [
     name: 'Sauna',
     startLevel: 0,
     levels: [
-      { cost: { wood: 4 }, text: 'Hiillos steams before every duel: +5 vitality.' },
-      { cost: { wood: 5, iron: 2 }, text: '+1 breath on the first round of each duel.' },
-      { cost: { copper: 2, wood: 5 }, text: 'Copper-bound stones hold the heat: +5 more vitality.' },
+      { cost: { wood: 4 }, text: `Hiillos steams before every duel: +5 vitality. ${healText(1)}` },
+      { cost: { wood: 5, iron: 2 }, text: `+1 breath on the first round of each duel. ${healText(2)}` },
+      { cost: { copper: 2, wood: 5 }, text: `Copper-bound stones hold the heat: +5 more vitality. ${healText(3)}` },
     ],
   },
   {
@@ -129,8 +137,13 @@ export const GROWTH = {
   winXp: 15,
   /** XP from feeding Hiillos at the hearth, per unit. */
   feast: { food: 1, honey: 3 } as Partial<Record<Resource, number>>,
-  /** Vitality the sauna gives Hiillos in every duel (it healed wounds until a lost duel came to end the campaign). */
+  /** Vitality the sauna gives Hiillos in every duel. How much of his wounds it heals each night: SAUNA_HEAL. */
   saunaVitality: 5,
+  /**
+   * However wounded, Hiillos starts a duel with at least this share of his vitality, so a run can't walk into a duel
+   * nearly dead (AI draft).
+   */
+  woundFloor: 1 / 2,
   /** How much stronger the challengers grow each moon: vitality, and since the v0.7 playtest ("they do seem somewhat easy
    * still"; strong decks won with 40+ of 55 vitality left), their attacks too. */
   moonScale: 0.3,

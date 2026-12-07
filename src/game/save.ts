@@ -30,6 +30,8 @@ export function loadCampaign(storage?: KeyValueStorage | null): Campaign | null 
     buildings: { ...fresh.buildings, ...data.buildings },
     worn: { ...fresh.worn, ...data.worn },
   };
+  // Saved before wounds carried over (the Act I playtest of v0.9): he starts whole.
+  if (typeof c.wounds !== 'number' || !Number.isFinite(c.wounds) || c.wounds < 0) c.wounds = 0;
   // Saved before Act II existed (v0.7: only Act I's three), or naming a challenger this build doesn't know.
   const known = (id: string) => CHALLENGERS.some((x) => x.id === id);
   if (!Array.isArray(c.challengers) || !c.challengers.every(known)) c.challengers = fresh.challengers;

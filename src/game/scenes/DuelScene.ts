@@ -111,8 +111,8 @@ export class DuelScene extends Scene {
     private readonly input: DuelInput,
     private readonly seed: string,
     private readonly onDone: () => void,
-    /** Called once when the duel ends (the campaign's XP and wounds); its lines are shown with the result. */
-    private readonly reward?: (outcome: 'won' | 'lost', sung: boolean) => string[],
+    /** Called once when the duel ends (the campaign's XP, and his wounds from the hero's last vitality); its lines are shown with the result. */
+    private readonly reward?: (outcome: 'won' | 'lost', sung: boolean, heroHp: number) => string[],
   ) {
     super();
   }
@@ -541,16 +541,16 @@ export class DuelScene extends Scene {
   private updateResult(): void {
     const { ui } = this.engine;
     const won = this.state.outcome === 'won';
-    this.rewardLines ??= this.reward?.(won ? 'won' : 'lost', this.state.sung) ?? [];
+    this.rewardLines ??= this.reward?.(won ? 'won' : 'lost', this.state.sung, Math.max(0, this.state.hero.hp)) ?? [];
     const name = this.state.challenger.name;
     const said = CHALLENGER_TALK[this.state.challenger.id];
     // What the challenger says (or does) as the duel ends, then the plain facts, then the campaign's lines.
     const lines: { text: string; color: string }[] = [
       ...(said ? [{ text: won ? ((this.state.sung || this.state.foe.calmed) && said.sung ? said.sung : said.beaten) : said.victorious, color: PAL.white }] : []),
       this.state.sung
-        ? { text: `The True Origin is sung, and ${name} listens to the end. The duel ends in song after ${this.state.round} rounds.`, color: PAL.gold }
+        ? { text: `The True Origin is sung, and ${name} listens to the end. The duel ends in song after ${this.state.round} ${this.state.round === 1 ? 'round' : 'rounds'}.`, color: PAL.gold }
         : won
-        ? { text: `${name} is driven back into the dark. Hiillos stands with ${this.state.hero.hp} vitality left after ${this.state.round} rounds.`, color: PAL.gold }
+        ? { text: `${name} is driven back into the dark. Hiillos stands with ${this.state.hero.hp} vitality left after ${this.state.round} ${this.state.round === 1 ? 'round' : 'rounds'}.`, color: PAL.gold }
         : { text: `Hiillos falls. ${name} goes on into the land, and the village pays for it.`, color: PAL.dim },
       ...this.rewardLines.map((text) => ({ text, color: PAL.white })),
     ];

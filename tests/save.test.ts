@@ -34,6 +34,12 @@ describe('autosave', () => {
     const c = loadCampaign(store)!;
     expect(c.origin).toEqual([]);
     expect(c.crafted).toEqual([]);
+    expect(c.wounds).toBe(0);
+    // Wounds are kept, and junk in their place is mended to none.
+    store.setItem('songs-of-origin:campaign', JSON.stringify({ version: 1, savedAt: '', data: { ...newCampaign('old'), wounds: 14 } }));
+    expect(loadCampaign(store)!.wounds).toBe(14);
+    store.setItem('songs-of-origin:campaign', JSON.stringify({ version: 1, savedAt: '', data: { ...newCampaign('old'), wounds: 'deep' } }));
+    expect(loadCampaign(store)!.wounds).toBe(0);
     store.setItem('songs-of-origin:campaign', '{not json');
     expect(loadCampaign(store)).toBeNull();
   });

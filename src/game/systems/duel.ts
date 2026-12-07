@@ -14,7 +14,10 @@ export interface DuelInput {
   challenger: ChallengerDef;
   /** Card ids, including crafted cards, verses and the origin song. */
   deck: string[];
+  /** Hiillos's full vitality. */
   vitality: number;
+  /** The vitality he starts the duel with, if less than full: the wounds of earlier duels (systems/campaign.ts). */
+  startHp?: number;
   /** Origin fragments found (0-3): powers the Song of Origin. */
   fragments: number;
   /** Bonuses from Hiillos's talents and the village (systems/campaign.ts). */
@@ -179,7 +182,7 @@ export function startDuel(input: DuelInput, seed: string): { state: DuelState; e
     challenger: input.challenger,
     fragments: input.fragments,
     round: 0,
-    hero: { hp: input.vitality, maxHp: input.vitality, block: 0, breath: 0, chill: 0, venom: 0, muteNext: false, muted: false, drowse: 0, thorns: 0, played: 0 },
+    hero: { hp: Math.min(input.startHp ?? input.vitality, input.vitality), maxHp: input.vitality, block: 0, breath: 0, chill: 0, venom: 0, muteNext: false, muted: false, drowse: 0, thorns: 0, played: 0 },
     foe: {
       hp: input.challenger.vitality,
       maxHp: input.challenger.vitality,

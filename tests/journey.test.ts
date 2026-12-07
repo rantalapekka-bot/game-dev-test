@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { LEGENDARY_WORDS, OLD_WORDS, STARTING_DECK } from '../src/game/data/cards';
 import { canForgeStaff, forgeStaff, moonSetup, newCampaign, QUESTS, shardsFound } from '../src/game/systems/campaign';
+import { reachable } from '../src/engine/grid';
 import {
+  ACTION_TIME,
   actions,
   atHome,
+  BRAND,
   buildDeck,
+  campShortfall,
   collapse,
   craft,
   doAction,
+  DRAIN,
+  drainAt,
   endDay,
   JOURNEY,
   landmarks,
@@ -15,10 +21,13 @@ import {
   nearestGoal,
   originPerFragment,
   newJourney,
+  passable,
   nightOptions,
   prologueForest,
   recipeFor,
   routeTo,
+  siteAt,
+  SPEED,
   startAction,
   startPrologue,
   stockTotal,
@@ -27,7 +36,7 @@ import {
   type Journey,
   type MoonSetup,
 } from '../src/game/systems/journey';
-import { CAIRNS, CARVING_CHANCE, MAP_SIZE, NODES, Terrain, type Site } from '../src/game/world/mapgen';
+import { CAIRNS, CARVING_CHANCE, MAP_SIZE, NODES, siteGone, Terrain, type Site } from '../src/game/world/mapgen';
 import { standOn, standOnNode } from './helpers';
 import { CHALLENGER_ORIGINS, EAST_FINDS, FINDS } from '../src/game/data/story';
 
@@ -394,5 +403,110 @@ describe('the lands and Act III', () => {
     });
     expect(texts.some((t) => EAST_FINDS.some((f) => t.startsWith(f.text)))).toBe(true);
     expect(texts.some((t) => FINDS.some((f) => t.startsWith(f.text)))).toBe(false);
+  });
+});
+
+describe('the v0.9 Act I playtest', () => {
+  it("the prologue's forest is a real walk from Väinölä, but near enough that the cold can't win", () => {
+    for (const seed of ['aurora-5689', 'prologue', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+      const { journey: j } = newJourney(seed);
+      startPrologue(j);
+      const f = prologueForest(j)!;
+      expect(j.map.terrain.get(f.x, f.y)).toBe(Terrain.Forest);
+      expect(j.map.stock.get(f.x, f.y)).toBeGreaterThanOrEqual(JOURNEY.bonfireWood);
+      // At least prologueSteps steps by the shortest way (the log's forest was two steps off, beside the bonfire).
+      const steps = reachable(j.map.width, j.map.height, j.map.village, Infinity, (x, y) => (passable(j, x, y) ? 1 : Infinity));
+      expect(steps.cost.get(f.y * j.map.width + f.x)).toBeGreaterThanOrEqual(JOURNEY.prologueSteps);
+      // There and back, and the gathering, on the fastest route: well within a full bar of warmth.
+      const route = routeTo(j, f)!;
+      const cold = route.reduce((n, p) => n + DRAIN[j.map.terrain.get(p.x, p.y)] / SPEED[j.map.terrain.get(p.x, p.y)], 0);
+      expect(2 * cold + ACTION_TIME.gather * DRAIN[Terrain.Forest]).toBeLessThan(JOURNEY.warmth / 2);
+    }
+  });
+
+  it('a one-time site is gone once searched; campfires, saunas and the barrow stay', () => {
+    const { journey: j } = newJourney('gone', undefined, setupAt(4));
+    const { site } = searchSite(j, 'find');
+    expect(site.searched).toBe(true);
+    expect(siteGone(site)).toBe(true);
+    expect(siteAt(j, site.pos)).toBeUndefined();
+    expect(actions(j).some((a) => a.id === 'search')).toBe(false);
+    const cairn = searchSite(j, 'cairn').site;
+    expect(landmarks(j)).not.toContainEqual(cairn.pos);
+    expect(nearestGoal(j)).not.toEqual(cairn.pos);
+    // Vipunen sleeps on: his barrow is still there to come back to.
+    const barrow = searchSite(j, 'barrow').site;
+    expect(siteAt(j, barrow.pos)).toBe(barrow);
+    for (const s of j.map.sites.filter((x) => x.kind === 'fire' || x.kind === 'sauna')) expect(siteAt(j, s.pos)).toBe(s);
+  });
+
+  it("Ilmarinen's forge stays until he gets his ore", () => {
+    const { journey: j } = newJourney('gone-forge', undefined, setupAt(7));
+    const { site } = searchSite(j, 'forge');
+    expect(siteAt(j, site.pos)).toBe(site);
+    j.pack.copper = QUEST_COSTS.forgeCopper;
+    doAction(j, 'search');
+    expect(siteAt(j, site.pos)).toBeUndefined();
+  });
+
+  it("away from home, camping says what the pack lacks, or offers its two ways", () => {
+    const { journey: j } = newJourney('camp-box');
+    standOn(j, Terrain.Snow);
+    expect(campShortfall(j)).toEqual(['1 wood or iron for the fire', '1 food or honey to eat']);
+    j.pack.iron = 1;
+    expect(campShortfall(j)).toEqual(['1 food or honey to eat']);
+    j.pack = { ...emptyStock(), honey: 1 };
+    expect(campShortfall(j)).toEqual(['1 wood or iron for the fire']);
+    j.pack.wood = 1;
+    expect(campShortfall(j)).toEqual([]);
+    expect(nightOptions(j).filter((o) => o.enabled).map((o) => o.kind)).toEqual(['camp', 'return']);
+  });
+
+  it('a sauna holds nothing to gather or fish: E there always bathes', () => {
+    for (const seed of ['sauna', 'aurora-5689', 'x', 'y', 'z']) {
+      for (const moon of [1, 4, 7]) {
+        const { journey: j } = newJourney(seed, undefined, setupAt(moon));
+        for (const s of j.map.sites.filter((x) => x.kind === 'sauna')) {
+          expect(j.map.stock.get(s.pos.x, s.pos.y)).toBe(0);
+          expect(j.map.fishing.has(s.pos.y * j.map.width + s.pos.x)).toBe(false);
+        }
+      }
+    }
+    // Even with something left on the tile, the bath is the only thing to do there.
+    const { journey: j } = newJourney('sauna');
+    const sauna = j.map.sites.find((s) => s.kind === 'sauna')!;
+    j.pos = { ...sauna.pos };
+    j.at = { x: sauna.pos.x + 0.5, y: sauna.pos.y + 0.5 };
+    j.map.stock.set(sauna.pos.x, sauna.pos.y, 2);
+    j.map.fishing.add(sauna.pos.y * j.map.width + sauna.pos.x);
+    j.warmth = 40;
+    expect(actions(j).map((a) => a.id)).toEqual(['bathe']);
+  });
+
+  it('a brand from a campfire costs a wood, cuts the cold by a fifth until the day ends, and burns once a day', () => {
+    const { journey: j } = newJourney('brand');
+    const fire = j.map.sites.find((s) => s.kind === 'fire')!;
+    j.at = { x: fire.pos.x + 0.5, y: fire.pos.y + 1.4 };
+    j.pos = { x: fire.pos.x, y: Math.floor(j.at.y) };
+    expect(actions(j).find((a) => a.id === 'kindle')?.enabled).toBe(false); // no wood
+    j.pack.wood = 2;
+    j.pack.food = 1;
+    expect(startAction(j, 'kindle')).toBe(true);
+    j.busy = null;
+    expect(doAction(j, 'kindle')).toHaveLength(1);
+    expect(j.pack.wood).toBe(2 - BRAND.wood);
+    expect(j.brand).toBe(true);
+    expect(drainAt(j, Terrain.Snow)).toBeCloseTo(DRAIN[Terrain.Snow] * (1 - BRAND.cut));
+    const again = actions(j).find((a) => a.id === 'kindle')!;
+    expect(again.enabled).toBe(false);
+    expect(again.tip).toBe('Your brand still burns.');
+    expect(doAction(j, 'kindle')).toEqual([]);
+    expect(j.pack.wood).toBe(2 - BRAND.wood);
+    endDay(j, 'camp');
+    expect(j.brand).toBe(false);
+    expect(drainAt(j, Terrain.Snow)).toBe(DRAIN[Terrain.Snow]);
+    // Away from a fire there is nothing to kindle.
+    standOn(j, Terrain.Snow);
+    expect(actions(j).some((a) => a.id === 'kindle')).toBe(false);
   });
 });

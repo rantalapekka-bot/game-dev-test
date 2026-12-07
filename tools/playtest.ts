@@ -306,6 +306,12 @@ try {
   await page.waitForTimeout(700);
   await shot(page, '10c-board-shield-parry');
   await page.keyboard.up('ShiftLeft');
+  // The shield facing north (the v0.9 Act I playtest: "when facing north, can't see shield at all").
+  await journey("const w = j.threats.find((t) => t.kind === 'wolf'); w.x = j.at.x; w.y = j.at.y - 1.4; w.state = 'crouch'; w.timer = 0.3; w.stun = 0; j.fight.fx = 0; j.fight.fy = -1");
+  await page.keyboard.down('ShiftLeft');
+  await page.waitForTimeout(400);
+  await shot(page, '10f-board-shield-north');
+  await page.keyboard.up('ShiftLeft');
   // A para with an item from the pack, fleeing: strike it and the item comes back.
   await journey(
     "j.pack.wood = 2; const p = j.threats.find((t) => t.kind === 'para'); if (p) { p.x = j.at.x + 0.7; p.y = j.at.y; p.state = 'dart'; p.timer = 0.2; }",
@@ -339,6 +345,10 @@ try {
   // Camping costs 1 wood or iron and 1 food or honey from the pack (after the eighth playtest).
   await journey('j.pack.wood++; j.pack.food++');
   await page.keyboard.press('KeyR');
+  await page.waitForTimeout(300);
+  // Away from home R opens the camp box (after the v0.9 Act I playtest): Enter is "Sleep here".
+  await shot(page, '10e-board-camp-box');
+  await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
   if ((await journey<number>('return j.day')) !== 2) problems.push('[rules] R did not end the day');
   if ((await journey<number>('return j.warmth')) < 95) problems.push('[rules] did not wake warm');

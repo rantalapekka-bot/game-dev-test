@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardById, CHALLENGERS, challengerById, HERO, STARTING_DECK, WORDS } from '../src/game/data/cards';
-import { GROWTH, SMITHY_FIRE } from '../src/game/data/progress';
+import { GROWTH, SAUNA_HEAL, SMITHY_FIRE } from '../src/game/data/progress';
 import {
   build,
   canLearn,
@@ -16,6 +16,7 @@ import {
   levelOf,
   moonSetup,
   newCampaign,
+  startVitality,
   talentPoints,
   vitality,
 } from '../src/game/systems/campaign';
@@ -203,6 +204,53 @@ describe('campaign', () => {
     const lines = finishMoon(c, 'won');
     expect(c.words).toHaveLength(1);
     expect(lines.join(' ')).toContain(c.words[0]!);
+  });
+
+  it('wounds carry over from a won duel, and the night heals a share by the sauna', () => {
+    // The human, after the Act I playtest of v0.9: the sauna should heal only partly on its lower levels.
+    expect(SAUNA_HEAL).toEqual([0.7, 0.8, 0.9, 1]);
+    for (let sauna = 0; sauna <= 3; sauna++) {
+      const c = newCampaign(`wounds${sauna}`);
+      c.buildings.sauna = sauna;
+      const max = vitality(c);
+      const lines = finishMoon(c, 'won', max - 20);
+      const healed = Math.round(20 * SAUNA_HEAL[sauna]!);
+      expect(c.wounds).toBe(20 - healed);
+      expect(startVitality(c)).toBe(max - 20 + healed);
+      expect(duelInput(c, STARTING_DECK, 0).startHp).toBe(max - 20 + healed);
+      expect(lines.join(' ')).toContain(`+${healed}. Hiillos goes on with ${max - 20 + healed}/${max} vitality.`);
+    }
+    // Unhurt, he stays whole; with no hp given (old callers), the wounds stay as they were.
+    const whole = newCampaign('whole');
+    expect(finishMoon(whole, 'won', vitality(whole)).join(' ')).toContain('unhurt');
+    expect(whole.wounds).toBe(0);
+    whole.wounds = 7;
+    finishMoon(whole, 'won');
+    expect(whole.wounds).toBe(7);
+    // A lost duel ends the campaign: nothing to heal.
+    const lost = newCampaign('lost');
+    finishMoon(lost, 'lost', 0);
+    expect(lost.wounds).toBe(0);
+  });
+
+  it('the duel starts at full less the wounds, never below the floor, and levelling up heals nothing', () => {
+    const c = newCampaign('floor');
+    const max = vitality(c);
+    c.wounds = 10;
+    const { state } = startDuel(duelInput(c, [...STARTING_DECK], 0), 'floor');
+    expect(state.hero.hp).toBe(max - 10);
+    expect(state.hero.maxHp).toBe(max);
+    c.wounds = max;
+    expect(startVitality(c)).toBe(Math.ceil(max * GROWTH.woundFloor));
+    expect(startDuel(duelInput(c, [...STARTING_DECK], 0), 'floor').state.hero.hp).toBe(Math.ceil(max * GROWTH.woundFloor));
+    // XP and a new level leave the wounds alone (Tough Hide's +10 raises the top, so the wounds count from there).
+    c.wounds = 10;
+    c.hiillos.xp = 30;
+    learn(c, 'tough-hide');
+    expect(c.wounds).toBe(10);
+    expect(startVitality(c)).toBe(vitality(c) - 10);
+    // Without startHp (the balance tool, the title's practice duel), a duel starts at full.
+    expect(startDuel({ challenger: challengerOf(c), deck: [...STARTING_DECK], vitality: 50, fragments: 0 }, 'full').state.hero.hp).toBe(50);
   });
 
   it('challengers grow stronger with the moons', () => {

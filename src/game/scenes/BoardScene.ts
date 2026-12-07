@@ -14,7 +14,7 @@ import { PROLOGUE_END, SPEAKERS } from '../data/story';
 import { boardTrack, startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
-import { Sfx } from '../sfx';
+import { Sfx, type WorkSound } from '../sfx';
 import {
   canOffer,
   canSwing,
@@ -35,7 +35,11 @@ import {
 } from '../systems/explore';
 import {
   actions,
+  atHome,
   bonfireSpot,
+  BRAND,
+  campCost,
+  campShortfall,
   canFish,
   DRAIN,
   endDay,
@@ -60,7 +64,7 @@ import {
   type Tone,
 } from '../systems/journey';
 import { actOf, challengerOf, firstTime, learnSongs, moonSetup, type Campaign } from '../systems/campaign';
-import { CAIRNS, homeName, MARKED_SITES, Terrain, terrainName } from '../world/mapgen';
+import { CAIRNS, homeName, MARKED_SITES, siteGone, Terrain, terrainName } from '../world/mapgen';
 import { TitleScene } from './TitleScene';
 import { saveCampaign } from '../save';
 import { RESOURCE_TIPS, updatePlans } from './plans';
@@ -80,6 +84,8 @@ const MAP_H = 360 - TOP;
 /** Opacity of the night overlay. The second playtest asked for a real night. */
 const NIGHT = 0.92;
 const STEP_SOUND = 0.32;
+/** Seconds between the sounds of work while a timed action runs (Sfx.work). */
+const WORK_SOUND = 0.75;
 
 const TONE_COLOR: Record<Tone, string> = { info: PAL.dim, good: PAL.green, gold: PAL.gold, bad: PAL.red, omen: PAL.copper, story: PAL.white };
 
@@ -132,6 +138,9 @@ export class BoardScene extends Scene {
   private facing: Dir = Dir.Down;
   private moving = false;
   private stepTimer = 0;
+  private workTimer = 0;
+  /** The camp box (R away from home): what camping costs and the ways to sleep, or what the pack lacks. */
+  private campOpen = false;
   private messages: Message[] = [];
   private time = 0;
   private hover: GridPos | null = null;
@@ -333,6 +342,7 @@ export class BoardScene extends Scene {
     for (const m of this.messages) m.age += dt;
 
     if (input.pressed('cancel') && this.plansOpen) this.togglePlans();
+    else if (input.pressed('cancel') && this.campOpen) this.campOpen = false;
     else if (input.pressed('cancel') && !j.moonOver) {
       this.paused = !this.paused;
       playLog.event(this.paused ? 'pause' : 'resume');
@@ -353,6 +363,10 @@ export class BoardScene extends Scene {
       return this.updatePrologueEnd();
     }
     if (j.moonOver) return this.updateMoonEnd();
+    if (this.campOpen) {
+      this.updateSidePanel();
+      return this.updateCampBox();
+    }
 
     this.updateSidePanel();
     this.updateMap();
@@ -363,7 +377,7 @@ export class BoardScene extends Scene {
     }
     this.handle(setShield(j, input.down('shield') || this.shieldLatch));
     if (input.pressed('attack')) this.attack();
-    if (input.pressed('rest') && nightOptions(j).some((o) => o.enabled)) this.sleep(this.firstNight());
+    if (input.pressed('rest')) this.rest();
     if (input.pressed('wave')) this.wave();
     if (input.pressed('offer')) this.offerGift();
     this.waveFx = Math.max(0, this.waveFx - dt);
@@ -386,7 +400,7 @@ export class BoardScene extends Scene {
     const before = { ...j.at };
     if (kx || ky) this.how = 'keys';
     else if (!j.route) this.how = 'still';
-    this.handle(tick(j, { x: kx, y: ky }, dt));
+    this.handle(tick(j, { x: kx, y: ky }, dt), true);
     const dx = j.at.x - before.x;
     const dy = j.at.y - before.y;
     this.moving = Math.hypot(dx, dy) > 0.2 * dt && !j.moonOver && j.fight.pt <= 0;
@@ -397,6 +411,15 @@ export class BoardScene extends Scene {
       if (this.stepTimer <= 0) {
         this.sfx.step();
         this.stepTimer = STEP_SOUND;
+      }
+    }
+    // The sound of the work while an action runs, from its first moment.
+    if (j.busy) {
+      this.workTimer -= dt;
+      if (this.workTimer <= 0) {
+        const kind = this.workSound();
+        if (kind) this.sfx.work(kind);
+        this.workTimer = kind === 'pour' ? WORK_SOUND * 1.6 : WORK_SOUND;
       }
     }
     this.cam.follow(j.at.x * CELL, j.at.y * CELL, dt, 6);
@@ -452,7 +475,8 @@ export class BoardScene extends Scene {
   private begin(id: Parameters<typeof startAction>[1]): void {
     if (startAction(this.j, id)) {
       this.holdKeys = true;
-      this.sfx.click();
+      // The work's own sound plays from the next step (update), in place of the menu's chime.
+      this.workTimer = 0;
       playLog.event('action.start', { id, ...journeySnap(this.j) });
     }
   }
@@ -542,8 +566,34 @@ export class BoardScene extends Scene {
     return this.stories.length > 0;
   }
 
-  /** React to what the rules say happened this step. */
-  private handle(events: ExploreEvent[]): void {
+  /** What the action under way sounds like: the axe on wood, rustling snow, water on the stones... */
+  private workSound(): WorkSound | null {
+    const j = this.j;
+    if (!j.busy) return null;
+    switch (j.busy.id) {
+      case 'gather': {
+        const r = tileResource(j, j.busy.tile)?.resource;
+        return r === 'wood' ? 'chop' : r === 'iron' ? 'squelch' : r === 'copper' ? 'pick' : 'rustle';
+      }
+      case 'fish':
+        return 'ice';
+      case 'bathe':
+        return 'pour';
+      case 'kindle':
+        // Once: the brand catches.
+        return j.busy.left > j.busy.total - 0.1 ? 'fire' : null;
+      case 'search':
+      case 'scout':
+        return 'rustle';
+    }
+  }
+
+  /**
+   * React to what the rules say happened. `step` marks the world's own step (tick), the only one that reports warming:
+   * the other calls (the shield, a swing) say nothing of it, and logging on every change between them flooded the play
+   * log with 'warm' events, one a frame (the v0.9 Act I playtest).
+   */
+  private handle(events: ExploreEvent[], step = false): void {
     const j = this.j;
     let warming: 'home' | 'fire' | null = null;
     for (const e of events) {
@@ -574,6 +624,7 @@ export class BoardScene extends Scene {
           this.versesKnown = versesFromWords(j.words).length;
           if (j.fragments > this.fragmentsSeen) this.sfx.fragment();
           this.fragmentsSeen = j.fragments;
+          if (e.id === 'fish') this.sfx.splash();
           if (e.id === 'gather' || e.id === 'fish') this.sfx.gather();
           else if (e.id === 'bathe') this.sfx.camp();
           playLog.event('action', { id: e.id, msgs: texts(e.msgs), ...journeySnap(j) });
@@ -756,11 +807,65 @@ export class BoardScene extends Scene {
           break;
       }
     }
+    if (!step) return;
     if (warming && warming !== this.warmingFrom) playLog.event('warm', { source: warming, ...journeySnap(j) });
     this.warmingFrom = warming;
   }
 
-  /** The first way to end the day that can be taken (R, and the playtest), or camping, paid for by the playtest. */
+  /** R: rest at home, or away from it open the camp box. */
+  private rest(): void {
+    if (atHome(this.j)) this.sleep('home');
+    else this.openCamp();
+  }
+
+  private openCamp(): void {
+    this.campOpen = true;
+    this.sfx.click();
+    playLog.event('camp.box', { paid: campCost(this.j) !== null, ...journeySnap(this.j) });
+  }
+
+  /**
+   * The camp box (the human, after the v0.9 Act I playtest: two camp buttons both on R): with what to pay, sleep here or
+   * camp and be home by morning; without it, what the pack lacks, and the way home.
+   */
+  private updateCampBox(): void {
+    const { ui } = this.engine;
+    const j = this.j;
+    const cost = campCost(j);
+    const r = rect(Math.round((MAP_W - 300) / 2), TOP + 90, 300, cost ? 132 : 120);
+    ui.panel(r, { title: 'Make camp' });
+    const text = cost
+      ? `Camping here costs 1 ${cost[0]} for the fire and 1 ${cost[1]} to eat, from your pack. You wake warm.`
+      : `You can't make camp here: you need ${campShortfall(j).join(' and ')}, in your pack. Gather them, or walk home to rest.`;
+    ui.draw((g) => g.text(text, r.x + 12, r.y + 22, { color: PAL.white, maxWidth: r.w - 24, shadow: PAL.void }));
+    const bw = r.w - 80;
+    const bx = r.x + 40;
+    if (cost) {
+      const opts = nightOptions(j);
+      const tip = (k: NightKind) => opts.find((o) => o.kind === k)?.tip;
+      if (ui.button('camp:here', rect(bx, r.y + 56, bw, 18), 'Sleep here', { hotkey: 'confirm', tooltip: tip('camp') })) this.sleepCamp('camp');
+      else if (ui.button('camp:home', rect(bx, r.y + 78, bw, 18), 'Camp, then home', { tooltip: tip('return') })) this.sleepCamp('return');
+      else if (ui.button('camp:cancel', rect(bx, r.y + 104, bw, 18), 'Cancel [Esc]')) this.closeCamp();
+      return;
+    }
+    if (ui.button('camp:walk', rect(bx, r.y + 64, bw, 18), 'Walk home', { hotkey: 'confirm', tooltip: `Set off for ${homeName(j.map.land)} the fastest way. Rest there to end the day.` })) {
+      j.route = routeTo(j, j.map.village);
+      this.how = 'click';
+      this.closeCamp();
+    } else if (ui.button('camp:close', rect(bx, r.y + 90, bw, 18), 'Close [Esc]')) this.closeCamp();
+  }
+
+  private sleepCamp(kind: NightKind): void {
+    this.campOpen = false;
+    this.sleep(kind);
+  }
+
+  private closeCamp(): void {
+    this.campOpen = false;
+    this.sfx.back();
+  }
+
+  /** The first way to end the day that can be taken (the playtest), or camping, paid for by the playtest. */
   private firstNight(): NightKind {
     const opts = nightOptions(this.j);
     return (opts.find((o) => o.enabled) ?? opts[0]!).kind;
@@ -887,15 +992,17 @@ export class BoardScene extends Scene {
       const lost = Math.round(120 * (1 - j.maxWarmth / JOURNEY.warmth));
       if (lost > 0) for (let x = 367 - lost; x < 367; x += 3) g.fillRect(x, 7, 1, 9, PAL.red);
       if (this.warmingFrom) g.text('+', 372, 7, { color: PAL.amber, shadow: PAL.void });
+      if (j.brand) g.text(`Brand -${Math.round(BRAND.cut * 100)}% cold`, 382, 7, { color: PAL.amber, shadow: PAL.void });
       if (this.prologue) return;
       g.text(j.challenger.name, 634, 2, { color: PAL.copper, align: 'right', shadow: PAL.void });
       g.text(`Song of Origin ${j.fragments}/${CAIRNS}`, 634, 12, { color: j.fragments ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
     });
     const at = (r: ReturnType<typeof rect>) => pointInRect(input.mouseX, input.mouseY, r);
     if (at(rect(0, 0, 190, TOP))) ui.tooltip(`The moon has ${JOURNEY.days} days. When it ends, ${j.challenger.name} comes, and Hiillos duels it with what you bring home.`, 'hud:day', 0.2);
-    if (at(rect(196, 0, 190, TOP)))
+    const brand = j.brand ? ` Your brand is lit: the cold bites ${Math.round(BRAND.cut * 100)}% less until you sleep.` : '';
+    if (at(rect(196, 0, j.brand ? 280 : 190, TOP)))
       ui.tooltip(
-        `Warmth drains outside the village (${DRAIN[Terrain.Forest]}/s in forest, ${DRAIN[Terrain.Snow]}/s on snow, ${DRAIN[Terrain.Bog]}/s on bogs and hills). Warm up at home, by campfires (up to ${JOURNEY.fireWarmth}), in saunas (once a day each) and at groves. A wolf's bite lowers the most you can warm up until you rest (red stripes). If it runs out you collapse: carried home, half your pack lost.`,
+        `Warmth drains outside the village (${DRAIN[Terrain.Forest]}/s in forest, ${DRAIN[Terrain.Snow]}/s on snow, ${DRAIN[Terrain.Bog]}/s on bogs and hills). Warm up at home, by campfires (up to ${JOURNEY.fireWarmth}), in saunas (once a day each) and at groves. A brand kindled at a campfire (${BRAND.wood} wood) cuts the cold by ${Math.round(BRAND.cut * 100)}% for the day. A wolf's bite lowers the most you can warm up until you rest (red stripes). If it runs out you collapse: carried home, half your pack lost.${brand}`,
         'hud:warmth',
         0.2,
       );
@@ -934,7 +1041,7 @@ export class BoardScene extends Scene {
       const key = first && a.enabled ? ' [E]' : '';
       if (a.enabled) first = false;
       const r = rect(x + 8, y, SIDE_W - 16, 18);
-      if (ui.button(`act:${a.id}`, r, `${a.label} (${a.time}s)${key}`, { disabled: !a.enabled || j.busy !== null, tooltip: `${a.tip} Takes ${a.time} seconds; moving stops it.` })) this.begin(a.id);
+      if (ui.button(`act:${a.id}`, r, `${a.label} (${a.time}s)${key}`, { disabled: !a.enabled || j.busy !== null, tooltip: `${a.tip} Takes ${a.time} ${a.time === 1 ? 'second' : 'seconds'}; moving stops it.` })) this.begin(a.id);
       if (j.busy?.id === a.id) {
         const b = j.busy;
         ui.draw((g) => g.fillRect(r.x + 1, r.y + r.h - 3, Math.round((r.w - 2) * (1 - b.left / b.total)), 2, PAL.amber));
@@ -964,10 +1071,17 @@ export class BoardScene extends Scene {
     // Ending the day.
     y += 4;
     label('End the day', PAL.dim);
-    for (const o of nightOptions(j)) {
-      if (ui.button(`night:${o.kind}`, rect(x + 8, y, SIDE_W - 16, 18), `${o.label} [R]`, { disabled: !o.enabled, tooltip: o.tip })) this.sleep(o.kind);
-      y += 21;
+    if (atHome(j)) {
+      const o = nightOptions(j)[0]!;
+      if (ui.button('night:home', rect(x + 8, y, SIDE_W - 16, 18), `${o.label} [R]`, { tooltip: o.tip })) this.sleep('home');
+    } else {
+      // One button away from home: the box it opens offers the ways to camp, or says what the pack lacks.
+      const campTip = campCost(j)
+        ? 'Sleep here by a small fire, or camp and be home by morning. Costs 1 wood or iron and 1 food or honey from your pack.'
+        : `Camping costs 1 wood or iron and 1 food or honey from your pack. You lack ${campShortfall(j).join(' and ')}.`;
+      if (ui.button('night:camp', rect(x + 8, y, SIDE_W - 16, 18), 'Make camp [R]', { tooltip: campTip }) && !this.campOpen) this.openCamp();
     }
+    y += 21;
 
     // Pack and home.
     y += 6;
@@ -1098,11 +1212,12 @@ export class BoardScene extends Scene {
     const alpha = F.invulnerable > 0 && Math.floor(this.time * 16) % 2 === 0 ? 0.35 : 1;
     const dir = this.facing;
     const swinging = this.slash.age < SLASH_TIME;
-    // The raised shield: a round wooden shield on the facing side (drawn here: there is no shield art yet).
+    // The raised shield: a round wooden shield on the facing side (drawn here: there is no shield art yet). Facing north
+    // it is held up over the head, drawn over the sprite (behind the back it couldn't be seen: the v0.9 Act I playtest).
     const shield = () => {
       const at = [
         { x: 3, y: 8 },
-        { x: 4, y: 5 },
+        { x: 3, y: -4 },
         { x: -2, y: 6 },
         { x: 11, y: 6 },
       ][dir]!;
@@ -1113,10 +1228,9 @@ export class BoardScene extends Scene {
         g.fillRect(ax + at.x + (wide ? 4 : 3), ay + at.y + 3, 2, 2, PAL.copper);
       });
     };
-    if (F.shield && dir === Dir.Up) shield();
     if (swinging) drawApprenticeAttack(g, assets, ax, ay, dirOf(this.slash.dx, this.slash.dy), alpha);
     else drawCharacter(g, assets.image('apprentice'), ax, ay, dir, { walkFrame: this.moving ? Math.floor(this.time * 8) : 0 }, { alpha });
-    if (F.shield && dir !== Dir.Up) shield();
+    if (F.shield) shield();
     // The slash, ahead of the apprentice towards the swing.
     const sp = COMBAT_SPRITES.slash;
     if (swinging && sp) {
@@ -1218,7 +1332,8 @@ export class BoardScene extends Scene {
     if (sw > 0 && sh > 0) g.image(this.board, sx, sy, sw, sh, sx, sy);
     // Väinölä's buildings stand only in Act I; later acts' home is a camp (its kota is baked with the land).
     if (m.land === 'forest') drawVillageBuildings(g, this.campaign.buildings, m.village.x * CELL, m.village.y * CELL, this.time);
-    for (const s of m.sites) if (j.fog.isKnown(s.pos.x, s.pos.y)) drawLandSite(g, assets, s.kind, s.pos.x * CELL, s.pos.y * CELL, s.searched, this.time);
+    // A one-time site, once searched, is gone from the map (mapgen.ts siteGone).
+    for (const s of m.sites) if (!siteGone(s) && j.fog.isKnown(s.pos.x, s.pos.y)) drawLandSite(g, assets, s.kind, s.pos.x * CELL, s.pos.y * CELL, s.searched, this.time);
     const fire = bonfireSpot(j);
     drawBonfire(g, Math.round(fire.x * CELL), Math.round(fire.y * CELL + 6), this.time, j.bonfireLit);
 

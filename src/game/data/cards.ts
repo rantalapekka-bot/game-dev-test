@@ -15,7 +15,7 @@ export const resourcesShown = (act: number, ...stocks: Partial<Record<Resource, 
   RESOURCES.filter((r) => r !== 'copper' || act >= 3 || stocks.some((s) => (s[r] ?? 0) > 0));
 
 /** Elements and kinds. A challenger is weak to some tags (+50% damage) and resists others (-50%). */
-export type Tag = 'fire' | 'iron' | 'frost' | 'stone' | 'wolf' | 'light' | 'water' | 'copper' | 'storm';
+export type Tag = 'fire' | 'iron' | 'frost' | 'stone' | 'beast' | 'light' | 'water' | 'copper' | 'storm';
 
 /** Card art keys (see game/assets.ts). */
 export type CardIcon =
@@ -105,10 +105,10 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     card({ id: 'sling-stone', name: 'Sling Stone', cost: 1, effects: [{ kind: 'damage', amount: 9 }], tags: ['stone'], icon: 'rockSpike', source: 'craft', text: 'Deal 9 stone.' }),
     card({ id: 'hearthstone', name: 'Hearthstone', cost: 1, effects: [{ kind: 'block', amount: 7 }, { kind: 'heal', amount: 3 }], tags: ['stone'], icon: 'cook', source: 'craft', text: 'Block 7. Heal 3: a warm stone to hold.' }),
     card({ id: 'millstone', name: 'Millstone', cost: 2, effects: [{ kind: 'damage', amount: 22 }], tags: ['stone'], icon: 'explosion', source: 'craft', text: 'Deal 22 stone.' }),
-    // Wolf.
-    card({ id: 'fang-knife', name: 'Wolf-Fang Knife', cost: 1, effects: [{ kind: 'damage', amount: 4, hits: 2 }], tags: ['wolf'], icon: 'kunai', source: 'craft', text: 'Deal 4 wolf, twice.' }),
-    card({ id: 'wolfskin', name: 'Wolfskin Cloak', cost: 1, effects: [{ kind: 'block', amount: 7 }, { kind: 'heal', amount: 2 }], tags: ['wolf'], icon: 'camouflage', source: 'craft', text: 'Block 7. Heal 2.' }),
-    card({ id: 'hunting-horn', name: 'Hunting Horn', cost: 2, effects: [{ kind: 'damage', amount: 3 }, { kind: 'stun' }], tags: ['wolf'], icon: 'sing', source: 'craft', exhaust: true, text: 'Deal 3 wolf. The foe loses its next action. Once per duel.' }),
+    // Beast (the tag was 'wolf' until the Act I playtest of v0.9: "Wolves of Pohjola being weak to wolf seems weird").
+    card({ id: 'fang-knife', name: 'Wolf-Fang Knife', cost: 1, effects: [{ kind: 'damage', amount: 4, hits: 2 }], tags: ['beast'], icon: 'kunai', source: 'craft', text: 'Deal 4 beast, twice.' }),
+    card({ id: 'wolfskin', name: 'Wolfskin Cloak', cost: 1, effects: [{ kind: 'block', amount: 7 }, { kind: 'heal', amount: 2 }], tags: ['beast'], icon: 'camouflage', source: 'craft', text: 'Block 7. Heal 2.' }),
+    card({ id: 'hunting-horn', name: 'Hunting Horn', cost: 2, effects: [{ kind: 'damage', amount: 3 }, { kind: 'stun' }], tags: ['beast'], icon: 'sing', source: 'craft', exhaust: true, text: 'Deal 3 beast. The foe loses its next action. Once per duel.' }),
     // Light.
     card({ id: 'candle', name: 'Beeswax Candle', cost: 1, effects: [{ kind: 'damage', amount: 9 }], tags: ['light'], icon: 'orbLight', source: 'craft', text: 'Deal 9 light.' }),
     card({ id: 'lantern', name: 'Birch-Bark Lantern', cost: 1, effects: [{ kind: 'block', amount: 6 }, { kind: 'draw', amount: 1 }], tags: ['light'], icon: 'amulet', source: 'craft', text: 'Block 6. Draw 1.' }),
@@ -123,7 +123,7 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     card({ id: 'frost-spear', name: 'Frost Spear', cost: 1, effects: [{ kind: 'damage', amount: 16 }], tags: ['frost', 'iron'], icon: 'bookIce', source: 'verse', text: 'Deal 16 frost and iron.' }),
     card({ id: 'mending-song', name: 'Mending Song', cost: 1, effects: [{ kind: 'heal', amount: 12 }], tags: ['water'], icon: 'bookPlant', source: 'verse', text: 'Heal 12.' }),
     card({ id: 'stone-skin', name: 'Stone Skin', cost: 1, effects: [{ kind: 'block', amount: 15 }], tags: ['stone'], icon: 'bookRock', source: 'verse', text: 'Block 15.' }),
-    card({ id: 'wolf-hush', name: "Wolf's Hush", cost: 1, effects: [{ kind: 'weaken', pct: 0.4, rounds: 2 }], tags: ['wolf'], icon: 'bookWind', source: 'verse', text: "The foe's next 2 attacks are 40% weaker." }),
+    card({ id: 'wolf-hush', name: "Wolf's Hush", cost: 1, effects: [{ kind: 'weaken', pct: 0.4, rounds: 2 }], tags: ['beast'], icon: 'bookWind', source: 'verse', text: "The foe's next 2 attacks are 40% weaker." }),
     // Cost 2, not 3 (the v0.7 playtest: "Dawn Song seems pretty expensive"; at 3 it dealt 7 per breath, barely more than Ember Strike).
     card({ id: 'dawn-song', name: 'Dawn Song', cost: 2, effects: [{ kind: 'damage', amount: 18 }], tags: ['fire', 'light'], icon: 'sun', source: 'verse', text: 'Deal 18 light and fire.' }),
     // Act II's verses. Löyly is made of words known since Act I; the other two need the oldest words, which only
@@ -139,7 +139,7 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     // The legendary forms of five verses: a legendary word upgrades its verse (LEGENDARY_UPGRADES; the human's choice
     // during v0.9). AI drafts: each about a third stronger than the plain verse, with a touch of something more.
     card({ id: 'paiva-dawn', name: "Päivä's Dawn", cost: 2, effects: [{ kind: 'damage', amount: 24 }, { kind: 'heal', amount: 6 }], tags: ['fire', 'light'], icon: 'bookLight', source: 'verse', text: "Deal 24 light and fire, and heal 6: the Sun's own morning, sung by her son." }),
-    card({ id: 'kantele-hush', name: "The Kantele's Hush", cost: 1, effects: [{ kind: 'weaken', pct: 0.5, rounds: 3 }], tags: ['wolf'], icon: 'sing', source: 'verse', text: "The pike-bone kantele charms every creature: the foe's next 3 attacks are 50% weaker." }),
+    card({ id: 'kantele-hush', name: "The Kantele's Hush", cost: 1, effects: [{ kind: 'weaken', pct: 0.5, rounds: 3 }], tags: ['beast'], icon: 'sing', source: 'verse', text: "The pike-bone kantele charms every creature: the foe's next 3 attacks are 50% weaker." }),
     card({ id: 'tapio-mantle', name: "Tapio's Mantle", cost: 1, effects: [{ kind: 'block', amount: 20 }, { kind: 'heal', amount: 4 }], tags: ['stone'], icon: 'plant', source: 'verse', text: "Block 20. Heal 4: the forest king's moss-grey cloak." }),
     card({ id: 'ahti-undertow', name: "Ahti's Undertow", cost: 1, effects: [{ kind: 'damage', amount: 12, pierce: true }, { kind: 'sap', amount: 5 }], tags: ['water'], icon: 'waterCanon', source: 'verse', text: "Deal 12 water, ignoring block. The foe loses 5 of the attack it has gained: the sea king's pull." }),
     card({ id: 'luonnotar-song', name: "Luonnotar's Song", cost: 1, effects: [{ kind: 'heal', amount: 15 }, { kind: 'draw', amount: 1 }], tags: ['water'], icon: 'luckUpgrade', source: 'verse', text: 'Heal 15. Draw 1: the air-maiden who rocked on the first sea.' }),
@@ -215,7 +215,7 @@ export const RECIPES: Recipe[] = [
 ];
 
 /** The workshop's tabs: one per element, then the cards of no element. An element added later gets its own tab. */
-export const ELEMENTS: Tag[] = ['fire', 'iron', 'stone', 'wolf', 'light', 'water', 'frost', 'copper', 'storm'];
+export const ELEMENTS: Tag[] = ['fire', 'iron', 'stone', 'beast', 'light', 'water', 'frost', 'copper', 'storm'];
 
 /** Which workshop tab a recipe's card goes under: its first element, or null for none. */
 export const recipeElement = (r: Recipe): Tag | null => cardById(r.card).tags[0] ?? null;
@@ -396,7 +396,7 @@ export const CHALLENGERS: ChallengerDef[] = [
     name: 'Wolves of Pohjola',
     act: 1,
     vitality: 125,
-    weaknesses: ['fire', 'wolf'],
+    weaknesses: ['fire', 'beast'],
     resists: [],
     description: 'Grey shapes that run ahead of the dark. They hunt as one.',
     moves: [
@@ -478,7 +478,7 @@ export const CHALLENGERS: ChallengerDef[] = [
     name: "Hiisi's Hounds",
     act: 1,
     vitality: 120,
-    weaknesses: ['fire', 'wolf'],
+    weaknesses: ['fire', 'beast'],
     resists: ['stone'],
     description: "Black dogs from the demon's hill. Many small bites, and they bay until you cannot think.",
     moves: [
@@ -647,7 +647,7 @@ export const CHALLENGERS: ChallengerDef[] = [
     act: 3,
     vitality: 115,
     hidden: true,
-    weaknesses: ['storm', 'wolf'],
+    weaknesses: ['storm', 'beast'],
     resists: ['light', 'water'],
     description: "The blind cowherd of Pohjola, who waited by Tuonela's river with a water-snake for an arrow. You never see what he will do next.",
     moves: [

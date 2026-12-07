@@ -7,6 +7,10 @@ import { howlSamples, kanteleFlourish } from './music';
 const SNOW: SoundKey[] = ['snow1', 'snow2', 'snow3', 'snow4'];
 const CARDS: SoundKey[] = ['cardPlace1', 'cardPlace2', 'cardPlace3'];
 const PAGES: SoundKey[] = ['bookFlip1', 'bookFlip2', 'bookFlip3'];
+const RUSTLE: SoundKey[] = ['rustle1', 'rustle2'];
+
+/** The sounds of work on the board (Sfx.work): one for each kind of timed action. */
+export type WorkSound = 'chop' | 'rustle' | 'squelch' | 'pick' | 'ice' | 'pour' | 'fire';
 
 let howlBuffer: AudioBuffer | null = null;
 
@@ -45,6 +49,37 @@ export class Sfx {
   }
   gather(): void {
     this.play('coin', 0.5);
+  }
+  /**
+   * Work under way on the board, repeated while a timed action runs (the v0.9 Act I playtest: "the generic action
+   * sound is not good", the menu's long chime at every action's start): an axe on wood, rustling snow, a squelch in the
+   * bog, a pick on ore, chipping the ice, water on the sauna's stones, a brand catching.
+   */
+  work(kind: WorkSound): void {
+    switch (kind) {
+      case 'chop':
+        this.turn++;
+        return this.play('woodChop', 0.55, 0.92 + 0.05 * (this.turn % 3));
+      case 'rustle':
+        return this.vary(RUSTLE, 0.45);
+      case 'squelch':
+        this.turn++;
+        return this.play('squelch', 0.45, 0.85 + 0.05 * (this.turn % 3));
+      case 'pick':
+        this.turn++;
+        return this.play('pick', 0.5, 1 + 0.05 * (this.turn % 3));
+      case 'ice':
+        this.turn++;
+        return this.play('impact', 0.35, 1.15 + 0.05 * (this.turn % 3));
+      case 'pour':
+        return this.play('pour', 0.5);
+      case 'fire':
+        return this.camp();
+    }
+  }
+  /** A fish pulled out through the ice. */
+  splash(): void {
+    this.play('splash', 0.5);
   }
   word(): void {
     kanteleFlourish(this.audio, [0, 2, 4, 7]);

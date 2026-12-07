@@ -136,13 +136,18 @@ function incomingAmount(moveId: string): number {
 
 describe("what is known of a challenger's weaknesses", () => {
   const frost = challengerById('pakkanen'); // weak to fire and light, resists iron and water
-  const wolves = challengerById('wolves'); // weak to fire and wolf, resists nothing
+  const wolves = challengerById('wolves'); // weak to fire and beast, resists nothing
   it('its origin tells them one step at a time', () => {
     expect(knowledgeText(foeKnowledge(frost, 0, false))).toBe('Weak to ?. Resists ?.');
     expect(knowledgeText(foeKnowledge(frost, 1, false))).toBe('Weak to fire, ?. Resists ?.');
     expect(knowledgeText(foeKnowledge(frost, 2, false))).toBe('Weak to fire and light. Resists ?.');
     expect(knowledgeText(foeKnowledge(frost, 3, false))).toBe('Weak to fire and light. Resists iron and water.');
-    expect(knowledgeText(foeKnowledge(wolves, 3, false))).toBe('Weak to fire and wolf. Resists nothing.');
+    expect(knowledgeText(foeKnowledge(wolves, 3, false))).toBe('Weak to fire and beast. Resists nothing.');
+  });
+  it('calls the beast element beast, not wolf (the Act I playtest of v0.9)', () => {
+    expect(ELEMENTS).toContain('beast');
+    for (const c of Object.values(CARDS)) expect(c.text).not.toMatch(/\d+ wolf/i);
+    expect(cardById('fang-knife').tags).toEqual(['beast']);
   });
   it('a challenger beaten before is known in full', () => {
     expect(foeKnowledge(frost, 0, true)).toEqual({ weaknesses: ['fire', 'light'], resists: ['iron', 'water'], allWeak: true, allResists: true });
@@ -153,7 +158,7 @@ describe("what is known of a challenger's weaknesses", () => {
     expect(k.resists).toEqual(['iron']);
     expect(knowledgeText(k)).toBe('Weak to light, ?. Resists iron, ?.');
     // An empty "resists" is never given away before the third fragment.
-    expect(knowledgeText(foeKnowledge(wolves, 2, false, ['stone']))).toBe('Weak to fire and wolf. Resists ?.');
+    expect(knowledgeText(foeKnowledge(wolves, 2, false, ['stone']))).toBe('Weak to fire and beast. Resists ?.');
   });
 });
 

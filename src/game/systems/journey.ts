@@ -17,7 +17,7 @@ import {
   type Recipe,
   type Resource,
 } from '../data/cards';
-import { CAIRNS, CARVING_CHANCE, generateBoard, homeName, landOf, MAP_SIZE, MARKED_SITES, openWidth, Terrain, type BoardMap, type Land, type Site } from '../world/mapgen';
+import { CAIRNS, CARVING_CHANCE, generateBoard, homeName, landOf, MAP_SIZE, MARKED_SITES, openWidth, siteGone, Terrain, type BoardMap, type Land, type Site } from '../world/mapgen';
 import { ILMARINEN_FORGE, LEGENDS, OLD_FORGE, SAMPO_SHARDS, UKKO_STONE } from '../data/saga';
 import { QUESTS, shardsFound } from './campaign';
 import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, EAST_FINDS, elderGreeting, FELL_FINDS, FINDS, HIILLOS_VERSES, VIPUNEN_ASLEEP, VIPUNEN_BELLY, type FindDef, type Speaker } from '../data/story';
@@ -64,6 +64,11 @@ export const JOURNEY = {
   torchReach: 2.2,
   /** Wood the prologue's bonfire needs. */
   bonfireWood: 3,
+  /**
+   * The fewest steps from Väinölä to the forest the prologue sends you to, so it teaches walking and the cold (the
+   * human, after the v0.9 Act I playtest: the forest lay beside the bonfire, two steps away).
+   */
+  prologueSteps: 5,
   /** XP for Hiillos from an old song read at a runestone (the v0.7 playtest: the last word came on day 3 of a moon, and
    * the stones were worthless after that). */
   runeXp: 6,
@@ -93,9 +98,16 @@ export const DRAIN: Record<Terrain, number> = {
  * cost only half their extra cold over open snow.
  */
 export function drainAt(j: Journey, t: Terrain): number {
-  if (t === Terrain.Hill && j.fellSkis) return DRAIN[Terrain.Hill] - (DRAIN[Terrain.Hill] - DRAIN[Terrain.Snow]) / 2;
-  return DRAIN[t];
+  const ground = t === Terrain.Hill && j.fellSkis ? DRAIN[Terrain.Hill] - (DRAIN[Terrain.Hill] - DRAIN[Terrain.Snow]) / 2 : DRAIN[t];
+  return j.brand ? ground * (1 - BRAND.cut) : ground;
 }
+
+/**
+ * A brand kindled at a campfire and carried (the human, after the v0.9 Act I playtest: "offering one wood at the
+ * campfire outside village gives you -20% cold for the day. Like taking a warming torch with you"): for `wood` from
+ * the pack, the cold of the ground costs `cut` less until the day ends. Not the torch (F), which drives off beasts.
+ */
+export const BRAND = { cut: 0.2, wood: 1 };
 
 /** Walking speed in tiles per second. Zero can't be entered. */
 export const SPEED: Record<Terrain, number> = {
@@ -110,7 +122,7 @@ export const SPEED: Record<Terrain, number> = {
 };
 
 /** Seconds each action takes. */
-export const ACTION_TIME = { gather: 3, fish: 3, search: 4, scout: 2, bathe: 3 } as const;
+export const ACTION_TIME = { gather: 3, fish: 3, search: 4, scout: 2, bathe: 3, kindle: 1 } as const;
 
 export type Stock = Record<Resource, number>;
 export const emptyStock = (): Stock => ({ wood: 0, food: 0, iron: 0, honey: 0, copper: 0 });
@@ -248,6 +260,8 @@ export interface Journey {
   bound: { word: string; by: number }[];
   /** Gear Louhi's eagle carried to its eyrie (an 'eyrie' site): searching there takes it back. */
   eyrie: { pos: GridPos; id: GearId; level: number }[];
+  /** A brand kindled at a campfire burns: the ground's cold is cut by BRAND.cut until the day ends. */
+  brand: boolean;
 }
 
 export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
@@ -320,6 +334,7 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     fellSkis: setup?.fellSkis ?? false,
     bound: [],
     eyrie: [],
+    brand: false,
   };
   // The lookout cairn: level 1 shows the land around home, level 3 (copper) twice as far.
   const lookout = setup?.lookout ?? 0;
@@ -385,7 +400,8 @@ export function walkSpeed(j: Journey, t: Terrain): number {
 
 export const tileIndex = (j: Journey, p: GridPos): number => p.y * j.map.width + p.x;
 export const terrainAt = (j: Journey, p: GridPos): Terrain => j.map.terrain.get(p.x, p.y);
-export const siteAt = (j: Journey, p: GridPos): Site | undefined => j.map.sites.find((s) => s.pos.x === p.x && s.pos.y === p.y);
+/** The site on a tile, if any: a one-time site once searched is gone from the map (mapgen.ts siteGone). */
+export const siteAt = (j: Journey, p: GridPos): Site | undefined => j.map.sites.find((s) => s.pos.x === p.x && s.pos.y === p.y && !siteGone(s));
 export const atHome = (j: Journey): boolean => terrainAt(j, j.pos) === Terrain.Village;
 
 /** Can this tile be walked on? */
@@ -397,7 +413,7 @@ export function passable(j: Journey, x: number, y: number): boolean {
  * runestones and groves. */
 export function landmarks(j: Journey): GridPos[] {
   const shown = (s: Site) => MARKED_SITES.includes(s.kind) || (j.markLore && (s.kind === 'runestone' || s.kind === 'grove'));
-  return [j.map.village, ...j.map.sites.filter(shown).map((s) => s.pos)];
+  return [j.map.village, ...j.map.sites.filter((s) => shown(s) && !siteGone(s)).map((s) => s.pos)];
 }
 
 /** A walking route to a tile (for click-to-move), fastest first, or null if it can't be reached. */
@@ -455,22 +471,29 @@ export function canFish(j: Journey, p: GridPos): boolean {
   return j.map.fishing.has(tileIndex(j, p)) && !j.fished.has(tileIndex(j, p));
 }
 
+/** Close enough to a campfire on the land to be warmed by it (from its centre, JOURNEY.fireRadius). */
+export function byCampfire(j: Journey): boolean {
+  return j.map.sites.some((s) => s.kind === 'fire' && Math.hypot(j.at.x - (s.pos.x + 0.5), j.at.y - (s.pos.y + 0.5)) < JOURNEY.fireRadius);
+}
+
 /** The actions possible on the current tile (only the ones that make sense here are listed). */
 export function actions(j: Journey): ActionInfo[] {
   const list: ActionInfo[] = [];
+  const site = siteAt(j, j.pos);
+  // In a sauna there is only the bath, so E there always bathes (the v0.9 Act I playtest).
+  if (site?.kind === 'sauna') {
+    const used = j.bathed.has(tileIndex(j, j.pos));
+    const tip = used ? 'The stones have cooled. The sauna is heated again tomorrow.' : j.warmth >= j.maxWarmth ? 'You are as warm as you can be.' : 'Steam on hot stones: full warmth. Once a day.';
+    list.push({ id: 'bathe', label: 'Bathe in the sauna', time: ACTION_TIME.bathe, enabled: !used && j.warmth < j.maxWarmth, tip });
+    return list;
+  }
   const room = j.packSize - stockTotal(j.pack);
   const full = 'Your pack is full. Take it home.';
   const res = tileResource(j, j.pos);
   if (res)
     list.push({ id: 'gather', label: `Gather ${res.resource}`, time: ACTION_TIME.gather, enabled: room > 0, tip: room > 0 ? `Take all ${res.amount} ${res.resource} here.` : full });
   if (canFish(j, j.pos)) list.push({ id: 'fish', label: 'Fish', time: ACTION_TIME.fish, enabled: room > 0, tip: room > 0 ? 'Cut a hole in the ice: 2 food.' : full });
-  const site = siteAt(j, j.pos);
-  if (site?.kind === 'sauna') {
-    const used = j.bathed.has(tileIndex(j, j.pos));
-    const tip = used ? 'The stones have cooled. The sauna is heated again tomorrow.' : j.warmth >= j.maxWarmth ? 'You are as warm as you can be.' : 'Steam on hot stones: full warmth. Once a day.';
-    list.push({ id: 'bathe', label: 'Bathe in the sauna', time: ACTION_TIME.bathe, enabled: !used && j.warmth < j.maxWarmth, tip });
-  }
-  else if (site && site.kind !== 'fire' && !site.searched) {
+  if (site && site.kind !== 'fire' && !site.searched) {
     const what = {
       runestone: 'Read the runestone: learn a lost word. Two words make a verse.',
       grove: 'Make an offering: honey, and warmth.',
@@ -492,6 +515,15 @@ export function actions(j: Journey): ActionInfo[] {
     list.push({ id: 'search', label: label[site.kind] ?? 'Search', time: ACTION_TIME.search, enabled: true, tip: what });
   }
   if (terrainAt(j, j.pos) === Terrain.Hill) list.push({ id: 'scout', label: 'Scout', time: ACTION_TIME.scout, enabled: true, tip: 'Look out far over the land.' });
+  // A brand from a campfire on the land (not in the prologue, whose wood is the bonfire's).
+  if (j.bonfireLit && byCampfire(j)) {
+    const tip = j.brand
+      ? 'Your brand still burns.'
+      : j.pack.wood >= BRAND.wood
+        ? `Light a brand from the fire to carry with you: ${Math.round(BRAND.cut * 100)}% less cold for the rest of the day.`
+        : `Light a brand from the fire to carry with you: ${Math.round(BRAND.cut * 100)}% less cold for the rest of the day. It takes ${BRAND.wood} wood from your pack, and you carry none.`;
+    list.push({ id: 'kindle', label: `Kindle a brand (${BRAND.wood} wood)`, time: ACTION_TIME.kindle, enabled: !j.brand && j.pack.wood >= BRAND.wood, tip });
+  }
   return list;
 }
 
@@ -531,6 +563,10 @@ export function doAction(j: Journey, id: ActionId): JourneyMsg[] {
       return [{ text: 'Löyly hisses on the stones. You come out steaming, warm to the bone.', tone: 'good' }];
     case 'search':
       return search(j, siteAt(j, j.pos)!);
+    case 'kindle':
+      j.pack.wood -= BRAND.wood;
+      j.brand = true;
+      return [{ text: `You light a brand from the fire and carry it with you. Until you sleep, the cold bites ${Math.round(BRAND.cut * 100)}% less.`, tone: 'good' }];
   }
 }
 
@@ -857,6 +893,16 @@ export function nightOptions(j: Journey): { kind: NightKind; label: string; enab
 }
 
 /**
+ * What camping lacks, in words, if the pack can't pay for it (empty if it can): the board's camp box says so.
+ */
+export function campShortfall(j: Journey): string[] {
+  const lack: string[] = [];
+  if (!(['wood', 'iron'] as const).some((r) => j.pack[r] > 0)) lack.push('1 wood or iron for the fire');
+  if (!(['food', 'honey'] as const).some((r) => j.pack[r] > 0)) lack.push('1 food or honey to eat');
+  return lack;
+}
+
+/**
  * What a night away from home costs (the human, after the eighth playtest: exploring was too easy): 1 wood or iron for
  * the fire and 1 food or honey to eat, from the pack (the commoner of each first). Null if the pack can't pay.
  */
@@ -905,6 +951,7 @@ function nextDay(j: Journey): JourneyMsg[] {
   j.warmth = JOURNEY.warmth;
   j.maxWarmth = JOURNEY.warmth;
   j.bathed.clear();
+  j.brand = false;
   j.guide = false;
   j.busy = null;
   j.route = null;
@@ -953,8 +1000,8 @@ export function nearHome(j: Journey): boolean {
 export function startPrologue(j: Journey): JourneyMsg[] {
   j.bonfireLit = false;
   j.threats = [];
-  // The elders send the apprentice to the nearest forest, which holds just enough for the bonfire.
-  const forest = nearestForest(j, () => true);
+  // The elders send the apprentice to the nearest forest a real walk away, which holds just enough for the bonfire.
+  const forest = nearestForest(j, () => true, JOURNEY.prologueSteps) ?? nearestForest(j, () => true);
   if (forest) j.map.stock.set(forest.x, forest.y, Math.max(JOURNEY.bonfireWood, j.map.stock.get(forest.x, forest.y)));
   return [
     { text: 'It is midwinter. The sun sinks behind the forest, and it does not rise again.', tone: 'omen' },
@@ -968,17 +1015,25 @@ export function startPrologue(j: Journey): JourneyMsg[] {
   ];
 }
 
-/** The forest the elders point to: the nearest one by walking time that holds enough wood. */
+/**
+ * The forest the elders point to: the nearest one by walking time, at least JOURNEY.prologueSteps steps from
+ * Väinölä, that holds enough wood (any that does, if none lies that far).
+ */
 export function prologueForest(j: Journey): GridPos | null {
-  return nearestForest(j, (p) => j.map.stock.get(p.x, p.y) >= JOURNEY.bonfireWood);
+  const enough = (p: GridPos) => j.map.stock.get(p.x, p.y) >= JOURNEY.bonfireWood;
+  return nearestForest(j, enough, JOURNEY.prologueSteps) ?? nearestForest(j, enough);
 }
 
-function nearestForest(j: Journey, ok: (p: GridPos) => boolean): GridPos | null {
-  const r = reachable(j.map.width, j.map.height, j.map.village, Infinity, (x, y) => (passable(j, x, y) ? 1 / walkSpeed(j, j.map.terrain.get(x, y)) : Infinity));
+/** The nearest forest from Väinölä by walking time that passes `ok`, and lies at least `minSteps` steps away. */
+function nearestForest(j: Journey, ok: (p: GridPos) => boolean, minSteps = 0): GridPos | null {
+  const { width, height, village } = j.map;
+  const r = reachable(width, height, village, Infinity, (x, y) => (passable(j, x, y) ? 1 / walkSpeed(j, j.map.terrain.get(x, y)) : Infinity));
+  const steps = reachable(width, height, village, Infinity, (x, y) => (passable(j, x, y) ? 1 : Infinity));
   let best: GridPos | null = null;
   let bestCost = Infinity;
   for (const [i, cost] of r.cost) {
-    const p = { x: i % j.map.width, y: Math.floor(i / j.map.width) };
+    const p = { x: i % width, y: Math.floor(i / width) };
+    if ((steps.cost.get(i) ?? Infinity) < minSteps) continue;
     if (terrainAt(j, p) === Terrain.Forest && ok(p) && cost < bestCost) {
       best = p;
       bestCost = cost;

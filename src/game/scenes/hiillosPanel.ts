@@ -5,7 +5,7 @@ import { HIILLOS_VERSES } from '../data/story';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
 import type { Sfx } from '../sfx';
-import { canLearn, learn, levelOf, levelProgress, originVerses, talentPoints, vitality, type Campaign } from '../systems/campaign';
+import { canLearn, learn, levelOf, levelProgress, originVerses, startVitality, talentPoints, vitality, woundsText, type Campaign } from '../systems/campaign';
 
 /** The panel's size. */
 export const HIILLOS_PANEL = { w: 306, h: 296 };
@@ -36,11 +36,14 @@ export class HiillosPanel {
     const prog = levelProgress(h.xp);
     ui.draw((g) => {
       g.text(`Level ${level}`, ox + 10, oy + 18, { color: this.flashLevel > 0 && Math.floor(this.time * 8) % 2 ? PAL.white : PAL.gold, shadow: PAL.void });
-      g.text(`${vitality(c)} vitality`, ox + 296, oy + 18, { color: PAL.dim, align: 'right', shadow: PAL.void });
+      const now = startVitality(c);
+      const max = vitality(c);
+      g.text(`${now}/${max} vitality`, ox + 296, oy + 18, { color: now < max ? PAL.amber : PAL.dim, align: 'right', shadow: PAL.void });
       const hint = points > 0 ? `${points} talent point${points > 1 ? 's' : ''} to spend` : 'Feast or win duels to level up.';
       g.text(hint, ox + 10, oy + 38, { color: points > 0 ? PAL.amber : PAL.dim, shadow: PAL.void });
       g.text(`Embers ${c.origin.length}/${HIILLOS_VERSES.length}`, ox + 296, oy + 38, { color: c.origin.length ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
     });
+    if (pointInRect(input.mouseX, input.mouseY, rect(ox + 206, oy + 14, 96, 14))) ui.tooltip(woundsText(c), 'hiillos:vitality', 0.2);
     if (pointInRect(input.mouseX, input.mouseY, rect(ox + 218, oy + 34, 84, 14))) {
       const found = originVerses(c);
       ui.tooltip(

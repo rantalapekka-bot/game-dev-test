@@ -75,6 +75,17 @@ export const WARMTH_SITES: readonly SiteKind[] = ['fire', 'sauna'];
 /** Sites that show through the dark once the omen has told of them (BoardScene marks them, journey.ts landmarks). */
 export const MARKED_SITES: readonly SiteKind[] = ['cairn', 'barrow', 'shard', 'forge', 'ukko', 'oldforge', 'eyrie'];
 
+/**
+ * Sites used again once searched: warmth, and Vipunen's barrow (his quest comes back to it). Every other site is
+ * one-time: once searched it is gone from the map (the human, after the v0.9 Act I playtest: "instead of graying out
+ * the visited places, just simply remove them"). Ilmarinen's forge and Ukko's stone stay unsearched until their word is
+ * given, and the eyrie comes back if the eagle carries something there again (systems/explore.ts).
+ */
+export const LASTING_SITES: readonly SiteKind[] = ['fire', 'sauna', 'barrow'];
+
+/** A one-time site already searched: no longer drawn, named or acted on. */
+export const siteGone = (s: Site): boolean => s.searched && !LASTING_SITES.includes(s.kind);
+
 /** A rock carving with a legendary word lies on a fells map this often (AI draft: about one a run for a player who
  * explores all three fells maps, the human's "in average 1 per run if you scout the entire maps"). */
 export const CARVING_CHANCE = 1 / 3;
@@ -353,6 +364,13 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
     const p = { x: i % width, y: Math.floor(i / width) };
     if (lakeside(p) && nodeRng.chance(NODES.fishing)) fishing.add(i);
   }
+  // A sauna's tile holds nothing to gather or fish, so E there always bathes (the human, after the v0.9 Act I playtest:
+  // gathering by accident instead of bathing). Cleared after the draws, so the rest of the land stays as it was.
+  for (const s of sites)
+    if (s.kind === 'sauna') {
+      stock.set(s.pos.x, s.pos.y, 0);
+      fishing.delete(s.pos.y * width + s.pos.x);
+    }
 
   return { seed, width, height, terrain, village, sites, stock, fishing, land };
 }

@@ -299,6 +299,11 @@ run on how to implement the combat in something like classic zelda and secret of
 - [x] Hiillos's name, Päivän poika, in the endings; the Sampo pieces are pieces of its lid; fell finds; new Act III
       ember bonuses (a kept block, a free verse, a heal at half vitality)
 - [x] Fell skis: the ski-maker's copper level halves the fell sides' extra cold
+- [x] The human's Act I playtest of v0.10 (2026-12-07): "I like the combat approach. It's simple enough." Fixed after it:
+      Hilja's forest a real walk from the village; searched sites leave the map; one camp button with a box; the shield
+      seen facing north; work sounds per action; no resources on sauna tiles; talking to villagers where they stand; the
+      wolf element is now **Beast**; wounds carry over between moons and the sauna heals a share by level; a **brand**
+      from a campfire (1 wood: 20% less cold for the day)
 - [ ] The human's full-run playtest
 
 ## Roadmap to v0.9 (decided 2026-12-06)

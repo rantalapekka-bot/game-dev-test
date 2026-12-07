@@ -318,6 +318,18 @@ That's a strong visual reward in a game about bringing back the light.
   in each, and draws back with the wins in that act. Copper ore (the fifth resource) is found only on the fells; the
   buildings' third levels cost it and open in Act III.
 - **Threats (v0.9):** beasts fear fire, spirits want something else. See threats.md.
+- **After the Act I playtest of v0.10** (2026-12-07; numbers are AI drafts):
+  - **Wounds carry over.** The vitality Hiillos loses in a won duel stays as wounds. Each night after a win heals a
+    share by the sauna's level: 70% with no sauna, then 80%, 90% and all at level 3 (the human: the sauna "shouldn't
+    fully heal hiillos in between runs, but on lower levels only heal partly"). He never starts a duel below half his
+    vitality. Levelling up doesn't heal. `SAUNA_HEAL` and `GROWTH.woundFloor` in data/progress.ts.
+  - **A brand from a campfire:** at a campfire on the map, 1 wood and 1 second make the ground's cold 20% weaker for
+    the rest of the day, once a day (the human: "Like taking a warming torch with you"). Hits and the torch cost the same.
+  - **Camping** is one button (R) that opens a box: sleep here, camp then home, or cancel; or what's missing and the
+    way home.
+  - **Searched sites leave the map.** Only campfires, saunas and the barrow stay; Ilmarinen's forge and Ukko's stone stay
+    until their word is learned.
+  - **The wolf element is called Beast.** The word Wolf and the verse Wolf's Hush keep their names.
 
 ## Fun checklist (to check at each playtest)
 - [ ] Does every moon have a clear goal and a meaningful risk?

@@ -141,7 +141,8 @@ export class VillageWalker {
     this.moving = true;
   }
 
-  private face(dx: number, dy: number): void {
+  /** Turn towards a direction. */
+  face(dx: number, dy: number): void {
     this.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
   }
 

@@ -1,6 +1,6 @@
 import { Rng } from '../../engine/rng';
 import { actPool, FELL_WORDS, HERO, OLD_WORDS, RESOURCES, WORDS, challengerById, louhiChallenger, verseCard, versesFromWords, type ChallengerDef, type Resource } from '../data/cards';
-import { BUILDINGS, GROWTH, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
+import { BUILDINGS, GROWTH, SAUNA_HEAL, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
 import { GEAR_SLOTS, GEAR_TOP_SMITHY, gearById, type GearId, type GearLevel } from '../data/gear';
 import { HIILLOS_VERSES, type OriginVerse } from '../data/story';
 import type { TalkState } from '../data/talk';
@@ -49,6 +49,11 @@ export interface Campaign {
   remembered: number;
   /** The keepsake card that takes an Ember Strike's place in the starting deck, if remembered. */
   keepsake: string | null;
+  /**
+   * The vitality Hiillos is down from his full, carried from duel to duel: what a duel took, less what the night after
+   * healed (nightRest). Counted from the top, so a higher vitality keeps the same wounds.
+   */
+  wounds: number;
 }
 
 /** Moons in an act. */
@@ -88,6 +93,7 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
     worn: { weapon: null, garment: null, charm: null },
     remembered: 0,
     keepsake: null,
+    wounds: 0,
   };
 }
 
@@ -227,12 +233,46 @@ export function learn(c: Campaign, id: TalentId): boolean {
   return true;
 }
 
-/** Hiillos's vitality for the next duel. */
+/** Hiillos's full vitality for the next duel (before his wounds: see startVitality). */
 export function vitality(c: Campaign): number {
   const h = c.hiillos;
   const verses = originVerses(c).reduce((sum, v) => sum + (v.vitality ?? 0), 0);
   const gear = wornLevels(c).reduce((sum, l) => sum + (l.vitality ?? 0), 0);
   return HERO.vitality + verses + gear + (h.talents.includes('tough-hide') ? 10 : 0) + (c.buildings.sauna >= 1 ? GROWTH.saunaVitality : 0) + (c.buildings.sauna >= 3 ? GROWTH.saunaVitality : 0) + (c.remembered >= 1 ? REMEMBERED_VITALITY : 0);
+}
+
+/**
+ * The vitality Hiillos goes into the next duel with: full, less his wounds, but never below GROWTH.woundFloor of full.
+ * Wounds are counted from the top, so vitality gained between duels (a talent, gear, an ember verse) is gained whole.
+ */
+export function startVitality(c: Campaign): number {
+  const max = vitality(c);
+  return Math.min(max, Math.max(max - c.wounds, Math.ceil(max * GROWTH.woundFloor)));
+}
+
+/**
+ * The night after a won duel (the human, after the Act I playtest of v0.9): what Hiillos lost in the duel stays as
+ * wounds, and the night heals a share of them by the sauna's level (SAUNA_HEAL). `heroHp`: his vitality as the duel
+ * ended. Returns what to tell the player.
+ */
+export function nightRest(c: Campaign, heroHp: number): string[] {
+  const max = vitality(c);
+  const wounds = Math.max(0, max - Math.max(0, Math.round(heroHp)));
+  const healed = Math.round(wounds * SAUNA_HEAL[Math.min(c.buildings.sauna, SAUNA_HEAL.length - 1)]!);
+  c.wounds = wounds - healed;
+  if (!wounds) return [`Hiillos comes through unhurt: ${max}/${max} vitality.`];
+  const eases = c.buildings.sauna > 0 ? 'The sauna eases his wounds' : 'A night by the fire eases his wounds';
+  return [`${eases}: +${healed}. Hiillos goes on with ${startVitality(c)}/${max} vitality.`];
+}
+
+/** Hiillos's vitality and wounds, told (the village's tooltip). */
+export function woundsText(c: Campaign): string {
+  const max = vitality(c);
+  const now = startVitality(c);
+  const level = Math.min(c.buildings.sauna, SAUNA_HEAL.length - 1);
+  const share = SAUNA_HEAL[level]!;
+  const heals = `The night after a won duel heals ${share >= 1 ? 'all' : `${Math.round(share * 100)}%`} of his wounds${level < SAUNA_HEAL.length - 1 ? ` (${c.buildings.sauna ? 'raise' : 'build'} the sauna to heal more)` : ''}.`;
+  return now < max ? `Hiillos goes into the next duel with ${now} of his ${max} vitality: his wounds are ${max - now}. ${heals}` : `Hiillos is whole: ${max} vitality. ${heals}`;
 }
 
 /** What forging the staff that wakes Antero Vipunen costs at the smithy (the human's quest, after the eighth playtest). */
@@ -414,6 +454,7 @@ export function duelInput(c: Campaign, deck: string[], fragments: number): DuelI
     challenger: scaledChallenger(challengerOf(c), c.moon),
     deck,
     vitality: vitality(c),
+    startHp: startVitality(c),
     fragments,
     mods: heroMods(c),
     frostMastered: c.words.includes(FELL_WORDS[0]!),
@@ -423,14 +464,17 @@ export function duelInput(c: Campaign, deck: string[], fragments: number): DuelI
 /**
  * After the duel. A win gives XP and the next moon. A loss ends the campaign (the human's call while planning v0.8:
  * a roguelike is won by finishing the acts and lost when Hiillos falls; what was learned stays in the lore book).
+ * `heroHp`: Hiillos's vitality as the duel ended, for his wounds (nightRest); left out, his wounds stay as they were.
  * Returns what to tell the player.
  */
-export function finishMoon(c: Campaign, outcome: Outcome): string[] {
+export function finishMoon(c: Campaign, outcome: Outcome, heroHp?: number): string[] {
   c.results.push(outcome);
   c.crafted = [];
   if (outcome !== 'won') return [];
+  // The wounds first, against the full vitality he fought with. Levelling up heals nothing.
+  const rest = heroHp === undefined ? [] : nightRest(c, heroHp);
   const levels = gainXp(c, GROWTH.winXp);
-  const lines = [`Hiillos gains ${GROWTH.winXp} XP${levels ? ` and reaches level ${levelOf(c.hiillos.xp)}` : ''}.`];
+  const lines = [`Hiillos gains ${GROWTH.winXp} XP${levels ? ` and reaches level ${levelOf(c.hiillos.xp)}` : ''}.`, ...rest];
   lines.push(...spoils(c));
   c.moon++;
   return lines;

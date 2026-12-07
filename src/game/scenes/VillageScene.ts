@@ -25,7 +25,10 @@ import {
   levelOf,
   nextGearLevel,
   nextLevel,
+  startVitality,
   talentPoints,
+  vitality,
+  woundsText,
   talkState,
   upgradeGear,
   wear,
@@ -50,6 +53,8 @@ const VY = 26;
 const HALL_PANEL = rect(150, 34, 340, 244);
 const CARD_PANEL = rect(170, 120, 300, 76);
 const GEAR_GRID = { x: 84, y: 72, w: 176, h: 78, dx: 182, dy: 82 };
+/** How near (in pixels, from the person's feet) the apprentice must be to talk to someone without walking. */
+const TALK_REACH = 26;
 
 /** Places that open a panel in this scene (Hilja and her hut open the lore book instead). */
 type Panel = Exclude<PlaceId, 'elder' | 'hilja' | 'stone' | VillagerId>;
@@ -153,6 +158,11 @@ export class VillageScene extends Scene {
     ui.draw((g) => drawStockRow(g, assets, shown, c.home, 362, 8, 272));
     if (pointInRect(input.mouseX, input.mouseY, rect(362, 2, 270, 20)))
       ui.tooltip("The storehouse. What isn't spent stays here for the next moon. Cards are crafted for this moon's duel only.", 'storehouse', 0.2);
+    // Hiillos's vitality, wounds and all (the Act I playtest of v0.9: wounds carry over from duel to duel).
+    const now = startVitality(c);
+    const max = vitality(c);
+    ui.draw((g) => g.text(`Hiillos: ${now}/${max}`, 350, 8, { color: now < max ? PAL.amber : PAL.dim, align: 'right', shadow: PAL.void }));
+    if (pointInRect(input.mouseX, input.mouseY, rect(260, 2, 92, 20))) ui.tooltip(woundsText(c), 'village:vitality', 0.2);
 
     if (talking || this.speech) return;
     if (this.open) {
@@ -194,16 +204,12 @@ export class VillageScene extends Scene {
       this.stepTimer = 0.34;
     }
 
-    // People can be talked to from anywhere beside them, not only from their spot (the v0.8 playtest: E didn't talk).
-    const beside = (p: (typeof PLACES)[number]) => {
-      const h = VillageView.hit(p, this.c.buildings);
-      return isPerson(p.id) && Math.hypot(h.x + h.w / 2 - this.you.x, h.y + h.h - this.you.y) <= 26;
-    };
-    const near = PLACES.find((p) => this.you.near(p.stand)) ?? PLACES.find(beside) ?? null;
-    if (this.target && this.you.arrived) {
+    const near = PLACES.find((p) => this.you.near(p.stand)) ?? PLACES.find((p) => this.beside(p.id)) ?? null;
+    if (this.target && (this.you.arrived || this.beside(this.target))) {
+      // Walking to someone stops as soon as they are within reach.
       const t = this.target;
       this.target = null;
-      if (this.you.near(placeById(t).stand)) this.visit(t);
+      if (this.you.near(placeById(t).stand) || this.beside(t)) this.visit(t);
     } else if (near && input.pressed('interact')) this.visit(near.id);
 
     const verb = near && isPerson(near.id) ? 'talk' : near?.id === 'stone' ? "craft this moon's cards and face the challenger" : 'go in';
@@ -211,20 +217,38 @@ export class VillageScene extends Scene {
     ui.draw((g) => g.text(hint, 16, 336, { color: near ? PAL.gold : PAL.dim, shadow: PAL.void }));
   }
 
-  /** Walk to a place, and go in on arrival (at once if already there). */
+  /**
+   * Whether a person is within talking reach. People can be talked to from anywhere beside them, not only from their
+   * spot (the v0.8 playtest: E didn't talk).
+   */
+  private beside(id: PlaceId): boolean {
+    if (!isPerson(id)) return false;
+    const h = VillageView.hit(placeById(id), this.c.buildings);
+    return Math.hypot(h.x + h.w / 2 - this.you.x, h.y + h.h - this.you.y) <= TALK_REACH;
+  }
+
+  /** Walk to a place, and go in on arrival (at once if already there, or if it is someone within reach). */
   goTo(id: PlaceId): void {
     const p = placeById(id);
-    if (this.you.near(p.stand)) return this.visit(id);
+    if (this.you.near(p.stand) || this.beside(id)) return this.visit(id);
     if (this.you.walkTo(this.view.map, p.stand)) this.target = id;
   }
 
   /** Go into a place (or talk to someone). Public for the automated playtest, which skips the walking. */
   visit(id: PlaceId): void {
     const p = placeById(id);
-    this.you.x = p.stand.x;
-    this.you.y = p.stand.y;
     this.you.route = null;
-    this.you.facing = 'up';
+    this.you.moving = false;
+    if (isPerson(id)) {
+      // Talk where the apprentice stands, turned to them (the Act I playtest of v0.9: E near someone "strangely
+      // teleports my character to below them"). Only a building's door still puts the apprentice on its step.
+      const h = VillageView.hit(p, this.c.buildings);
+      this.you.face(h.x + h.w / 2 - this.you.x, h.y + h.h / 2 - this.you.y);
+    } else {
+      this.you.x = p.stand.x;
+      this.you.y = p.stand.y;
+      this.you.facing = 'up';
+    }
     this.target = null;
     this.hover = null;
     this.sfx.click();

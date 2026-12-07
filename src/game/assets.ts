@@ -213,6 +213,16 @@ export const SOUNDS = {
   dart: `${S}Whoosh & Slash/Whoosh2.wav`,
   chop: `${S}Hit & Impact/Hit9.wav`,
   thud: `${S}Hit & Impact/Impact3.wav`,
+  // The v0.9 Act I playtest ("the generic action sound is not good"): work sounds for the board's timed actions (sfx.ts
+  // work), chosen by name and shape, unheard: a chop for wood, rustles, a squelch in the bog, a pick on copper ore, the
+  // splash of a catch, and water on the sauna's stones.
+  woodChop: `${S}Hit & Impact/Impact4.wav`,
+  pick: `${S}Hit & Impact/Hit6.wav`,
+  rustle1: `${S}Elemental/Grass.wav`,
+  rustle2: `${S}Elemental/Grass2.wav`,
+  splash: `${S}Elemental/Water1.wav`,
+  squelch: `${S}Elemental/Water5.wav`,
+  pour: `${S}Elemental/Water10.wav`,
   cardPlace1: `${KC}card-place-1.ogg`,
   cardPlace2: `${KC}card-place-2.ogg`,
   cardPlace3: `${KC}card-place-3.ogg`,

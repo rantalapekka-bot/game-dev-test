@@ -189,6 +189,14 @@ FILES = [
     'Audio/Sounds/Whoosh & Slash/Whoosh2.wav',
     'Audio/Sounds/Hit & Impact/Hit9.wav',
     'Audio/Sounds/Hit & Impact/Impact3.wav',
+    # The v0.9 Act I playtest ("the generic action sound is not good"): work sounds for the board's timed actions.
+    'Audio/Sounds/Hit & Impact/Impact4.wav',
+    'Audio/Sounds/Hit & Impact/Hit6.wav',
+    'Audio/Sounds/Elemental/Grass.wav',
+    'Audio/Sounds/Elemental/Grass2.wav',
+    'Audio/Sounds/Elemental/Water1.wav',
+    'Audio/Sounds/Elemental/Water5.wav',
+    'Audio/Sounds/Elemental/Water10.wav',
 ]
 
 

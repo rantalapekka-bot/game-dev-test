@@ -188,14 +188,14 @@ the base before moon scaling, Act II-sized. It needs retuning for moons 7–9.
 | **Kullervo** (31–36) | **Wrath:** +2 attack whenever a *crafted* card damages him. Verses don't anger him. His Song of Origin at 3 fragments makes him **lay down his sword** (wrath ends, strength 0). | storm, stone | fire, water | 115 |
 | **Otso, the Bear** (46) | **Crushing Paw** breaks all of Hiillos's block, then hits. **Winter Sleep** (block 20, heal 10) is followed by **Waking Wrath** (30). | copper, fire | frost, storm | 120 |
 | **Hiisi's Hornet** (9, the Origin of Iron) | **Taint:** its sting poisons 1–2 iron cards in the deck. A tainted card deals half and hurts Hiillos for 3. | frost, copper | iron, stone | 90 |
-| **Märkähattu, the Wet-Hat** (14) | **Blind:** his next move is hidden ("?"). | storm, wolf | light, water | 105 |
+| **Märkähattu, the Wet-Hat** (14) | **Blind:** his next move is hidden ("?"). | storm, beast | light, water | 105 |
 | **The Master of Pohjola** (27) | **Parry:** the first damage card each round deals nothing. | iron, light | copper, frost | 115 |
 | **Kivutar of Kipuvuori** (45) | **Pain-stone:** every card after your second each round costs 2 vitality. | frost, water | copper, fire | 100 |
 
 Changes from the options draft:
 - The Hornet: copper and **frost** (a summer creature).
 - Kivutar: **frost** and water. Her copper cauldron boils pains, and cold stills them.
-- Where weaknesses fall: storm 2, copper 2, frost 2, and stone, fire, wolf, iron, light and water 1 each.
+- Where weaknesses fall: storm 2, copper 2, frost 2, and stone, fire, beast (called wolf before the v0.9 Act I playtest), iron, light and water 1 each.
 
 ### Kullervo, reframed (runos 31–36)
 

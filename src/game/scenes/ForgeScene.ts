@@ -162,7 +162,7 @@ export class ForgeScene extends Scene {
     ui.draw((g) => {
       g.image(assets.image(FOE_SPRITES[foe.id]!.face), 0, 0, 38, 38, 12, 314);
       g.text(`${foe.name}: ${foe.vitality} vitality`, 56, 314, { color: PAL.copper, shadow: PAL.void });
-      const weak = `${knowledgeText(foeKnowledge(foe, j.fragments, lore.beaten.includes(foe.id)))} Origin ${j.fragments}/${CAIRNS}. Hiillos: ${duel.vitality} vitality.`;
+      const weak = `${knowledgeText(foeKnowledge(foe, j.fragments, lore.beaten.includes(foe.id)))} Origin ${j.fragments}/${CAIRNS}. Hiillos: ${duel.startHp ?? duel.vitality}/${duel.vitality} vitality.`;
       g.text(weak, 56, 326, { color: PAL.dim, shadow: PAL.void, maxWidth: 300 });
     });
     if (ui.button('back', rect(364, 330, 100, 22), 'Back', { tooltip: 'Back to the village. The cards you crafted stay made.' })) {
@@ -177,7 +177,7 @@ export class ForgeScene extends Scene {
       const act = actOf(c.moon);
       let lines: string[] = [];
       let sung = false;
-      const reward = (outcome: 'won' | 'lost', sungIt = false): string[] => {
+      const reward = (outcome: 'won' | 'lost', sungIt: boolean, heroHp: number): string[] => {
         const foe = challengerOf(c).id;
         sung = sungIt;
         // What the moon's foes took for this duel comes back now: words a sorcerer bound, gear in the eagle's eyrie.
@@ -187,9 +187,9 @@ export class ForgeScene extends Scene {
           ...back.words.map((w) => `The bound word "${w}" comes back to you.`),
           ...back.gear.map((g) => `The eagle's eyrie gives back ${gearById(g).name}.`),
         ];
-        lines = [...finishMoon(c, outcome), ...returned];
+        lines = [...finishMoon(c, outcome, heroHp), ...returned];
         recordWords(c.words); // for Old Hilja's Tally: words learned in any campaign can be remembered
-        playLog.event('moon.result', { outcome, xp: c.hiillos.xp, home: { ...c.home }, sung });
+        playLog.event('moon.result', { outcome, xp: c.hiillos.xp, home: { ...c.home }, sung, heroHp, wounds: c.wounds });
         if (fallen(c)) return ['The campaign is lost. What you learned stays in the lore book.'];
         recordBeaten(foe);
         if (last) return [];

@@ -6,6 +6,7 @@ import { Terrain, type Land } from '../world/mapgen';
 import {
   addToPack,
   bonfireSpot,
+  byCampfire,
   collapse,
   doAction,
   drainAt,
@@ -910,13 +911,14 @@ export function tick(j: Journey, input: MoveInput, dt: number): ExploreEvent[] {
     }
   }
 
-  // Warmth: the ground drains it, wisps make it worse, the village and campfires give it back.
+  // Warmth: the ground drains it (less with a brand from a campfire: drainAt), wisps make it worse, the village and
+  // campfires give it back.
   const spot = bonfireSpot(j);
   // The bonfire warms all of Väinölä's ground, the village and its fields (the v0.8 playtest), not only its own tile.
   const v = j.map.village;
   const inVillage = Math.abs(j.pos.x - v.x) <= 1 && Math.abs(j.pos.y - v.y) <= 1;
   const home = j.bonfireLit && (inVillage || dist(j.at.x, j.at.y, spot.x, spot.y) < JOURNEY.bonfireRadius);
-  const byFire = j.map.sites.some((s) => s.kind === 'fire' && dist(j.at.x, j.at.y, s.pos.x + 0.5, s.pos.y + 0.5) < JOURNEY.fireRadius);
+  const byFire = byCampfire(j);
   // Each source warms only up to its cap, and never takes warmth away; a bite lowers every cap until the next rest.
   const warmUp = (rate: number, cap: number, source: 'home' | 'fire'): void => {
     if (j.warmth >= cap) return;
