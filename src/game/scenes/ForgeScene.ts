@@ -102,34 +102,39 @@ export class ForgeScene extends Scene {
     });
     const top = 86 + Math.ceil(tabs.length / 8) * 18 + 6;
     if (!tabs.includes(this.tab)) this.tab = tabs[0] ?? null;
-    recipes.filter((r) => recipeElement(r) === this.tab).forEach((recipe, i) => {
+    // Each row is as tall as its card text wraps (the human's Act II playtest: three-line texts ran into the next row).
+    const font = this.engine.gfx.font;
+    let y = top;
+    recipes.filter((r) => recipeElement(r) === this.tab).forEach((recipe) => {
       const card = cardById(recipe.card);
-      const y = top + i * 30;
       const count = this.c.crafted.filter((x) => x === recipe.card).length;
       const allowed = smithyAllows(recipe, c.buildings.smithy);
+      const text = allowed ? card.text : `Needs smithy level ${recipe.smithy}.`;
+      const rowY = y;
+      y += Math.max(30, 11 + font.metrics.blockHeight(font.wrap(text, 204).length) + 8);
       ui.draw((g) =>
         g.withAlpha(allowed ? 1 : 0.5, () => {
-          drawCardArt(g, assets, card.icon as ImageKey, 20, y);
-          g.text(`${card.name} (${card.cost} breath)${count ? ` x${count}` : ''}`, 50, y, { color: count ? PAL.gold : PAL.white, shadow: PAL.void });
-          g.text(allowed ? card.text : `Needs smithy level ${recipe.smithy}.`, 50, y + 11, { color: PAL.dim, shadow: PAL.void, maxWidth: 204 });
+          drawCardArt(g, assets, card.icon as ImageKey, 20, rowY);
+          g.text(`${card.name} (${card.cost} breath)${count ? ` x${count}` : ''}`, 50, rowY, { color: count ? PAL.gold : PAL.white, shadow: PAL.void });
+          g.text(text, 50, rowY + 11, { color: PAL.dim, shadow: PAL.void, maxWidth: 204 });
           let nx = 214;
           for (const r of RESOURCES) {
             const n = recipe.needs[r];
             if (!n) continue;
-            drawIcon(g, assets, r as IconKey, nx, y + 6, 12);
-            g.text(`${n}`, nx + 7, y + 1, { color: home[r] >= n ? PAL.white : PAL.red, shadow: PAL.void });
+            drawIcon(g, assets, r as IconKey, nx, rowY + 6, 12);
+            g.text(`${n}`, nx + 7, rowY + 1, { color: home[r] >= n ? PAL.white : PAL.red, shadow: PAL.void });
             nx += 22;
           }
         }),
       );
       const tip = full ? `Hiillos can carry ${gearSlots(c)} crafted cards. Take one apart to make room.` : `Craft ${card.name}.`;
-      if (ui.button(`craft:${recipe.card}`, rect(258, y - 1, 24, 16), '+', { disabled: !allowed || full || !canCraft(home, recipe), tooltip: tip })) {
+      if (ui.button(`craft:${recipe.card}`, rect(258, rowY - 1, 24, 16), '+', { disabled: !allowed || full || !canCraft(home, recipe), tooltip: tip })) {
         craft(home, recipe);
         this.c.crafted.push(recipe.card);
         playLog.event('craft', { card: recipe.card, left: { ...home } });
         this.sfx.gather();
       }
-      if (ui.button(`undo:${recipe.card}`, rect(284, y - 1, 22, 16), '-', { disabled: count === 0, tooltip: 'Take it apart again.' })) {
+      if (ui.button(`undo:${recipe.card}`, rect(284, rowY - 1, 22, 16), '-', { disabled: count === 0, tooltip: 'Take it apart again.' })) {
         this.uncraft(recipe.card);
         playLog.event('uncraft', { card: recipe.card, left: { ...home } });
         this.sfx.back();

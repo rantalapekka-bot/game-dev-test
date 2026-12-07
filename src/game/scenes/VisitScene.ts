@@ -88,7 +88,7 @@ export class VisitScene extends Scene {
     const tale = TALES[this.ending];
     if (tale) recordTale(tale);
     const who = { act1: 'vainamoinen', act3: 'ilmarinen' }[this.ending as string] ?? 'fire';
-    playLog.event('visit', { who, ending: this.ending, results: [...this.c.results], origin: [...this.c.origin] });
+    playLog.event('visit', { who, ending: this.ending, moon: this.c.moon, results: [...this.c.results], origin: [...this.c.origin] });
   }
 
   update(dt: number): void {

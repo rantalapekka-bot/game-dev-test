@@ -18,7 +18,7 @@ export default defineConfig({
   base: './',
   build: { target: 'es2022', sourcemap: true },
   define: { __BUILD__: JSON.stringify(buildId()) },
-  plugins: [playlogServer(process.cwd())],
+  plugins: [playlogServer(process.cwd(), buildId)],
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',

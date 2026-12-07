@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
 
@@ -11,7 +11,11 @@ export const PLAYLOG_ENDPOINT = '/__playlog';
 const SESSION = /^[A-Za-z0-9_-]{1,80}$/;
 const MAX_BODY = 1 << 20;
 
-export function playlogServer(root: string): Plugin {
+/**
+ * `buildId` is asked again for each new session: the page's own `__BUILD__` is fixed when the dev server starts, so a
+ * server left running across commits stamped old ids (the human's Act II session said a3da0a1 while playing 6ad2e39).
+ */
+export function playlogServer(root: string, buildId?: () => string): Plugin {
   return {
     name: 'playlog-server',
     apply: 'serve',
@@ -38,7 +42,10 @@ export function playlogServer(root: string): Plugin {
           }
           const dir = session.startsWith('auto') ? join(root, 'playtests', 'auto') : join(root, 'playtests');
           mkdirSync(dir, { recursive: true });
-          appendFileSync(join(dir, `${session}.jsonl`), Buffer.concat(chunks));
+          const file = join(dir, `${session}.jsonl`);
+          if (buildId && !existsSync(file)) appendFileSync(file, `${JSON.stringify({ t: 0, type: 'build', build: buildId() })}
+`);
+          appendFileSync(file, Buffer.concat(chunks));
           res.statusCode = 204;
           res.end();
         });

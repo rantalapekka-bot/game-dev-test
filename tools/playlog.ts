@@ -75,7 +75,7 @@ function oneLine(file: string): string {
   const moon = es.filter((e) => e.type === 'moon.end').at(-1);
   const last = es.at(-1)?.t ?? 0;
   const result = end ? `${end.outcome} vs ${end.challenger} (round ${end.round}, ${end.heroHp} hp left)` : moon ? 'moon ended, no duel' : 'unfinished';
-  return `${basename(file, '.jsonl')}  ${dur(last).padStart(7)}  build ${s?.build ?? '?'}  seed ${s?.seed ?? '?'}  ${result}`;
+  return `${basename(file, '.jsonl')}  ${dur(last).padStart(7)}  build ${es.find((e) => e.type === 'build')?.build ?? s?.build ?? '?'}  seed ${s?.seed ?? '?'}  ${result}`;
 }
 
 function report(file: string): void {
@@ -85,7 +85,7 @@ function report(file: string): void {
   const s = es.find((e) => e.type === 'session');
   const last = es.at(-1)?.t ?? 0;
   p(`Session ${basename(file, '.jsonl')}`);
-  p(`  build ${s?.build ?? '?'}, seed ${s?.seed ?? '?'}, length ${dur(last)} (${dur(awayTime(es))} with the window in the background)`);
+  p(`  build ${es.find((e) => e.type === 'build')?.build ?? s?.build ?? '?'}, seed ${s?.seed ?? '?'}, length ${dur(last)} (${dur(awayTime(es))} with the window in the background)`);
   if (s?.params && Object.keys(s.params).length) p(`  URL params: ${JSON.stringify(s.params)}`);
 
   const phase = { board: 0, village: 0, forge: 0, duel: 0 };
@@ -199,10 +199,10 @@ function report(file: string): void {
         break;
       case 'visit':
         p();
-        p(`VISIT: ${e.who} at the end of act ${e.act} (results ${e.results.join(', ')}; origin verses ${e.origin.length})`);
+        p(`VISIT: ${e.who}, the ${e.ending} ending (moon ${e.moon ?? '?'}; results ${e.results.join(', ')}; origin verses ${e.origin.length})`);
         break;
       case 'act.end':
-        p(`  act ${e.act} over`);
+        p(`  ${e.ending} over at moon ${e.moon}`);
         break;
       case 'chased':
         totals.chases++;
