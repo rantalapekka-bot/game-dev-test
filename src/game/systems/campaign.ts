@@ -1,12 +1,13 @@
 import { Rng } from '../../engine/rng';
-import { actPool, HERO, OLD_WORDS, RESOURCES, WORDS, challengerById, versesFromWords, type ChallengerDef, type Resource } from '../data/cards';
+import { actPool, FELL_WORDS, HERO, OLD_WORDS, RESOURCES, WORDS, challengerById, louhiChallenger, verseCard, versesFromWords, type ChallengerDef, type Resource } from '../data/cards';
 import { BUILDINGS, GROWTH, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
 import { GEAR_SLOTS, GEAR_TOP_SMITHY, gearById, type GearId, type GearLevel } from '../data/gear';
 import { HIILLOS_VERSES, type OriginVerse } from '../data/story';
 import type { TalkState } from '../data/talk';
 import type { DuelInput, HeroMods, Outcome } from './duel';
 import type { OwnedGear, WornGear } from './gear';
-import { emptyStock, JOURNEY, type MoonSetup, type Stock } from './journey';
+import { buildDeck, emptyStock, JOURNEY, newJourney, type Journey, type MoonSetup, type Stock } from './journey';
+import { REMEMBERED_VITALITY } from './remember';
 
 /**
  * The campaign: what lasts from moon to moon. The storehouse, the words known, Väinölä's buildings and Hiillos's
@@ -44,6 +45,10 @@ export interface Campaign {
   worn: WornGear;
   /** Steps of quests taken (`vipunen-found`, `vipunen-staff`), shared with each moon's journey. */
   quests: string[];
+  /** Old Hilja's remembrances given to this campaign at its start (systems/remember.ts). */
+  remembered: number;
+  /** The keepsake card that takes an Ember Strike's place in the starting deck, if remembered. */
+  keepsake: string | null;
 }
 
 /** Moons in an act. */
@@ -81,21 +86,41 @@ export function newCampaign(seed: string, firstChallenger?: string): Campaign {
     origin: [],
     gear: {},
     worn: { weapon: null, garment: null, charm: null },
+    remembered: 0,
+    keepsake: null,
   };
 }
 
-export const challengerOf = (c: Campaign): ChallengerDef => challengerById(c.challengers[(c.moon - 1) % c.challengers.length]!);
+/** The moon of the finale, after the three acts: the Last Night, then Louhi at the Sampo shore (act3.md §5). */
+export const FINALE_MOON = ACT_MOONS * 3 + 1;
+
+/** Is this the finale (no journey, Louhi's duel)? */
+export const finale = (c: Pick<Campaign, 'moon'>): boolean => c.moon >= FINALE_MOON;
+
+/** Has the campaign been won: Louhi faced and beaten? */
+export const campaignWon = (c: Pick<Campaign, 'moon'>): boolean => c.moon > FINALE_MOON;
+
+/** The challengers beaten in this campaign, in order: Louhi sends them all at the shore. */
+export const beatenThisRun = (c: Pick<Campaign, 'challengers' | 'results'>): string[] => c.challengers.filter((_, i) => c.results[i] === 'won');
+
+/** This moon's challenger; at the finale, Louhi with what was beaten. */
+export const challengerOf = (c: Campaign): ChallengerDef =>
+  finale(c) ? louhiChallenger(beatenThisRun(c)) : challengerById(c.challengers[(c.moon - 1) % c.challengers.length]!);
 
 /** Does this moon's duel end an act (and bring a visit)? */
 export const actEnds = (c: Campaign): boolean => c.moon % ACT_MOONS === 0;
 
-/** What this moon's journey starts with. */
-export function moonSetup(c: Campaign): MoonSetup {
+/**
+ * What this moon's journey starts with. `legendsFound`: the legendary words found in any campaign (the lore book), so a
+ * carving prefers one never found.
+ */
+export function moonSetup(c: Campaign, legendsFound: readonly string[] = []): MoonSetup {
+  const act = actOf(Math.min(c.moon, ACT_MOONS * 3));
   return {
     moon: c.moon,
     home: c.home,
     words: c.words,
-    packBonus: c.buildings.skis >= 2 ? 3 : 0,
+    packBonus: (c.buildings.skis >= 2 ? 3 : 0) + (c.buildings.skis >= 3 ? 3 : 0),
     skis: c.buildings.skis >= 1,
     lookout: c.buildings.lookout,
     origin: c.origin,
@@ -103,6 +128,8 @@ export function moonSetup(c: Campaign): MoonSetup {
     gear: c.gear,
     worn: c.worn,
     wins: c.results.filter((r) => r === 'won').length,
+    actWins: c.results.slice((act - 1) * ACT_MOONS).filter((r) => r === 'won').length,
+    legendsFound: [...legendsFound],
     last: c.results.at(-1) === 'ongoing' ? undefined : (c.results.at(-1) as 'won' | 'lost' | undefined),
   };
 }
@@ -113,6 +140,9 @@ export function firstTime(c: Campaign, hint: string): boolean {
   c.hintsSeen.push(hint);
   return true;
 }
+
+/** Crafted cards Hiillos can carry into a duel. */
+export const gearSlots = (c: Pick<Campaign, 'buildings'>): number => GROWTH.gearSlots + (c.buildings.smithy >= 3 ? 2 : 0);
 
 /** Is this the last moon in this build? */
 export const lastMoon = (c: Campaign): boolean => c.moon >= GROWTH.moonsInBuild;
@@ -128,6 +158,8 @@ export function nextLevel(c: Campaign, id: BuildingId): { level: number; cost: C
   const b = buildingById(id);
   const level = c.buildings[id];
   const next = b.levels[level];
+  // The copper levels wait for Act III, where the ore is (the human: "tier 3 buildings in act 3 maybe?").
+  if (next?.cost.copper && actOf(Math.min(c.moon, ACT_MOONS * 3)) < 3) return null;
   return next ? { level: level + 1, cost: next.cost, text: next.text } : null;
 }
 
@@ -200,7 +232,7 @@ export function vitality(c: Campaign): number {
   const h = c.hiillos;
   const verses = originVerses(c).reduce((sum, v) => sum + (v.vitality ?? 0), 0);
   const gear = wornLevels(c).reduce((sum, l) => sum + (l.vitality ?? 0), 0);
-  return HERO.vitality + verses + gear + (h.talents.includes('tough-hide') ? 10 : 0) + (c.buildings.sauna >= 1 ? GROWTH.saunaVitality : 0);
+  return HERO.vitality + verses + gear + (h.talents.includes('tough-hide') ? 10 : 0) + (c.buildings.sauna >= 1 ? GROWTH.saunaVitality : 0) + (c.buildings.sauna >= 3 ? GROWTH.saunaVitality : 0) + (c.remembered >= 1 ? REMEMBERED_VITALITY : 0);
 }
 
 /** What forging the staff that wakes Antero Vipunen costs at the smithy (the human's quest, after the eighth playtest). */
@@ -239,6 +271,17 @@ export const longNightFragments = (c: Pick<Campaign, 'words' | 'quests'>): numbe
 
 /** The ending of song can be sung at the shore: the whole Origin of the Long Night and all three shards (act3.md §5). */
 export const songOpen = (c: Pick<Campaign, 'words' | 'quests'>): boolean => longNightFragments(c) === 3 && shardsFound(c.quests) === 3;
+
+/**
+ * The Last Night (the human's choice): the village and the workshop once more, with only what is in the storehouse, and no
+ * journey. The village and workshop scenes take a journey, so this is one that is never walked: the Song of Origin
+ * against Louhi is the Origin of the Long Night.
+ */
+export function lastNight(c: Campaign): Journey {
+  const { journey } = newJourney(c.seed, 'louhi', moonSetup(c));
+  journey.fragments = longNightFragments(c);
+  return journey;
+}
 
 /** What the villagers know when talked to (data/talk.ts). Lines already heard are kept in `hintsSeen` as `talk:<id>`. */
 export function talkState(c: Campaign): TalkState {
@@ -350,8 +393,27 @@ export function scaledChallenger(def: ChallengerDef, moon: number): ChallengerDe
   };
 }
 
+/**
+ * Hiillos's deck for this moon's duel: the journey's deck (journey.ts `buildDeck`) with the verses a legendary word
+ * makes stronger, a remembered keepsake in place of one Strike, and at the shore the True Origin if it can be sung.
+ */
+export function campaignDeck(c: Campaign, words: string[], fragments: number): string[] {
+  const deck = buildDeck(c.crafted, words, fragments).map((id) => verseCard(id, words));
+  const strike = deck.indexOf('strike');
+  if (c.keepsake && strike >= 0) deck[strike] = c.keepsake;
+  if (finale(c) && songOpen(c)) deck.push('true-origin');
+  return deck;
+}
+
 export function duelInput(c: Campaign, deck: string[], fragments: number): DuelInput {
-  return { challenger: scaledChallenger(challengerOf(c), c.moon), deck, vitality: vitality(c), fragments, mods: heroMods(c) };
+  return {
+    challenger: scaledChallenger(challengerOf(c), c.moon),
+    deck,
+    vitality: vitality(c),
+    fragments,
+    mods: heroMods(c),
+    frostMastered: c.words.includes(FELL_WORDS[0]!),
+  };
 }
 
 /**

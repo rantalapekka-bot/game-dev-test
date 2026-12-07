@@ -8,6 +8,7 @@ import { BRANCHES, BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId } f
 import { SPEAKERS } from '../data/story';
 import { VILLAGER_IDS, hasNews, talk, type VillagerId } from '../data/talk';
 import { lore, unread } from '../lore';
+import { drawStockRow } from './stockRow';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
 import { Sfx } from '../sfx';
@@ -32,6 +33,7 @@ import {
   type Cost,
   VIPUNEN_STAFF,
   actOf,
+  finale,
 } from '../systems/campaign';
 import type { Journey } from '../systems/journey';
 import { ARRIVE, ENTRANCE, isPerson, isVillager, PLACES, placeById, VIEW, VillageView, type PlaceId } from '../villageView';
@@ -148,13 +150,7 @@ export class VillageScene extends Scene {
 
     // The storehouse, along the top.
     const shown = resourcesShown(actOf(c.moon), c.home);
-    ui.draw((g) =>
-      shown.forEach((r, i) => {
-        const cx = 372 + i * (shown.length > 4 ? 53 : 66);
-        drawIcon(g, assets, r as IconKey, cx, 13);
-        g.text(`${c.home[r]} ${r}`, cx + 11, 8, { color: c.home[r] > 0 ? PAL.white : PAL.dim, shadow: PAL.void });
-      }),
-    );
+    ui.draw((g) => drawStockRow(g, assets, shown, c.home, 362, 8, 272));
     if (pointInRect(input.mouseX, input.mouseY, rect(362, 2, 270, 20)))
       ui.tooltip("The storehouse. What isn't spent stays here for the next moon. Cards are crafted for this moon's duel only.", 'storehouse', 0.2);
 
@@ -477,7 +473,7 @@ export class VillageScene extends Scene {
 
   render(g: Gfx): void {
     drawNightSky(g, g.height, this.time, `village:${this.c.seed}`);
-    g.text(`Väinölä, the end of moon ${this.c.moon}`, 12, 8, { color: PAL.gold, shadow: PAL.void });
+    g.text(finale(this.c) ? 'Väinölä, the Last Night' : `Väinölä, the end of moon ${this.c.moon}`, 12, 8, { color: PAL.gold, shadow: PAL.void });
     const busy = this.open || this.speech;
     this.view.render(g, this.engine.assets, VX, VY, this.c.buildings, this.you, busy ? null : this.hover, busy ? new Set() : this.marks());
   }

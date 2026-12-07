@@ -10,9 +10,11 @@ export interface Settings {
   sfx: number;
   /** Everything silent, whatever the volumes (the M key). */
   muted: boolean;
+  /** Old Hilja's Tally gives its remembrances to new campaigns (the human asked for a way to play without them). */
+  remembrances: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { music: 0.6, sfx: 0.8, muted: false };
+export const DEFAULT_SETTINGS: Settings = { music: 0.6, sfx: 0.8, muted: false, remembrances: true };
 export const VOLUME_STEP = 0.2;
 /** The master volume when not muted. */
 const MASTER = 0.8;
@@ -29,6 +31,7 @@ export function loadSettings(slot = settingsSlot()): Settings {
     music: vol(s?.music, DEFAULT_SETTINGS.music),
     sfx: vol(s?.sfx, DEFAULT_SETTINGS.sfx),
     muted: typeof s?.muted === 'boolean' ? s.muted : DEFAULT_SETTINGS.muted,
+    remembrances: typeof s?.remembrances === 'boolean' ? s.remembrances : DEFAULT_SETTINGS.remembrances,
   };
 }
 

@@ -306,10 +306,18 @@ That's a strong visual reward in a game about bringing back the light.
 - **Length:** at about 6 to 10 minutes a moon, a campaign takes **about 60 to 90 minutes**. The game **autosaves every day**,
   so a campaign can be played across several sittings.
   - **OPEN:** keep 9 moons, or cut to 7 if playtests show the campaign drags? *Recommendation: keep 9 for now and judge in playtests.*
-- **Win:** win the 9th contest, which unlocks the ending of steel or the ending of song.
-- **Lose:** hope reaches 0.
-- **Between campaigns, only lore carries over.** Origins and lore you've learned stay in a **codex** as text you can read.
-  There are no mechanical bonuses, at least for now.
+- **Win (v0.9):** after the 9th moon, Ilmarinen's confession, then the Last Night (the village and the workshop, no
+  journey), then Louhi at the Sampo shore. Beating her gives the ending of steel. Playing the True Origin in her second
+  phase gives the ending of song; it's in the deck only with the whole Origin of the Long Night (the word Deep, the
+  confession, the old forge) and all three Sampo shards. See act3.md §5.
+- **Lose:** a lost duel ends the campaign (hope was skipped, the human's call while planning v0.8).
+- **Between campaigns:** the lore book keeps what was found. **Old Hilja's Tally** (v0.9, design B, with an opt-out in the
+  settings) counts everything in it once. At 8, 18, 30, 45 and 65 she remembers one more thing for every new campaign:
+  +5 vitality, a starting bundle, a keepsake card, a remembered ember verse, a remembered word (systems/remember.ts).
+- **Lands (v0.9):** each act has its own: the forest, Tuonela's black river, the Fells of Pohjola. The dark starts over
+  in each, and draws back with the wins in that act. Copper ore (the fifth resource) is found only on the fells; the
+  buildings' third levels cost it and open in Act III.
+- **Threats (v0.9):** beasts fear fire, spirits want something else. See threats.md.
 
 ## Fun checklist (to check at each playtest)
 - [ ] Does every moon have a clear goal and a meaningful risk?

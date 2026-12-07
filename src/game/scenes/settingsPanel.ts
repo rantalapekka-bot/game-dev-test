@@ -5,7 +5,7 @@ import { playLog } from '../playlog';
 import { changeSettings, settings, stepVolume, type Settings } from '../settings';
 
 /** The settings panel's size. */
-export const SETTINGS_PANEL = { w: 220, h: 104 };
+export const SETTINGS_PANEL = { w: 220, h: 128 };
 
 /** Music and sound volumes, and mute. Shown on the title screen and when the game is paused. */
 export function updateSettingsPanel(engine: Engine, x: number, y: number): void {
@@ -28,6 +28,13 @@ export function updateSettingsPanel(engine: Engine, x: number, y: number): void 
   row('sfx', 'Sounds', y + 44);
   if (ui.button('mute', rect(x + 12, y + 72, SETTINGS_PANEL.w - 24, 20), settings.muted ? 'Sound is off: turn on [M]' : 'Mute everything [M]'))
     change({ muted: !settings.muted });
+  // Old Hilja's Tally (data/remember.ts): new campaigns start with what earlier ones found, unless turned off.
+  if (
+    ui.button('remember', rect(x + 12, y + 98, SETTINGS_PANEL.w - 24, 20), settings.remembrances ? 'Remembrances: on' : 'Remembrances: off', {
+      tooltip: "Old Hilja's Tally: what earlier campaigns found makes new ones a little stronger. Turn off to play without it. Applies to new campaigns.",
+    })
+  )
+    change({ remembrances: !settings.remembrances });
 }
 
 /** The M key mutes everything from any screen, with a short notice. Install once with `engine.overlay`. */

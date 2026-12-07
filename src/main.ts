@@ -41,6 +41,7 @@ const { input } = engine;
 input.bind('confirm', 'Enter', 'Space');
 input.bind('next', 'Enter');
 input.bind('cancel', 'Escape');
+input.bind('offer', 'KeyQ');
 input.bind('endDay', 'KeyE');
 input.bind('interact', 'KeyE', 'Space');
 input.bind('rest', 'KeyR');

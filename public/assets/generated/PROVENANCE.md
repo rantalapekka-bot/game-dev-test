@@ -14,3 +14,14 @@ Re-run the script to rebuild these files; it is deterministic.
 | pike.png | The Pike's Mother, 2 frames side view | Drawn from scratch by the script, using colours from the pack's Palette.png |
 | pike-face.png | Pike portrait | Drawn from scratch by the script, framed like the pack's facesets |
 | elder-hut.png | Old Hilja's hut in the village | Derived from `ninja-adventure/Backgrounds/Tilesets/TilesetHouse.png` (CC0): the thatched house's roof joined to its door gable, without the window gable between |
+| kullervo.png, kullervo-face.png | Kullervo, 4 frames facing left, and his portrait | Derived from `ninja-adventure/Actor/Character/Villager2/` (CC0): skin recoloured; `ninja-adventure/Items/WeaponCharacter/Sword2/Sprite.png` (CC0) added in his hand |
+| otso.png | Otso the bear, 2 frames side view | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| otso-face.png | Bear portrait | Derived from `ninja-adventure/Actor/Monster/Bear/Faceset.png` (CC0): recoloured brown |
+| hornet.png, hornet-face.png | Hiisi's hornet, 2 frames side view, and its portrait (the whole hornet) | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| markahattu.png, markahattu-face.png | Märkähattu, 4 frames facing left, and his portrait | Derived from `ninja-adventure/Actor/Character/Samurai/` (CC0): hat and coat recoloured, wet sheen and drips added; `ninja-adventure/Items/WeaponCharacter/Stick/Sprite.png` (CC0) added as his herding stick |
+| pohjola-master.png, pohjola-master-face.png | The Master of Pohjola, 4 frames facing left, and his portrait | Derived from `ninja-adventure/Actor/Character/Sultan/` (CC0): hat recoloured as fur, robe and gem recoloured; `ninja-adventure/Items/WeaponCharacter/BigSword/Sprite.png` (CC0) added in his hand |
+| kivutar.png, kivutar-face.png | Kivutar, 4 frames facing left with her cauldron, and her portrait | Derived from `ninja-adventure/Actor/Character/SorcererBlack/` (CC0): recoloured pale; the copper cauldron and its steam drawn from scratch |
+| louhi.png | Louhi, 2 frames facing left | The head of `ninja-adventure/Actor/Character/OldWoman/SpriteSheet.png` (CC0), recoloured, on a long fur robe drawn from scratch, with `ninja-adventure/Items/WeaponCharacter/Stick/Sprite.png` (CC0) |
+| louhi-face.png | Louhi's portrait | Derived from `ninja-adventure/Actor/Character/OldWoman/Faceset.png` (CC0): recoloured, eyes opened, a gap-toothed grin drawn in |
+| louhi-eagle.png, louhi-eagle-face.png | Louhi as the giant eagle, 2 frames side view, and its portrait | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| ilmarinen-face.png | Ilmarinen's portrait | Derived from `ninja-adventure/Actor/Character/Monk/Faceset.png` (CC0): hood and robe recoloured as leather, hair and beard greyed, soot added |

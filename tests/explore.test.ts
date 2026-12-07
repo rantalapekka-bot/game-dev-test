@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { THREATS, tick, waveTorch, type ExploreEvent } from '../src/game/systems/explore';
-import { DRAIN, endDay, JOURNEY, newJourney, routeTo, SPEED, startAction, type Journey } from '../src/game/systems/journey';
+import { canOffer, offer, offerTarget, THREATS, tick, waveTorch, type ExploreEvent, type Threat } from '../src/game/systems/explore';
+import { DRAIN, emptyStock, endDay, JOURNEY, newJourney, routeTo, SPEED, startAction, type Journey, type MoonSetup } from '../src/game/systems/journey';
 import { MAP_SIZE, NODES, Terrain } from '../src/game/world/mapgen';
 import { standOn, standOnNode } from './helpers';
 
@@ -173,7 +173,7 @@ describe('explore', () => {
     j.threats.push({ kind: 'wolf', x: home.x, y: home.y, home, state: 'chase', timer: 0, tx: home.x, ty: home.y });
     j.threats.push({ kind: 'wolf', x: far.x, y: far.y, home: far, state: 'roam', timer: 0, tx: far.x, ty: far.y });
     const w = j.warmth;
-    expect(waveTorch(j)).toEqual([{ type: 'wave', scared: 1, doused: 0 }]);
+    expect(waveTorch(j)).toEqual([{ type: 'wave', scared: 1, ignored: 0 }]);
     expect(j.warmth).toBe(w - JOURNEY.torchCost);
 
     expect(waveTorch(j)).toEqual([]); // cooling down
@@ -237,27 +237,43 @@ describe('explore', () => {
     expect(run(j, 1).some((e) => e.type === 'wispTouch')).toBe(false);
   });
 
-  it('a wisp pulls you in and goes out on touch', () => {
+  it('a wisp pulls a walker in, and goes out on touch', () => {
     const j = quiet('wisp');
     standOn(j, Terrain.Snow);
     const home = { x: j.at.x + 1.5, y: j.at.y };
     j.threats.push({ kind: 'wisp', x: home.x, y: home.y, home, state: 'roam', timer: 0, tx: home.x, ty: home.y });
+    // Walking across (not towards it), the apprentice drifts towards the wisp.
     const x0 = j.at.x;
-    const events = run(j, 4);
-    expect(events.some((e) => e.type === 'wispTouch')).toBe(true);
+    run(j, 0.3, { x: 0, y: 1 });
     expect(j.at.x).toBeGreaterThan(x0);
+    const events = run(j, 4, { x: 1, y: 0 });
+    expect(events.some((e) => e.type === 'wispTouch')).toBe(true);
     expect(j.threats[0]!.state).toBe('out');
   });
 
-  it('the torch puts a wisp out until morning', () => {
-    // The v0.7 playtest: "wisps can't really be dodged". The human chose the torch as the counter.
+  it('standing still (or working) makes a wisp lose you; it ignores you for a while (the human, 2026-12-07)', () => {
+    const j = quiet('still');
+    standOn(j, Terrain.Snow);
+    const home = { x: j.at.x + 2, y: j.at.y };
+    j.threats.push({ kind: 'wisp', x: home.x, y: home.y, home, state: 'roam', timer: 0, tx: home.x, ty: home.y });
+    const x0 = j.at.x;
+    const events = run(j, 2);
+    expect(events.some((e) => e.type === 'wispLost')).toBe(true);
+    expect(events.some((e) => e.type === 'wispTouch')).toBe(false);
+    expect(j.at.x).toBe(x0); // no pull on someone standing still
+    expect(j.threats[0]!.state).toBe('flee');
+    expect(run(j, THREATS.wisp.ignore - 3).some((e) => e.type === 'wispTouch')).toBe(false);
+  });
+
+  it('the torch means nothing to a spirit: a wisp stays lit', () => {
     const j = quiet('douse');
     standOn(j, Terrain.Snow);
     const home = { x: j.at.x + 1.5, y: j.at.y };
     j.threats.push({ kind: 'wisp', x: home.x, y: home.y, home, state: 'roam', timer: 0, tx: home.x, ty: home.y });
-    expect(waveTorch(j)).toEqual([{ type: 'wave', scared: 0, doused: 1 }]);
-    expect(j.threats[0]!.state).toBe('out');
-    expect(run(j, 4).some((e) => e.type === 'wispTouch')).toBe(false);
+    const w = j.warmth;
+    expect(waveTorch(j)).toEqual([{ type: 'wave', scared: 0, ignored: 1 }]);
+    expect(j.threats[0]!.state).toBe('roam');
+    expect(j.warmth).toBe(w - JOURNEY.torchCost);
   });
 
   it('threats are back home the next morning', () => {
@@ -271,5 +287,199 @@ describe('explore', () => {
     expect(j.day).toBe(2);
     expect(t.x).toBe(t.home.x);
     expect(t.state).toBe('roam');
+  });
+});
+
+/** A moon of a later act, standing alone (no campaign). */
+function journeyAt(seed: string, moon: number, threats = false): Journey {
+  const setup: MoonSetup = { moon, home: emptyStock(), words: [], packBonus: 0, skis: false, lookout: 0, origin: [], quests: [] };
+  const { journey: j } = newJourney(seed, undefined, setup);
+  if (!threats) j.threats = [];
+  return j;
+}
+
+/** Clear a 9x9 patch of one ground (no sites) around (6, 6), far from home, and stand in its middle. */
+function clearing(j: Journey, t: Terrain): void {
+  const c = { x: 6, y: 6 };
+  for (let y = c.y - 4; y <= c.y + 4; y++) for (let x = c.x - 4; x <= c.x + 4; x++) j.map.terrain.set(x, y, t);
+  j.map.sites = j.map.sites.filter((s) => Math.abs(s.pos.x - c.x) > 6 || Math.abs(s.pos.y - c.y) > 6);
+  j.pos = { ...c };
+  j.at = { x: c.x + 0.5, y: c.y + 0.5 };
+  j.fog.reveal(c.x, c.y, 4);
+}
+
+const threat = (kind: Threat['kind'], x: number, y: number, state: Threat['state'] = 'roam', tx = x, ty = y): Threat => ({ kind, x, y, home: { x, y }, state, timer: 0, tx, ty });
+
+describe('threats of each land', () => {
+  it('each land has its own threats: wolves and wisps, then the näkki by the river, then the eagle and the bear', () => {
+    const kinds = (j: Journey) => new Set(j.threats.map((t) => t.kind));
+    expect([...kinds(journeyAt('lands', 1, true))].sort()).toEqual(['wisp', 'wolf']);
+    expect(kinds(journeyAt('lands', 4, true)).has('nakki')).toBe(true);
+    expect([...kinds(journeyAt('lands', 7, true))].sort()).toEqual(['bear', 'eagle']);
+    // The näkki lives under a lake, by a shore.
+    const r = journeyAt('lands', 4, true);
+    for (const t of r.threats.filter((x) => x.kind === 'nakki')) expect(r.map.terrain.get(Math.floor(t.x), Math.floor(t.y))).toBe(Terrain.Lake);
+  });
+
+  it("the eagle's shadow snatches what the pack holds most of, on open ground", () => {
+    const j = journeyAt('eagle', 7);
+    clearing(j, Terrain.Snow);
+    j.pack.copper = 2;
+    j.pack.wood = 1;
+    j.threats.push(threat('eagle', j.at.x - 0.5, j.at.y, 'roam', j.at.x + 10, j.at.y));
+    const events = run(j, 0.2);
+    expect(events).toContainEqual({ type: 'snatch', item: 'copper', warmth: 0 });
+    expect(j.pack.copper).toBe(1);
+    expect(j.threats[0]!.state).toBe('flee'); // it climbs, and can't strike again at once
+    expect(run(j, 1).some((e) => e.type === 'snatch')).toBe(false);
+  });
+
+  it('with an empty pack, the shadow takes warmth instead', () => {
+    const j = journeyAt('eagle-empty', 7);
+    clearing(j, Terrain.Hill);
+    j.threats.push(threat('eagle', j.at.x - 0.5, j.at.y, 'roam', j.at.x + 10, j.at.y));
+    const w = j.warmth;
+    const events = run(j, 0.1);
+    expect(events).toContainEqual({ type: 'snatch', item: null, warmth: THREATS.eagle.warmth });
+    expect(j.warmth).toBeLessThan(w - THREATS.eagle.warmth + 1);
+  });
+
+  it('under the trees, or with Otso\'s blessing, the eagle passes over', () => {
+    const j = journeyAt('eagle-cover', 7);
+    clearing(j, Terrain.Forest);
+    j.pack.wood = 3;
+    j.threats.push(threat('eagle', j.at.x - 1, j.at.y, 'roam', j.at.x + 10, j.at.y));
+    expect(run(j, 2).some((e) => e.type === 'snatch')).toBe(false);
+    const k = journeyAt('eagle-blessed', 7);
+    clearing(k, Terrain.Snow);
+    k.pack.wood = 3;
+    k.blessed = true;
+    k.threats.push(threat('eagle', k.at.x - 1, k.at.y, 'roam', k.at.x + 10, k.at.y));
+    expect(run(k, 2).some((e) => e.type === 'snatch')).toBe(false);
+    expect(k.pack.wood).toBe(3);
+  });
+
+  it('each pass of the eagle is announced, and runs close by the apprentice', () => {
+    const j = journeyAt('eagle-pass', 7);
+    clearing(j, Terrain.Snow);
+    const e = threat('eagle', 0, 0, 'out');
+    j.threats.push(e);
+    run(j, STEP);
+    expect(e.state).toBe('roam');
+    // The distance from the apprentice to the pass's line is small.
+    const dx = e.tx - e.x;
+    const dy = e.ty - e.y;
+    const off = Math.abs(dx * (j.at.y - e.y) - dy * (j.at.x - e.x)) / Math.hypot(dx, dy);
+    expect(off).toBeLessThan(3);
+    expect(run(j, 10).some((x) => x.type === 'eagle')).toBe(true);
+  });
+
+  it('the näkki rises with ripples, then grabs the shore: warmth, and a fish taken back', () => {
+    const j = journeyAt('nakki', 4);
+    clearing(j, Terrain.Snow);
+    const lake = { x: j.pos.x + 1, y: j.pos.y };
+    j.map.terrain.set(lake.x, lake.y, Terrain.Lake);
+    j.pack.food = 2;
+    j.threats.push(threat('nakki', lake.x + 0.5, lake.y + 0.5));
+    const first = run(j, 0.1);
+    expect(first).toContainEqual({ type: 'ripple', pos: lake });
+    const w = j.warmth;
+    const events = run(j, THREATS.nakki.rise);
+    expect(events).toContainEqual({ type: 'grab', food: true });
+    expect(j.pack.food).toBe(1);
+    expect(j.warmth).toBeLessThan(w - THREATS.nakki.grab + 1);
+  });
+
+  it('stepping back from the shore before the grab dodges it', () => {
+    const j = journeyAt('nakki-dodge', 4);
+    clearing(j, Terrain.Snow);
+    const lake = { x: j.pos.x + 1, y: j.pos.y };
+    j.map.terrain.set(lake.x, lake.y, Terrain.Lake);
+    j.threats.push(threat('nakki', lake.x + 0.5, lake.y + 0.5));
+    run(j, 0.1);
+    expect(j.threats[0]!.state).toBe('rise');
+    run(j, 1, { x: -1, y: 0 }); // two tiles inland
+    expect(run(j, THREATS.nakki.rise).some((e) => e.type === 'grab')).toBe(false);
+  });
+
+  it('the torch means nothing to the näkki; iron sinks it for the day, and its lake gives a fish more', () => {
+    const j = journeyAt('nakki-iron', 4);
+    clearing(j, Terrain.Snow);
+    const lake = { x: j.pos.x + 1, y: j.pos.y };
+    j.map.terrain.set(lake.x, lake.y, Terrain.Lake);
+    const n = threat('nakki', lake.x + 0.5, lake.y + 0.5);
+    j.threats.push(n);
+    expect(waveTorch(j)).toContainEqual({ type: 'wave', scared: 0, ignored: 1 });
+    expect(canOffer(j)).toBe(false); // no iron
+    expect(offerTarget(j)).toMatchObject({ item: 'iron', has: false });
+    j.pack.iron = 1;
+    expect(offer(j)).toEqual([{ type: 'offer', kind: 'nakki', item: 'iron' }]);
+    expect(j.pack.iron).toBe(0);
+    expect(n.state).toBe('out');
+    expect(run(j, 20).some((e) => e.type === 'ripple')).toBe(false);
+    j.map.fishing.add(j.pos.y * j.map.width + j.pos.x);
+    j.busy = null;
+    startAction(j, 'fish');
+    run(j, 3.1);
+    expect(j.pack.food).toBe(3);
+  });
+
+  it('Otso wakes when you come close, rears, then charges and mauls', () => {
+    const j = journeyAt('bear', 7);
+    clearing(j, Terrain.Snow);
+    j.threats.push(threat('bear', j.at.x + 1.2, j.at.y, 'sleep'));
+    const w = j.warmth;
+    const events = run(j, 4);
+    expect(events.some((e) => e.type === 'bearWake')).toBe(true);
+    expect(events.some((e) => e.type === 'maul')).toBe(true);
+    expect(j.warmth).toBeLessThan(w - THREATS.bear.maul + 1);
+  });
+
+  it('Otso smells honey in the pack from further away', () => {
+    const j = journeyAt('bear-honey', 7);
+    clearing(j, Terrain.Snow);
+    j.threats.push(threat('bear', j.at.x + 2.5, j.at.y, 'sleep'));
+    expect(run(j, 0.1).some((e) => e.type === 'bearWake')).toBe(false);
+    j.pack.honey = 1;
+    expect(run(j, 0.1).some((e) => e.type === 'bearWake')).toBe(true);
+  });
+
+  it('the bear is a beast: the torch sends it back to its lair', () => {
+    const j = journeyAt('bear-torch', 7);
+    clearing(j, Terrain.Snow);
+    const b = threat('bear', j.at.x + 1.5, j.at.y, 'chase');
+    j.threats.push(b);
+    expect(waveTorch(j)).toContainEqual({ type: 'wave', scared: 1, ignored: 0 });
+    expect(b.state).toBe('roam');
+  });
+
+  it("honey for the bear brings Otso's blessing; food for a wolf sends it off", () => {
+    const j = journeyAt('bear-gift', 7);
+    clearing(j, Terrain.Snow);
+    const b = threat('bear', j.at.x + 2, j.at.y, 'sleep');
+    j.threats.push(b);
+    j.pack.honey = 1;
+    expect(offer(j)).toEqual([{ type: 'offer', kind: 'bear', item: 'honey' }]);
+    expect(j.blessed).toBe(true);
+    expect(b.state).toBe('out');
+    expect(run(j, 3).some((e) => e.type === 'bearWake' || e.type === 'maul')).toBe(false);
+    const k = quiet('wolf-food');
+    standOn(k, Terrain.Snow);
+    const wolf = threat('wolf', k.at.x + 1, k.at.y, 'chase');
+    k.threats.push(wolf);
+    k.pack.food = 1;
+    expect(offer(k)).toEqual([{ type: 'offer', kind: 'wolf', item: 'food' }]);
+    expect(wolf.state).toBe('flee');
+  });
+
+  it('a new morning ends the blessings, and puts the eagle back up high and the bear to sleep', () => {
+    const j = journeyAt('morning', 7, true);
+    j.blessed = true;
+    j.lakeBlessed.add(5);
+    for (const t of j.threats) t.state = 'chase';
+    endDay(j, 'home');
+    expect(j.blessed).toBe(false);
+    expect(j.lakeBlessed.size).toBe(0);
+    for (const t of j.threats) expect(t.state).toBe(t.kind === 'bear' ? 'sleep' : 'out');
   });
 });

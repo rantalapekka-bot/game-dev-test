@@ -29,6 +29,9 @@ export const BUILDINGS: BuildingDef[] = [
     levels: [
       { cost: {}, text: 'Makes torches, shields, spears and wards.' },
       { cost: { iron: 4, wood: 3 }, text: 'A bigger forge: Forged Axe and Iron Shield, and fire cards deal 2 more.' },
+      // Level 3 of every building needs copper ore, found only on the fells (the human, after the eighth playtest: "Like
+      // tier 3 buildings in act 3 maybe?"). The four are AI drafts.
+      { cost: { copper: 4, iron: 2, wood: 2 }, text: "Ilmarinen's way with copper: Hiillos carries 2 more crafted cards into a duel." },
     ],
   },
   {
@@ -38,6 +41,7 @@ export const BUILDINGS: BuildingDef[] = [
     levels: [
       { cost: { wood: 4 }, text: 'Hiillos steams before every duel: +5 vitality.' },
       { cost: { wood: 5, iron: 2 }, text: '+1 breath on the first round of each duel.' },
+      { cost: { copper: 2, wood: 5 }, text: 'Copper-bound stones hold the heat: +5 more vitality.' },
     ],
   },
   {
@@ -47,6 +51,7 @@ export const BUILDINGS: BuildingDef[] = [
     levels: [
       { cost: { wood: 3 }, text: 'Skis: walk 30% faster on open snow and fields.' },
       { cost: { wood: 4, iron: 2 }, text: 'A sledge: carry 3 more.' },
+      { cost: { copper: 2, wood: 3, food: 2 }, text: 'A reindeer for the sledge: carry 3 more again.' },
     ],
   },
   {
@@ -56,6 +61,7 @@ export const BUILDINGS: BuildingDef[] = [
     levels: [
       { cost: { wood: 3, iron: 1 }, text: 'Each moon, see the land around the village.' },
       { cost: { wood: 4, iron: 2 }, text: 'Each moon, runestones and groves show through the dark.' },
+      { cost: { copper: 3, wood: 3 }, text: 'A copper mirror on the cairn: each moon, see twice as far around home.' },
     ],
   },
 ];
@@ -128,8 +134,8 @@ export const GROWTH = {
    * still"; strong decks won with 40+ of 55 vitality left), their attacks too. */
   moonScale: 0.3,
   moonHit: 0.05,
-  /** Crafted cards Hiillos can take into a duel (verses and the origin song don't count). */
+  /** Crafted cards Hiillos can take into a duel (verses and the origin song don't count); the smithy's level 3 adds 2. */
   gearSlots: 8,
-  /** Moons playable in this build: Acts I and II. */
-  moonsInBuild: 6,
+  /** Moons with a journey: three acts of three. Louhi's duel comes after them, on the Last Night (act3.md §5). */
+  moonsInBuild: 9,
 };

@@ -135,17 +135,17 @@ function incomingAmount(moveId: string): number {
 }
 
 describe("what is known of a challenger's weaknesses", () => {
-  const frost = challengerById('pakkanen'); // weak to fire and light, resists iron and frost
+  const frost = challengerById('pakkanen'); // weak to fire and light, resists iron and water
   const wolves = challengerById('wolves'); // weak to fire and wolf, resists nothing
   it('its origin tells them one step at a time', () => {
     expect(knowledgeText(foeKnowledge(frost, 0, false))).toBe('Weak to ?. Resists ?.');
     expect(knowledgeText(foeKnowledge(frost, 1, false))).toBe('Weak to fire, ?. Resists ?.');
     expect(knowledgeText(foeKnowledge(frost, 2, false))).toBe('Weak to fire and light. Resists ?.');
-    expect(knowledgeText(foeKnowledge(frost, 3, false))).toBe('Weak to fire and light. Resists iron and frost.');
+    expect(knowledgeText(foeKnowledge(frost, 3, false))).toBe('Weak to fire and light. Resists iron and water.');
     expect(knowledgeText(foeKnowledge(wolves, 3, false))).toBe('Weak to fire and wolf. Resists nothing.');
   });
   it('a challenger beaten before is known in full', () => {
-    expect(foeKnowledge(frost, 0, true)).toEqual({ weaknesses: ['fire', 'light'], resists: ['iron', 'frost'], allWeak: true, allResists: true });
+    expect(foeKnowledge(frost, 0, true)).toEqual({ weaknesses: ['fire', 'light'], resists: ['iron', 'water'], allWeak: true, allResists: true });
   });
   it('an element tried on it shows how it took it, and nothing more', () => {
     const k = foeKnowledge(frost, 0, false, ['iron', 'light', 'stone']);

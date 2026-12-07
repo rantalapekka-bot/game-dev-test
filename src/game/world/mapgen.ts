@@ -30,13 +30,52 @@ export const TERRAIN_INFO: Record<Terrain, { name: string; moveCost: number }> =
 };
 
 /**
+ * What each kind of ground is called in each land (AI draft names). The rules are the same everywhere; only the names
+ * change: in Acts II and III home is a camp (a kota with a fire), not Väinölä.
+ */
+const LAND_NAMES: Record<Land, Partial<Record<Terrain, string>>> = {
+  forest: {},
+  river: { [Terrain.Lake]: 'Black water', [Terrain.Field]: 'Meadow', [Terrain.Village]: 'The camp', [Terrain.Forest]: 'Dark forest' },
+  fells: { [Terrain.Snow]: 'Open fell', [Terrain.Hill]: 'Fell side', [Terrain.Forest]: 'Birch valley', [Terrain.Lake]: 'Frozen tarn', [Terrain.Field]: 'Pasture', [Terrain.Village]: 'The camp' },
+};
+export const terrainName = (land: Land, t: Terrain): string => LAND_NAMES[land][t] ?? TERRAIN_INFO[t].name;
+
+/** What home is called in each land: Väinölä in Act I, the act's camp after that. */
+export const homeName = (land: Land): string => (land === 'forest' ? 'Väinölä' : 'the camp');
+
+/**
  * Runestones hold lost words, groves give honey and warmth, cairns hide fragments of the challenger's origin.
  * Campfires and saunas are sources of warmth. Finds are small stories with a little something, and an ember site
  * holds a verse of Hiillos's own origin (one each moon, until the act's verses are found). Antero Vipunen's barrow
  * lies far out in Act II, until he has been woken.
+ *
+ * Act III's sites, on the fells only (docs/design/act3.md §2): a shard of the Sampo each moon, Ilmarinen's forge
+ * (the word Copper, for 4 copper ore), Ukko's offering stone (the word Storm, for 1 honey), the old forge where the
+ * Sampo was made (the third fragment of the Long Night, moons 8 and 9), and now and then an ancient rock carving that
+ * holds a legendary word.
  */
-export type SiteKind = 'runestone' | 'grove' | 'cairn' | 'fire' | 'sauna' | 'find' | 'ember' | 'barrow';
+export type SiteKind =
+  | 'runestone'
+  | 'grove'
+  | 'cairn'
+  | 'fire'
+  | 'sauna'
+  | 'find'
+  | 'ember'
+  | 'barrow'
+  | 'shard'
+  | 'forge'
+  | 'ukko'
+  | 'oldforge'
+  | 'carving';
 export const WARMTH_SITES: readonly SiteKind[] = ['fire', 'sauna'];
+
+/** Sites that show through the dark once the omen has told of them (BoardScene marks them, journey.ts landmarks). */
+export const MARKED_SITES: readonly SiteKind[] = ['cairn', 'barrow', 'shard', 'forge', 'ukko', 'oldforge'];
+
+/** A rock carving with a legendary word lies on a fells map this often (AI draft: about one a run for a player who
+ * explores all three fells maps, the human's "in average 1 per run if you scout the entire maps"). */
+export const CARVING_CHANCE = 1 / 3;
 
 export interface Site {
   kind: SiteKind;
@@ -55,6 +94,8 @@ export interface BoardMap {
   stock: Grid<number>;
   /** Tiles (index) beside a lake where the ice can be fished. */
   fishing: Set<number>;
+  /** Which act's land this is: it decides the ground, the resources, the threats and the look. */
+  land: Land;
 }
 
 export interface MapGenOptions {
@@ -73,6 +114,14 @@ export interface MapGenOptions {
   barrow?: number;
   /** Which moon of the campaign (1 = the first): lore sites and resource nodes are placed anew each moon. */
   moon?: number;
+  /** The land (default: the moon's, landOf). */
+  land?: Land;
+  /** Act III's sites (0 or 1 each; journey.ts decides from the quests and words). */
+  shard?: number;
+  forge?: number;
+  ukko?: number;
+  oldForge?: number;
+  carving?: number;
 }
 
 /** The origin of each challenger is split into this many fragments, one per cairn. */
@@ -110,45 +159,133 @@ function valueNoise(rng: Rng, w: number, h: number, cell: number): (x: number, y
  * far too generous). Each node holds `amount`; a share `chance` of forest and bog tiles are nodes, and `fields` of the
  * eight fields around the village. Fishing holes are a share of the tiles beside a lake.
  */
-export const NODES = { chance: 1 / 3, amount: 2, fields: 3, fishing: 1 / 3 };
+export const NODES = {
+  chance: 1 / 3,
+  amount: 2,
+  fields: 3,
+  fishing: 1 / 3,
+  /** On the fells, this share of the fell sides (hills) show copper ore (AI draft). */
+  copper: 1 / 8,
+};
 const NODE_TERRAIN: readonly Terrain[] = [Terrain.Forest, Terrain.Bog];
+
+/**
+ * The river land's black river (AI drafts): it winds across the land `offset` rows north or south of the camp, two
+ * tiles wide, and can be crossed at `fords` places, where it runs shallow over a bog (one of them near the camp).
+ */
+export const RIVER = { offset: [5, 7] as const, width: 2, fords: 3, fordWidth: 2 };
+
+/** Columns where the black river can be waded: one near the camp, the others spread west and east of it. */
+function fordColumns(rng: Rng, village: GridPos, open = MAP_SIZE.open): number[] {
+  const near = village.x + rng.int(-4, 4);
+  const west = rng.int(2, Math.max(2, village.x - 7));
+  const east = rng.int(Math.min(open - 4, village.x + 7), open - 4);
+  return [near, west, east].slice(0, RIVER.fords);
+}
+
+/** The row at the river's centre in each column (whole tiles), or null without a river. */
+function riverRows(rng: Rng, width: number, height: number, village: GridPos): number[] {
+  const side = rng.chance(0.5) ? -1 : 1;
+  const base = village.y + side * rng.int(RIVER.offset[0], RIVER.offset[1]);
+  const amp = rng.float(1.2, 2.6);
+  const freq = rng.float(0.16, 0.28);
+  const phase = rng.float(0, Math.PI * 2);
+  const wobble = valueNoise(rng.fork('wobble'), width, 1, 5);
+  // Keep it off the camp's ground (and the map's edge).
+  const lo = side < 0 ? 1 : village.y + 3;
+  const hi = side < 0 ? village.y - 3 - RIVER.width : height - 1 - RIVER.width;
+  return Array.from({ length: width }, (_, x) => {
+    const c = base + amp * Math.sin(x * freq + phase) + (wobble(x, 0) - 0.5) * 2.5;
+    return Math.max(lo, Math.min(hi, Math.round(c)));
+  });
+}
 
 const manhattan = (a: GridPos, b: GridPos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
 /**
  * The land's size in tiles. The open part grew from 26 to 29 square after the v0.6 playtest ("a little bit bigger").
  * East of it lies the dark, which draws back `step` columns after each duel won (PLAN v0.8: "the darkness recedes after
- * each win, opening new land"). The land there is wetter: the bogs and lakes of Act II, "Words of the Deep".
+ * each win, opening new land"). Since each act has its own land (v0.9), the dark starts over in each: it draws back
+ * with the wins of this act only (journey.ts). In Act I's forest the east is wetter, as it was.
  */
 export const MAP_SIZE = { width: 47, height: 29, open: 29, step: 3 };
 
-/** How far east the land is open after this many duels won. */
+/** How far east the land is open after this many duels won (in this act's land). */
 export const openWidth = (wins: number): number => Math.min(MAP_SIZE.width, MAP_SIZE.open + MAP_SIZE.step * wins);
+
+/** The ground of one tile, before the river, from the noise: moisture m, elevation e and vegetation v (each 0..1). */
+function ground(land: Land, x: number, m: number, e: number, v: number): Terrain {
+  switch (land) {
+    case 'forest': {
+      const wet = m + Math.max(0, x - MAP_SIZE.open + 1) * 0.012;
+      if (wet > 0.68 && e < 0.5) return Terrain.Lake;
+      if (wet > 0.58) return Terrain.Bog;
+      if (e > 0.72) return Terrain.Hill;
+      if (v > 0.5) return Terrain.Forest;
+      return Terrain.Snow;
+    }
+    case 'river':
+      // Tuonela's black river (AI draft): wetter everywhere, more bog and lakes, a darker forest.
+      if (m > 0.68 && e < 0.45) return Terrain.Lake;
+      if (m > 0.58) return Terrain.Bog;
+      if (e > 0.76) return Terrain.Hill;
+      if (v > 0.52) return Terrain.Forest;
+      return Terrain.Snow;
+    case 'fells':
+      // The Fells of Pohjola (act3.md §2, AI draft numbers): bare fell sides and open snow, birch only down in the
+      // valleys, a frozen tarn here and there, and no bog at all (so no bog iron).
+      if (e < 0.32 && m > 0.62) return Terrain.Lake;
+      if (e < 0.36 && v > 0.45) return Terrain.Forest;
+      if (e > 0.6) return Terrain.Hill;
+      return Terrain.Snow;
+  }
+}
 
 export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap {
   const width = opts.width ?? MAP_SIZE.width;
   const height = opts.height ?? MAP_SIZE.height;
   const open = opts.openWidth ?? MAP_SIZE.open;
-  const rng = new Rng(`map:${seed}`);
+  const moon = opts.moon ?? 1;
+  const land = opts.land ?? landOf(moon);
+  // Each land has its own lie of the ground (Act I's forest keeps the seed it always had).
+  const rng = new Rng(land === 'forest' ? `map:${seed}` : `map:${seed}:${land}`);
   const moist = valueNoise(rng.fork('moisture'), width, height, 6);
   const elev = valueNoise(rng.fork('elevation'), width, height, 7);
   const veg = valueNoise(rng.fork('vegetation'), width, height, 4);
   // The village stays put as the dark draws back.
   const village: GridPos = { x: Math.floor(Math.min(open, MAP_SIZE.open) / 2), y: Math.floor(height / 2) };
+  const river = land === 'river' ? riverRows(new Rng(`river:${seed}`), width, height, village) : null;
+  const fords = land === 'river' ? fordColumns(new Rng(`fords:${seed}`), village) : [];
 
   const terrain = new Grid<Terrain>(width, height, (x, y) => {
     if (x >= open) return Terrain.Darkness;
     const d = Math.max(Math.abs(x - village.x), Math.abs(y - village.y));
     if (d === 0) return Terrain.Village;
     if (d === 1) return Terrain.Field;
-    const m = moist(x, y) + Math.max(0, x - MAP_SIZE.open + 1) * 0.012;
-    const e = elev(x, y);
-    if (m > 0.68 && e < 0.5) return Terrain.Lake;
-    if (m > 0.58) return Terrain.Bog;
-    if (e > 0.72) return Terrain.Hill;
-    if (veg(x, y) > 0.5) return Terrain.Forest;
-    return Terrain.Snow;
+    if (river && d > 2) {
+      // The river's band in this column joins the last column's, so it never leaks through a corner.
+      const c = river[x]!;
+      const prev = river[Math.max(0, x - 1)]!;
+      const top = Math.min(c, prev);
+      const bottom = Math.max(c, prev) + RIVER.width - 1;
+      if (y >= top && y <= bottom) {
+        const ford = fords.some((f) => x >= f && x < f + RIVER.fordWidth);
+        return ford ? Terrain.Bog : Terrain.Lake;
+      }
+    }
+    return ground(land, x, moist(x, y), elev(x, y), veg(x, y));
   });
+  // A ford must lead somewhere: wade on through any lake that lies against it on either bank.
+  if (river)
+    for (const f of fords)
+      for (let x = f; x < Math.min(open, f + RIVER.fordWidth); x++)
+        for (const dir of [-1, 1]) {
+          let y = dir < 0 ? Math.min(river[x]!, river[Math.max(0, x - 1)]!) - 1 : Math.max(river[x]!, river[Math.max(0, x - 1)]!) + RIVER.width;
+          while (terrain.inBounds(x, y) && terrain.get(x, y) === Terrain.Lake) {
+            terrain.set(x, y, Terrain.Bog);
+            y += dir;
+          }
+        }
 
   // Only place sites where the apprentice can actually walk to, spread out, never next to the village.
   const walk = reachable(width, height, village, Infinity, (x, y) => TERRAIN_INFO[terrain.get(x, y)].moveCost);
@@ -159,7 +296,6 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
     const inside = p.x > 0 && p.y > 0 && p.y < height - 1;
     if (inside && manhattan(p, village) >= 4 && (t === Terrain.Snow || t === Terrain.Forest || t === Terrain.Hill)) candidates.push(p);
   }
-  const moon = opts.moon ?? 1;
   const siteRng = rng.fork('sites');
   siteRng.shuffle(candidates);
   const lakeside = (p: GridPos) =>
@@ -185,6 +321,15 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
   // Vipunen sleeps far out, in the newest land if there is any.
   place('barrow', opts.barrow ?? 0, 12, 0, (p) => p.x >= MAP_SIZE.open - 3);
   place('barrow', opts.barrow ?? 0, 12, 0);
+  // Act III's sites on the fells: the forge and the offering stone stand up on the fell sides where there are any.
+  const onHill = (p: GridPos) => terrain.get(p.x, p.y) === Terrain.Hill;
+  place('oldforge', opts.oldForge ?? 0, 12, 0);
+  place('shard', opts.shard ?? 0, 8, 0);
+  for (const where of [onHill, () => true]) {
+    place('forge', opts.forge ?? 0, 10, 0, where);
+    place('ukko', opts.ukko ?? 0, 8, 0, where);
+    place('carving', opts.carving ?? 0, 10, 0, where);
+  }
   place('runestone', opts.runestones ?? 6, 4, 4);
   place('grove', opts.groves ?? 3, 4, 5);
   place('ember', opts.embers ?? 1, 8, 0);
@@ -192,7 +337,12 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
   place('find', opts.finds ?? 6, 3, 5, (p) => terrain.get(p.x, p.y) !== Terrain.Forest);
 
   const nodeRng = rng.fork(`nodes:${moon}`);
-  const stock = new Grid<number>(width, height, (x, y) => (NODE_TERRAIN.includes(terrain.get(x, y)) && nodeRng.chance(NODES.chance) ? NODES.amount : 0));
+  const stock = new Grid<number>(width, height, (x, y) => {
+    const t = terrain.get(x, y);
+    // On the fells, copper ore shows in the fell sides (act3.md §3d), and there is no bog iron.
+    if (land === 'fells' && t === Terrain.Hill) return nodeRng.chance(NODES.copper) ? NODES.amount : 0;
+    return NODE_TERRAIN.includes(t) && nodeRng.chance(NODES.chance) ? NODES.amount : 0;
+  });
   const ring: GridPos[] = [];
   for (let y = village.y - 1; y <= village.y + 1; y++) for (let x = village.x - 1; x <= village.x + 1; x++) if (terrain.get(x, y) === Terrain.Field) ring.push({ x, y });
   for (const p of nodeRng.shuffle(ring).slice(0, NODES.fields)) stock.set(p.x, p.y, NODES.amount);
@@ -202,7 +352,7 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
     if (lakeside(p) && nodeRng.chance(NODES.fishing)) fishing.add(i);
   }
 
-  return { seed, width, height, terrain, village, sites, stock, fishing };
+  return { seed, width, height, terrain, village, sites, stock, fishing, land };
 }
 
 /** Is any of the 4 neighbours a lake (for fishing)? */

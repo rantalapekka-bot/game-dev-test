@@ -11,15 +11,18 @@ import {
   VERSES,
   versesFromWords,
   OLD_WORDS,
+  LEGENDARY_WORDS,
   runeWords,
   type ChallengerDef,
   type Recipe,
   type Resource,
 } from '../data/cards';
-import { CAIRNS, generateBoard, MAP_SIZE, openWidth, Terrain, type BoardMap, type Site } from '../world/mapgen';
+import { CAIRNS, CARVING_CHANCE, generateBoard, homeName, landOf, MAP_SIZE, MARKED_SITES, openWidth, Terrain, type BoardMap, type Land, type Site } from '../world/mapgen';
+import { ILMARINEN_FORGE, LEGENDS, OLD_FORGE, SAMPO_SHARDS, UKKO_STONE } from '../data/saga';
+import { QUESTS, shardsFound } from './campaign';
 import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, EAST_FINDS, elderGreeting, FINDS, HIILLOS_VERSES, VIPUNEN_ASLEEP, VIPUNEN_BELLY, type Speaker } from '../data/story';
 import { GEAR_SLOTS, gearById } from '../data/gear';
-import { awayFromCamp, spawnThreats, type Threat } from './explore';
+import { awayFromCamp, blessedShore, resetThreat, spawnThreats, type Threat } from './explore';
 import { takeGear, unfoundGear, type OwnedGear, type WornGear } from './gear';
 
 /**
@@ -145,8 +148,15 @@ export interface MoonSetup {
   /** Gear found and worn, shared with the campaign. */
   gear?: OwnedGear;
   worn?: WornGear;
-  /** Duels won so far: each pushes the dark back (world/mapgen.ts openWidth). */
+  /** Duels won so far. */
   wins?: number;
+  /**
+   * Duels won in this act so far: each pushes the dark back in this act's land (world/mapgen.ts openWidth). Each act
+   * has its own land, so the dark starts over in each. Without it, it is worked out from `wins` and the moon.
+   */
+  actWins?: number;
+  /** Legendary words found in any campaign (the lore book): a rock carving prefers one never found before. */
+  legendsFound?: string[];
 }
 
 export interface Journey {
@@ -202,17 +212,38 @@ export interface Journey {
   worn: WornGear | null;
   /** A piece of gear was found this moon (one a moon at most). */
   gearFound: boolean;
+  /** Legendary words found in any campaign (from the lore book), so a carving can prefer a new one. */
+  legendsFound: string[];
+  /** Seconds since the apprentice last moved (working counts as standing still): a wisp loses you at 1.5. */
+  still: number;
+  /** Otso's blessing, for honey given to the bear: the eagle leaves you alone until morning. */
+  blessed: boolean;
+  /** Lake tiles (index) whose näkki took iron today: fishing beside them gives a fish more. */
+  lakeBlessed: Set<number>;
 }
 
 export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
   const moon = setup?.moon ?? 1;
-  const wins = setup?.wins ?? 0;
+  const land = landOf(moon);
+  const actWins = setup?.actWins ?? Math.min(setup?.wins ?? 0, (moon - 1) % 3);
+  const words = setup?.words ?? [];
+  const quests = setup?.quests ?? [];
+  const legendsFound = setup?.legendsFound ?? [];
+  const fells = land === 'fells';
   const map = generateBoard(seed, {
     moon,
-    openWidth: openWidth(wins),
+    land,
+    openWidth: openWidth(actWins),
     embers: (setup?.origin.length ?? 0) < HIILLOS_VERSES.length ? 1 : 0,
     // Act II's moons, until he is woken: the barrow is where it is, each moon ("it's mythical").
-    barrow: moon > 3 && moon <= 6 && !(setup?.words ?? []).includes(OLD_WORDS[0]!) ? 1 : 0,
+    barrow: moon > 3 && moon <= 6 && !words.includes(OLD_WORDS[0]!) ? 1 : 0,
+    // Act III's sites (act3.md §2): a shard each moon until all three are found, the forge and the stone until their
+    // words are known, and the old forge on the last two moons until it has been found.
+    shard: fells && shardsFound(quests) < 3 ? 1 : 0,
+    forge: fells && !words.includes(COPPER) ? 1 : 0,
+    ukko: fells && !words.includes(STORM) ? 1 : 0,
+    oldForge: fells && moon >= 8 && !quests.includes(QUESTS.oldForge) ? 1 : 0,
+    carving: fells && LEGENDARY_WORDS.some((w) => !words.includes(w)) && new Rng(`carving:${seed}:${moon}`).chance(CARVING_CHANCE) ? 1 : 0,
   });
   const rng = new Rng(moon === 1 ? `journey:${seed}` : `journey:${seed}:${moon}`);
   const pickRng = rng.fork('challenger');
@@ -235,7 +266,7 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     threats: [],
     pack: emptyStock(),
     home: setup?.home ?? emptyStock(),
-    words: setup?.words ?? [],
+    words,
     fragments: 0,
     fished: new Set(),
     moonOver: false,
@@ -246,13 +277,19 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     markLore: (setup?.lookout ?? 0) >= 2,
     guide: false,
     origin: setup?.origin ?? [],
-    quests: setup?.quests ?? [],
+    quests,
     songs: 0,
     gear: setup?.gear ?? null,
     worn: setup?.worn ?? null,
     gearFound: false,
+    legendsFound,
+    still: 0,
+    blessed: false,
+    lakeBlessed: new Set(),
   };
-  j.fog.reveal(j.pos.x, j.pos.y, (setup?.lookout ?? 0) >= 1 ? JOURNEY.lookoutSight : JOURNEY.sight + 1);
+  // The lookout cairn: level 1 shows the land around home, level 3 (copper) twice as far.
+  const lookout = setup?.lookout ?? 0;
+  j.fog.reveal(j.pos.x, j.pos.y, lookout >= 3 ? JOURNEY.lookoutSight * 2 : lookout >= 1 ? JOURNEY.lookoutSight : JOURNEY.sight + 1);
   spawnThreats(j);
   // The elder reads the omen (the v0.7 playtest: who knows they are coming?). The cairns show through the dark on the
   // board itself: there is no separate map, so the text no longer says "marked on your map".
@@ -265,13 +302,7 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
         title: `The ${ORDINAL[moon] ?? `${moon}th`} moon`,
         text: elderGreeting(setup?.last),
         quote: `"${omen} It will be at the singing stone when the moon ends, in ${JOURNEY.days} days."`,
-        note: [
-          `Its origin is told in ${CAIRNS} cairns out in the snow: their stones show through the dark. Bring home wood, iron and words.`,
-          setup?.last === 'won' && openWidth(wins) > openWidth(wins - 1) ? 'Since the last win, the dark has drawn back in the east: there is new land to walk.' : '',
-          map.sites.some((s) => s.kind === 'barrow') ? "Vipunen's barrow shows through the dark, far out." : '',
-        ]
-          .filter(Boolean)
-          .join(' '),
+        note: omenNote(map, setup?.last === 'won' && actWins > 0 && openWidth(actWins) > openWidth(actWins - 1)),
         tone: 'omen',
         logLine: `${challenger.name} comes in ${JOURNEY.days} days. Its origin is in ${CAIRNS} cairns.`,
       },
@@ -279,7 +310,39 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
   };
 }
 
-const ORDINAL: Record<number, string> = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth' };
+/** Act III's quest words (data/cards.ts FELL_WORDS): Copper from Ilmarinen, Storm from Ukko's stone. */
+const COPPER = 'Copper';
+const STORM = 'Storm';
+/** Copper ore Ilmarinen needs for Louhi's chain (act3.md §3d), and honey Ukko's stone takes (AI drafts). */
+export const QUEST_COSTS = { forgeCopper: 4, ukkoHoney: 1 };
+
+/** The elder's advice under the omen: what this land holds, and the sites that show through the dark. */
+function omenNote(map: BoardMap, opened: boolean): string {
+  const has = (k: Site['kind']) => map.sites.some((s) => s.kind === k);
+  const where = { forest: 'out in the snow', river: 'along the black river', fells: 'up on the fells' }[map.land];
+  const bring = { forest: 'wood, iron and words', river: 'wood, iron and words', fells: 'wood, copper ore and words' }[map.land];
+  // The dark draws back with each win in this act's land; on the bright fells, it is the aurora that lights more.
+  const more = {
+    forest: 'Since the last win, the dark has drawn back in the east: there is new land to walk.',
+    river: 'Since the last win, the mist has lifted further down the river: there is new land to walk.',
+    fells: 'Since the last win, the aurora lights more of the fells to the east: there is new land to walk.',
+  }[map.land];
+  return [
+    `Its origin is told in ${CAIRNS} cairns ${where}: their stones show through the dark. Bring home ${bring}.`,
+    map.land === 'river' ? 'The black river can only be waded at its fords.' : '',
+    map.land === 'fells' ? "Wood grows only down in the valleys, and copper ore shows green in the fell sides. Out on the open fell, beware the eagle's shadow: keep under the trees." : '',
+    opened ? more : '',
+    has('barrow') ? "Vipunen's barrow shows through the dark, far out." : '',
+    has('forge') ? "Ilmarinen's forge smokes on a fell: he needs copper ore." : '',
+    has('ukko') ? "Ukko's offering stone stands on a height: the thunder god takes honey." : '',
+    has('shard') ? 'A shard of the Sampo glints somewhere on the fells.' : '',
+    has('oldforge') ? 'The old forge where the Sampo was made shows through the dark.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+const ORDINAL: Record<number, string> ={ 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth' };
 
 /** Walking speed on a kind of ground, with skis if the village has made them. */
 export function walkSpeed(j: Journey, t: Terrain): number {
@@ -296,9 +359,10 @@ export function passable(j: Journey, x: number, y: number): boolean {
   return j.map.terrain.inBounds(x, y) && SPEED[j.map.terrain.get(x, y)] > 0;
 }
 
-/** Places shown through the fog: home, the cairns the omen points to, and with the lookout, runestones and groves. */
+/** Places shown through the fog: home, the cairns the omen points to (and the act's story sites), and with the lookout,
+ * runestones and groves. */
 export function landmarks(j: Journey): GridPos[] {
-  const shown = (s: Site) => s.kind === 'cairn' || s.kind === 'barrow' || (j.markLore && (s.kind === 'runestone' || s.kind === 'grove'));
+  const shown = (s: Site) => MARKED_SITES.includes(s.kind) || (j.markLore && (s.kind === 'runestone' || s.kind === 'grove'));
   return [j.map.village, ...j.map.sites.filter(shown).map((s) => s.pos)];
 }
 
@@ -315,7 +379,7 @@ export function bankPack(j: Journey): JourneyMsg[] {
     j.home[r] += j.pack[r];
     j.pack[r] = 0;
   }
-  return [{ text: 'You bring your pack home to Väinölä. It is safe there.', tone: 'good' }];
+  return [{ text: `You bring your pack home to ${homeName(j.map.land)}. It is safe there.`, tone: 'good' }];
 }
 
 function addToPack(j: Journey, r: Resource, n: number): number {
@@ -338,11 +402,16 @@ export interface ActionInfo {
   tip: string;
 }
 
-const GATHER: Partial<Record<Terrain, Resource>> = { [Terrain.Forest]: 'wood', [Terrain.Bog]: 'iron', [Terrain.Field]: 'food' };
+/** What each kind of ground gives in each land: on the fells copper ore comes from the fell sides, and there is no bog. */
+const GATHER: Record<Land, Partial<Record<Terrain, Resource>>> = {
+  forest: { [Terrain.Forest]: 'wood', [Terrain.Bog]: 'iron', [Terrain.Field]: 'food' },
+  river: { [Terrain.Forest]: 'wood', [Terrain.Bog]: 'iron', [Terrain.Field]: 'food' },
+  fells: { [Terrain.Forest]: 'wood', [Terrain.Hill]: 'copper', [Terrain.Field]: 'food' },
+};
 
 /** What the tile would give if gathered (for tooltips and badges). */
 export function tileResource(j: Journey, p: GridPos): { resource: Resource; amount: number } | null {
-  const resource = GATHER[terrainAt(j, p)];
+  const resource = GATHER[j.map.land][terrainAt(j, p)];
   const amount = j.map.stock.get(p.x, p.y);
   return resource && amount > 0 ? { resource, amount } : null;
 }
@@ -374,8 +443,17 @@ export function actions(j: Journey): ActionInfo[] {
       find: 'Something lies here in the snow.',
       ember: 'An ember glows in the snow, though no fire ever burned here.',
       barrow: 'Antero Vipunen sleeps under this hill. Climb into his mouth and make him sing the oldest words.',
+      shard: 'Something bright is frozen into the ice here, bright as a sun.',
+      forge:
+        j.pack.copper >= QUEST_COSTS.forgeCopper
+          ? `Give Ilmarinen ${QUEST_COSTS.forgeCopper} copper ore for Louhi's chain.`
+          : `Ilmarinen the smith works here. He needs ${QUEST_COSTS.forgeCopper} copper ore (you carry ${j.pack.copper}).`,
+      ukko: j.pack.honey >= QUEST_COSTS.ukkoHoney ? `Offer ${QUEST_COSTS.ukkoHoney} honey to Ukko, the god of thunder.` : 'Ukko, the god of thunder, takes honey. You carry none.',
+      oldforge: 'A forge older than any song, cold for a lifetime. Search the ashes.',
+      carving: 'An ancient carving in the rock, older than the runestones. Read it.',
     }[site.kind];
-    list.push({ id: 'search', label: 'Search', time: ACTION_TIME.search, enabled: true, tip: what });
+    const label = { forge: 'Visit the forge', ukko: 'Make an offering', carving: 'Read the carving' } as Partial<Record<Site['kind'], string>>;
+    list.push({ id: 'search', label: label[site.kind] ?? 'Search', time: ACTION_TIME.search, enabled: true, tip: what });
   }
   if (terrainAt(j, j.pos) === Terrain.Hill) list.push({ id: 'scout', label: 'Scout', time: ACTION_TIME.scout, enabled: true, tip: 'Look out far over the land.' });
   return list;
@@ -404,8 +482,10 @@ export function doAction(j: Journey, id: ActionId): JourneyMsg[] {
     }
     case 'fish': {
       j.fished.add(tileIndex(j, j.pos));
-      const got = addToPack(j, 'food', 2);
-      return [{ text: `You catch ${got} fish.`, tone: 'good' }];
+      // A lake whose näkki was given iron today is generous (AI draft: a fish more).
+      const blessed = blessedShore(j, j.pos);
+      const got = addToPack(j, 'food', blessed ? 3 : 2);
+      return [{ text: `You catch ${got} fish.${blessed ? ' The näkki keeps its side of the bargain.' : ''}`, tone: 'good' }];
     }
     case 'scout':
       return scout(j);
@@ -427,6 +507,11 @@ const SITE_NAME: Record<Site['kind'], [string, string]> = {
   find: ['something in the snow', 'things in the snow'],
   ember: ['a strange glow', 'strange glows'],
   barrow: ["Vipunen's barrow", "Vipunen's barrow"],
+  shard: ['a bright glint', 'bright glints'],
+  forge: ["Ilmarinen's forge", 'forges'],
+  ukko: ["Ukko's offering stone", 'offering stones'],
+  oldforge: ['the old forge', 'old forges'],
+  carving: ['a carved rock', 'carved rocks'],
 };
 
 /** Look out from a hilltop: the land around shows, the message says what's new, and the nearest cairn is pointed out. */
@@ -522,8 +607,9 @@ function search(j: Journey, site: Site): JourneyMsg[] {
     case 'find': {
       const gear = findGear(j);
       if (gear) return gear;
-      // East of where the dark stood at first, the land of the dead is closer (story.ts).
-      const f = j.rng.pick(site.pos.x >= MAP_SIZE.open ? EAST_FINDS : FINDS);
+      // By Tuonela's black river, and east of where Act I's dark stood at first, the land of the dead is close (story.ts).
+      const east = j.map.land === 'river' || (j.map.land === 'forest' && site.pos.x >= MAP_SIZE.open);
+      const f = j.rng.pick(east ? EAST_FINDS : FINDS);
       const got = Object.entries(f.gives ?? {}).map(([r, n]) => `${addToPack(j, r as Resource, n)} ${r}`);
       if (f.warmth) j.warmth = Math.max(j.warmth, Math.min(j.maxWarmth, j.warmth + f.warmth));
       const full = f.gives && got.every((g) => g.startsWith('0 ')) ? ' Your pack is full, so you leave it.' : '';
@@ -560,9 +646,74 @@ function search(j: Journey, site: Site): JourneyMsg[] {
         },
       ];
     }
+    case 'shard': {
+      // One shard of the Sampo each moon on the fells, found in order (campaign.ts QUESTS).
+      const n = Math.min(3, shardsFound(j.quests) + 1);
+      if (!j.quests.includes(QUESTS.shard(n))) j.quests.push(QUESTS.shard(n));
+      return [{ ...SAMPO_SHARDS[n - 1]!, tone: 'story', logLine: `You found a shard of the Sampo (${n}/3).` }];
+    }
+    case 'forge': {
+      // Ilmarinen's quest (act3.md §3d): bring him copper ore for Louhi's chain, and he gives the word Copper. The forge
+      // stays until then, so the apprentice can come back with the ore the same moon.
+      const first = !j.quests.includes(QUESTS.ilmarinenFound);
+      if (first) j.quests.push(QUESTS.ilmarinenFound);
+      if (j.pack.copper < QUEST_COSTS.forgeCopper) {
+        site.searched = false;
+        const page = first ? ILMARINEN_FORGE.first : ILMARINEN_FORGE.waiting;
+        return [{ ...page, tone: 'story', logLine: `Ilmarinen needs ${QUEST_COSTS.forgeCopper} copper ore. You carry ${j.pack.copper}.` }];
+      }
+      j.pack.copper -= QUEST_COSTS.forgeCopper;
+      if (!j.words.includes(COPPER)) j.words.push(COPPER);
+      return [{ ...ILMARINEN_FORGE.done, tone: 'story', logLine: `Ilmarinen took the ore and taught you the word "${COPPER}".` }];
+    }
+    case 'ukko': {
+      if (j.pack.honey < QUEST_COSTS.ukkoHoney) {
+        site.searched = false;
+        return [{ ...UKKO_STONE.noHoney, tone: 'story', logLine: "Ukko's stone takes honey." }];
+      }
+      j.pack.honey -= QUEST_COSTS.ukkoHoney;
+      if (!j.words.includes(STORM)) j.words.push(STORM);
+      return [{ ...UKKO_STONE.done, tone: 'story', logLine: `Thunder answered your offering: you learned the word "${STORM}".` }];
+    }
+    case 'oldforge': {
+      if (!j.quests.includes(QUESTS.oldForge)) j.quests.push(QUESTS.oldForge);
+      return [{ ...OLD_FORGE, tone: 'story', logLine: 'The third fragment of the Origin of the Long Night.' }];
+    }
+    case 'carving':
+      return readCarving(j);
     default:
       return [];
   }
+}
+
+/** XP-giving old songs a carving holds once every legendary word is known (AI draft: two songs' worth). */
+const CARVING_SONGS = 2;
+
+/**
+ * An ancient rock carving: a legendary word (data/cards.ts LEGENDARY_WORDS), preferring one never found in any run,
+ * then any this campaign doesn't know. With none left, old songs for Hiillos instead. BoardScene keeps the legend in the
+ * lore book.
+ */
+function readCarving(j: Journey): JourneyMsg[] {
+  const unknown = LEGENDARY_WORDS.filter((w) => !j.words.includes(w));
+  const fresh = unknown.filter((w) => !j.legendsFound.includes(w));
+  if (!unknown.length) {
+    j.songs += CARVING_SONGS;
+    return [{ text: `The carving's figures are ones you already know, but their song is older still: +${CARVING_SONGS * JOURNEY.runeXp} XP for Hiillos when the moon ends.`, tone: 'gold' }];
+  }
+  const word = j.rng.pick(fresh.length ? fresh : unknown);
+  j.words.push(word);
+  const legend = LEGENDS[word] ?? { title: `The legend of ${word}`, text: `The carving holds a legendary word: "${word}".` };
+  return [
+    {
+      title: legend.title,
+      text: legend.text,
+      ...(legend.quote ? { quote: legend.quote } : {}),
+      note: [`You learn the legendary word "${word}".`, legend.upgrades ?? '', 'It is written in the lore book.'].filter(Boolean).join(' '),
+      tone: 'story',
+      logLine: `You learned the legendary word "${word}".`,
+    },
+  ];
 }
 
 /** Maybe a piece of gear in a find: taken at once, and worn if nothing of its kind is. */
@@ -616,7 +767,7 @@ export function nightOptions(j: Journey): { kind: NightKind; label: string; enab
   const paid = cost ? ` Costs 1 ${cost[0]} and 1 ${cost[1]} from your pack.` : '';
   return [
     { kind: 'camp', label: 'Make camp', enabled: !!cost, tip: `Sleep here by a small fire. You wake warm, and start tomorrow from here.${paid}${need}` },
-    { kind: 'return', label: 'Camp, then home', enabled: !!cost, tip: `Make camp, and be back in Väinölä by morning with your pack unloaded.${paid}${need}` },
+    { kind: 'return', label: 'Camp, then home', enabled: !!cost, tip: `Make camp, and be back in ${homeName(j.map.land)} by morning with your pack unloaded.${paid}${need}` },
   ];
 }
 
@@ -644,7 +795,7 @@ export function endDay(j: Journey, kind: NightKind): JourneyMsg[] {
   if (kind === 'return') {
     j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
     j.pos = { ...j.map.village };
-    msgs.push({ text: 'Before dawn you are home in Väinölä.', tone: 'good' });
+    msgs.push({ text: `Before dawn you are home in ${homeName(j.map.land)}.`, tone: 'good' });
   }
   if (kind !== 'camp') msgs.push(...bankPack(j));
   return [...msgs, ...nextDay(j)];
@@ -656,8 +807,8 @@ export function collapse(j: Journey): JourneyMsg[] {
   const msgs: JourneyMsg[] = [];
   if (stockTotal(j.pack) > 0) {
     loseHalfPack(j);
-    msgs.push({ text: 'The cold takes you. You wake in Väinölä, carried home by the spirits. Half your pack lies lost in the snow.', tone: 'bad' });
-  } else msgs.push({ text: 'The cold takes you. You wake in Väinölä, carried home by the spirits.', tone: 'bad' });
+    msgs.push({ text: `The cold takes you. You wake in ${homeName(j.map.land)}, carried home by the spirits. Half your pack lies lost in the snow.`, tone: 'bad' });
+  } else msgs.push({ text: `The cold takes you. You wake in ${homeName(j.map.land)}, carried home by the spirits.`, tone: 'bad' });
   j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
   j.pos = { ...j.map.village };
   msgs.push(...bankPack(j));
@@ -673,8 +824,11 @@ function nextDay(j: Journey): JourneyMsg[] {
   j.busy = null;
   j.route = null;
   j.torchCooldown = 0;
+  j.still = 0;
+  j.blessed = false;
+  j.lakeBlessed.clear();
   for (const t of j.threats) {
-    resetThreat(t);
+    resetThreat(j, t);
     awayFromCamp(j, t);
   }
   if (j.day > JOURNEY.days) return endMoon(j);
@@ -682,12 +836,6 @@ function nextDay(j: Journey): JourneyMsg[] {
   return [];
 }
 
-function resetThreat(t: Threat): void {
-  t.x = t.home.x;
-  t.y = t.home.y;
-  t.state = 'roam';
-  t.timer = 0;
-}
 
 function endMoon(j: Journey): JourneyMsg[] {
   j.moonOver = true;

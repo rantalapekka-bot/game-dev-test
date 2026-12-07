@@ -60,6 +60,25 @@ export const IMAGES = {
   swanFace: `${G}swan-face.png`,
   tytti: `${N}Actor/Character/Princess/SpriteSheet.png`,
   tyttiFace: `${N}Actor/Character/Princess/Faceset.png`,
+  // v0.9 (the character-art block): Act III's six, Louhi and her eagle form, and Ilmarinen's portrait. All made by
+  // tools/art/generate.py, from pack characters or from scratch (see generated/PROVENANCE.md).
+  kullervo: `${G}kullervo.png`,
+  kullervoFace: `${G}kullervo-face.png`,
+  otso: `${G}otso.png`,
+  otsoFace: `${G}otso-face.png`,
+  hornet: `${G}hornet.png`,
+  hornetFace: `${G}hornet-face.png`,
+  markahattu: `${G}markahattu.png`,
+  markahattuFace: `${G}markahattu-face.png`,
+  pohjolaMaster: `${G}pohjola-master.png`,
+  pohjolaMasterFace: `${G}pohjola-master-face.png`,
+  kivutar: `${G}kivutar.png`,
+  kivutarFace: `${G}kivutar-face.png`,
+  louhi: `${G}louhi.png`,
+  louhiFace: `${G}louhi-face.png`,
+  louhiEagle: `${G}louhi-eagle.png`,
+  louhiEagleFace: `${G}louhi-eagle-face.png`,
+  ilmarinenFace: `${G}ilmarinen-face.png`,
   // Resource and HUD icons.
   wood: `${N}Items/Resource/Log.png`,
   iron: `${N}Items/Resource/BarIron.png`,
@@ -110,6 +129,25 @@ export const IMAGES = {
   hook: `${N}Ui/Skill Icon/Items & Weapon/Hook.png`,
   harvest: `${N}Ui/Skill Icon/Job & Action/Harvest.png`,
   orbWater: `${N}Ui/Skill Icon/Spell/OrbWater.png`,
+  // v0.9 (the duel agent's block): Act III's copper and storm cards, its verses, the legendary verses, the True Origin.
+  mine: `${N}Ui/Skill Icon/Job & Action/Mine.png`,
+  ring: `${N}Ui/Skill Icon/Items & Weapon/Ring.png`,
+  helmet: `${N}Ui/Skill Icon/Items & Weapon/Helmet.png`,
+  attackUpgrade: `${N}Ui/Skill Icon/Spell/AttackUpgrade.png`,
+  arrow: `${N}Ui/Skill Icon/Items & Weapon/Arrow.png`,
+  orbPlant: `${N}Ui/Skill Icon/Spell/OrbPlant.png`,
+  bookDarkness: `${N}Ui/Skill Icon/Spell/BookDarkness.png`,
+  bookThunder: `${N}Ui/Skill Icon/Spell/BookThunder.png`,
+  rain: `${N}Ui/Skill Icon/Meteo/Rain.png`,
+  bookLight: `${N}Ui/Skill Icon/Spell/BookLight.png`,
+  luckUpgrade: `${N}Ui/Skill Icon/Spell/LuckUpgrade.png`,
+  plant: `${N}Ui/Skill Icon/Job & Action/Plant.png`,
+  waterCanon: `${N}Ui/Skill Icon/Spell/WaterCanon.png`,
+  nightMoon: `${N}Ui/Skill Icon/Meteo/Moon.png`,
+  // v0.9 (the map agent's block): the acts' own lands, made by tools/art/lands.py (src/game/landArt.ts draws them).
+  lands: `${G}lands/lands.png`,
+  landWater: `${G}lands/water.png`,
+  kota: `${G}lands/kota.png`,
 } as const;
 export type ImageKey = keyof typeof IMAGES;
 
@@ -124,6 +162,13 @@ export const MUSIC = {
   fight: `${N}Audio/Musics/17 - Fight.ogg`,
   fight2: `${N}Audio/Musics/34  - Fight.ogg`,
   lament: `${N}Audio/Musics/29 - Lament.ogg`,
+  // v0.9: the fells (Act III), the travels between lands, Louhi's duel and the ending.
+  ascension: `${N}Audio/Musics/19 - Ascension.ogg`,
+  ruins: `${N}Audio/Musics/30 - Ruins.ogg`,
+  finalArea: `${N}Audio/Musics/24 - Final Area.ogg`,
+  darkCastle: `${N}Audio/Musics/10 - Dark Castle.ogg`,
+  endTheme: `${N}Audio/Musics/8 - End Theme.ogg`,
+  road: `${N}Audio/Musics/23 - Road.ogg`,
   icedVillage: 'assets/music/iced-village.ogg',
   candles: 'assets/music/candles-burned-low.ogg',
 } as const;

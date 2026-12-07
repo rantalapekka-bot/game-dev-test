@@ -10,7 +10,8 @@ import { PAL } from '../palette';
 import { randomSeed } from '../seed';
 import { Sfx } from '../sfx';
 import { BoardScene } from './BoardScene';
-import { newCampaign, type Campaign } from '../systems/campaign';
+import { finale, newCampaign, type Campaign } from '../systems/campaign';
+import { lastNightScene } from './VisitScene';
 import { JOURNEY } from '../systems/journey';
 import { loadCampaign } from '../save';
 import { playLog } from '../playlog';
@@ -18,6 +19,8 @@ import { DuelScene } from './DuelScene';
 import { SETTINGS_PANEL, updateSettingsPanel } from './settingsPanel';
 import { CREDITS } from '../data/credits';
 import { lore, loreProgress } from '../lore';
+import { settings } from '../settings';
+import { remember } from '../systems/remember';
 import { LoreScene } from './LoreScene';
 
 interface Flake {
@@ -69,6 +72,14 @@ export class TitleScene extends Scene {
     this.engine.debug.watch('seed', () => this.seed);
   }
 
+  /** A new campaign, with what Old Hilja remembers from the lore book (unless turned off in the settings). */
+  private freshCampaign(): Campaign {
+    const c = newCampaign(this.seed);
+    remember(c, lore, settings.remembrances);
+    if (c.remembered) playLog.event('remembered', { rungs: c.remembered, keepsake: c.keepsake });
+    return c;
+  }
+
   update(dt: number): void {
     const { width, height } = this.engine;
     this.time += dt;
@@ -87,25 +98,26 @@ export class TitleScene extends Scene {
     const bx = width / 2 - 80;
     const saved = this.saved;
     const top = saved ? 176 : 150;
-    if (saved && ui.button('continue', rect(bx, 150, 160, 20), `Continue (moon ${saved.moon})`, { hotkey: 'confirm', tooltip: `Back to the start of moon ${saved.moon} of your campaign (seed ${saved.seed}). The game saves as each moon begins.` })) {
+    if (saved && ui.button('continue', rect(bx, 150, 160, 20), finale(saved) ? 'Continue (the Last Night)' : `Continue (moon ${saved.moon})`, { hotkey: 'confirm', tooltip: `Back to the start of moon ${saved.moon} of your campaign (seed ${saved.seed}). The game saves as each moon begins.` })) {
       this.sfx.click();
       playLog.event('continue', { seed: saved.seed, moon: saved.moon });
-      scenes.replace(new BoardScene(saved, false, [`You return to Väinölä as the ${ORDINALS[saved.moon - 1] ?? `${saved.moon}th`} moon rises.`]));
+      // Saved on the Last Night: back to the village, as there is no journey left.
+      scenes.replace(finale(saved) ? lastNightScene(saved) : new BoardScene(saved, false, [`You return to Väinölä as the ${ORDINALS[saved.moon - 1] ?? `${saved.moon}th`} moon rises.`]));
     }
     if (ui.button('begin', rect(bx, top, 160, 20), saved ? 'New campaign' : 'Begin', { hotkey: saved ? undefined : 'confirm', tooltip: `The prologue: the night falls, and the village needs wood for its bonfire. Then the first moon.${saved ? ' This replaces the saved campaign.' : ''}` })) {
       this.sfx.click();
-      scenes.replace(new BoardScene(newCampaign(this.seed), true));
+      scenes.replace(new BoardScene(this.freshCampaign(), true));
     }
     if (ui.button('skip', rect(bx, top + 26, 160, 20), 'Skip the prologue', { tooltip: `Straight to the first moon: ${JOURNEY.days} days on a random map, then the village and the contest.` })) {
       this.sfx.click();
-      scenes.replace(new BoardScene(newCampaign(this.seed)));
+      scenes.replace(new BoardScene(this.freshCampaign()));
     }
     if (ui.button('duel', rect(bx, top + 52, 160, 20), 'Duel test', { tooltip: 'Jump straight to a card duel against a random challenger, with a few crafted cards.' })) {
       this.sfx.click();
       const rng = new Rng(`title-duel:${this.seed}`);
       const challenger = rng.pick(CHALLENGERS);
       const deck = [...STARTING_DECK, 'iron-spear', 'pine-shield', 'torch', 'trail-bread', 'frost-spear', 'origin'];
-      scenes.push(new DuelScene({ challenger, deck, vitality: HERO.vitality, fragments: 2 }, this.seed, () => scenes.pop()));
+      scenes.push(new DuelScene({ challenger, deck, vitality: HERO.vitality, fragments: 2, frostMastered: true }, this.seed, () => scenes.pop()));
     }
     if (ui.button('reseed', rect(bx, top + 78, 160, 20), 'New seed', { tooltip: 'Every map, event and duel comes from the seed.' })) {
       this.sfx.click();
@@ -188,7 +200,7 @@ export class TitleScene extends Scene {
     ]);
     g.text('Songs of Origin', g.width / 2, 52, { color: PAL.gold, align: 'center', scale: 4, shadow: PAL.copper });
     g.text('A tale of the Long Night, from the lands of the Kalevala', g.width / 2, 104, { color: PAL.dim, align: 'center', shadow: PAL.void });
-    g.text('Prototype v0.8: Acts I and II', g.width / 2, 120, { color: PAL.ember, align: 'center', shadow: PAL.void });
+    g.text('Prototype v0.9: the whole tale, Acts I to III', g.width / 2, 120, { color: PAL.ember, align: 'center', shadow: PAL.void });
     g.text(`Seed: ${this.seed}`, 6, g.height - 14, { color: PAL.dim, shadow: PAL.void });
     g.text('F3: debug', g.width - 6, g.height - 14, { color: PAL.dim, align: 'right', shadow: PAL.void });
   }

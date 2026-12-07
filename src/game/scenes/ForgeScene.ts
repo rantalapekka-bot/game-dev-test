@@ -4,20 +4,22 @@ import { Scene } from '../../engine/scene';
 import type { ImageKey } from '../assets';
 import { drawCardArt, drawIcon, drawNightSky, FOE_SPRITES, type IconKey } from '../art';
 import { cardById, ELEMENTS, recipeElement, RECIPES, RESOURCES, resourcesShown, type Tag } from '../data/cards';
-import { Kantele } from '../music';
+import { drawStockRow } from './stockRow';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
-import { lore, recordBeaten } from '../lore';
+import { lore, recordBeaten, recordWords } from '../lore';
 import { foeKnowledge, knowledgeText } from '../systems/duel';
-import { GROWTH } from '../data/progress';
-import { actEnds, actOf, challengerOf, duelInput, fallen, finishMoon, lastMoon, talentPoints, type Campaign } from '../systems/campaign';
-import { buildDeck, canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
+import { actEnds, actOf, campaignDeck, campaignWon, challengerOf, duelInput, fallen, finale, finishMoon, gearSlots, talentPoints, type Campaign } from '../systems/campaign';
+import { THE_SHORE } from '../data/saga';
+import { Kantele } from '../music';
+import { canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
 import { CAIRNS } from '../world/mapgen';
 import { BoardScene } from './BoardScene';
 import { DuelScene } from './DuelScene';
 import { GrowScene } from './GrowScene';
-import { VisitScene } from './VisitScene';
+import { TaleScene } from './TaleScene';
+import { VisitScene, type Ending } from './VisitScene';
 import { VillageScene } from './VillageScene';
 
 /**
@@ -46,12 +48,18 @@ export class ForgeScene extends Scene {
     playLog.event('forge.start', { home: { ...this.c.home }, words: [...this.c.words], fragments: this.j.fragments, smithy: this.c.buildings.smithy });
   }
 
+  /** The recipes known so far: each act's cards are learned in that act (`Recipe.act`). */
+  private get recipes() {
+    const act = actOf(Math.min(this.c.moon, 9));
+    return RECIPES.filter((r) => (r.act ?? 1) <= act);
+  }
+
   /** For the automated playtest: craft everything affordable, cheapest first. */
   autoCraft(): void {
     for (let again = true; again; ) {
       again = false;
-      for (const r of RECIPES)
-        if (this.c.crafted.length < GROWTH.gearSlots && smithyAllows(r, this.c.buildings.smithy) && craft(this.c.home, r)) {
+      for (const r of this.recipes)
+        if (this.c.crafted.length < gearSlots(this.c) && smithyAllows(r, this.c.buildings.smithy) && craft(this.c.home, r)) {
           this.c.crafted.push(r.card);
           again = true;
         }
@@ -73,20 +81,15 @@ export class ForgeScene extends Scene {
     // The storehouse.
     ui.panel(rect(12, 26, 300, 40), { title: 'Storehouse' });
     const shown = resourcesShown(actOf(c.moon), home);
-    ui.draw((g) =>
-      shown.forEach((r, i) => {
-        const cx = 34 + i * (shown.length > 4 ? 56 : 70);
-        drawIcon(g, assets, r as IconKey, cx, 52);
-        g.text(`${home[r]} ${r}`, cx + 11, 47, { color: home[r] > 0 ? PAL.white : PAL.dim, shadow: PAL.void });
-      }),
-    );
+    ui.draw((g) => drawStockRow(g, assets, shown, home, 22, 47, 284));
 
     // Recipes. The bigger smithy's are shown, locked, until it's built.
-    const full = c.crafted.length >= GROWTH.gearSlots;
-    ui.panel(rect(12, 70, 300, 236), { title: `Workshop: gear ${c.crafted.length}/${GROWTH.gearSlots} (smithy ${c.buildings.smithy})` });
+    const full = c.crafted.length >= gearSlots(c);
+    ui.panel(rect(12, 70, 300, 236), { title: `Workshop: gear ${c.crafted.length}/${gearSlots(c)} (smithy ${c.buildings.smithy})` });
     // A tab per element (the human, after the eighth playtest: three or more cards for each), eight to a row, so the
     // elements Act III brings get theirs too.
-    const tabs = [...ELEMENTS, null].filter((el) => RECIPES.some((r) => recipeElement(r) === el));
+    const recipes = this.recipes;
+    const tabs = [...ELEMENTS, null].filter((el) => recipes.some((r) => recipeElement(r) === el));
     tabs.forEach((el, i) => {
       const label = el ? el[0]!.toUpperCase() + el.slice(1) : 'Other';
       const made = c.crafted.filter((id) => recipeElement(recipeFor(id)) === el).length;
@@ -97,7 +100,8 @@ export class ForgeScene extends Scene {
       }
     });
     const top = 86 + Math.ceil(tabs.length / 8) * 18 + 6;
-    RECIPES.filter((r) => recipeElement(r) === this.tab).forEach((recipe, i) => {
+    if (!tabs.includes(this.tab)) this.tab = tabs[0] ?? null;
+    recipes.filter((r) => recipeElement(r) === this.tab).forEach((recipe, i) => {
       const card = cardById(recipe.card);
       const y = top + i * 30;
       const count = this.c.crafted.filter((x) => x === recipe.card).length;
@@ -117,7 +121,7 @@ export class ForgeScene extends Scene {
           }
         }),
       );
-      const tip = full ? `Hiillos can carry ${GROWTH.gearSlots} crafted cards. Take one apart to make room.` : `Craft ${card.name}.`;
+      const tip = full ? `Hiillos can carry ${gearSlots(c)} crafted cards. Take one apart to make room.` : `Craft ${card.name}.`;
       if (ui.button(`craft:${recipe.card}`, rect(258, y - 1, 24, 16), '+', { disabled: !allowed || full || !canCraft(home, recipe), tooltip: tip })) {
         craft(home, recipe);
         this.c.crafted.push(recipe.card);
@@ -132,7 +136,7 @@ export class ForgeScene extends Scene {
     });
 
     // The deck.
-    const deck = buildDeck(this.c.crafted, j.words, j.fragments);
+    const deck = campaignDeck(this.c, j.words, j.fragments);
     ui.panel(rect(322, 26, 306, 280), { title: `Hiillos's deck: ${deck.length} cards` });
     const counts = new Map<string, number>();
     for (const id of deck) counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -164,33 +168,46 @@ export class ForgeScene extends Scene {
       this.sfx.back();
       scenes.replace(new VillageScene(c, j, 'stone'));
     }
-    if (ui.button('face', rect(470, 330, 158, 22), 'Face the challenger', { hotkey: 'confirm' })) {
+    const last = finale(c);
+    if (ui.button('face', rect(470, 330, 158, 22), last ? 'To the Sampo shore' : 'Face the challenger', { hotkey: 'confirm' })) {
       this.sfx.click();
       playLog.event('forge.done', { crafted: [...this.c.crafted], unused: { ...home }, deck });
-      const last = lastMoon(c);
       const actEnd = actEnds(c);
       const act = actOf(c.moon);
       let lines: string[] = [];
-      const reward = (outcome: 'won' | 'lost'): string[] => {
+      let sung = false;
+      const reward = (outcome: 'won' | 'lost', sungIt = false): string[] => {
         const foe = challengerOf(c).id;
+        sung = sungIt;
         lines = finishMoon(c, outcome);
-        playLog.event('moon.result', { outcome, xp: c.hiillos.xp, home: { ...c.home } });
+        recordWords(c.words); // for Old Hilja's Tally: words learned in any campaign can be remembered
+        playLog.event('moon.result', { outcome, xp: c.hiillos.xp, home: { ...c.home }, sung });
         if (fallen(c)) return ['The campaign is lost. What you learned stays in the lore book.'];
         recordBeaten(foe);
+        if (last) return [];
         const grow = talentPoints(c.hiillos) > 0 ? ['Next, choose a talent for Hiillos.'] : [];
         // No act numbers here: the v0.8 playtest found "the last challenge of Act I" broke the spell.
-        const end = last ? 'That night the bonfire burns strangely...' : 'That night, someone comes in from the snow to Väinölä...';
-        return [...lines, ...grow, ...(actEnd ? [end] : [])];
+        return [...lines, ...grow, ...(actEnd ? ['That night, someone comes in from the snow to Väinölä...'] : [])];
       };
-      const onward = () => (actEnd ? scenes.reset(new VisitScene(c, act === 1 ? 'act1' : 'act2', lines)) : scenes.replace(new BoardScene(c, false, lines)));
+      const ending: Ending = act === 1 ? 'act1' : act === 2 ? 'act2' : 'act3';
+      const onward = () =>
+        campaignWon(c)
+          ? scenes.reset(new VisitScene(c, sung ? 'song' : 'steel'))
+          : actEnd
+          ? scenes.reset(new VisitScene(c, ending, lines))
+          : scenes.replace(new BoardScene(c, false, lines));
       // A new level: pick the talent now (the v0.7 playtest), then go on. A fall ends the campaign at the fire.
-      const next = () => (fallen(c) ? scenes.reset(new VisitScene(c, 'fall')) : talentPoints(c.hiillos) > 0 ? scenes.replace(new GrowScene(c, onward)) : onward());
-      scenes.replace(new DuelScene(duel, `${c.seed}:moon${c.moon}`, next, reward));
+      const next = () =>
+        fallen(c) ? scenes.reset(new VisitScene(c, 'fall')) : !last && talentPoints(c.hiillos) > 0 ? scenes.replace(new GrowScene(c, onward)) : onward();
+      const meet = new DuelScene(duel, `${c.seed}:moon${c.moon}`, next, reward);
+      // The finale: the shore first (act3.md §5), then Louhi.
+      if (last) scenes.replace(new TaleScene(THE_SHORE, () => scenes.replace(meet), { tale: 'shore', music: 'ruins', seed: c.seed }));
+      else scenes.replace(meet);
     }
   }
 
   render(g: Gfx): void {
     drawNightSky(g, g.height, this.time, `forge:${this.c.seed}`);
-    g.text('Väinölä, the last night of the moon', g.width / 2, 8, { color: PAL.gold, align: 'center', shadow: PAL.void });
+    g.text(finale(this.c) ? 'Väinölä, the Last Night' : 'Väinölä, the last night of the moon', g.width / 2, 8, { color: PAL.gold, align: 'center', shadow: PAL.void });
   }
 }

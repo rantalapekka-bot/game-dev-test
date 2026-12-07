@@ -13,7 +13,7 @@ describe('settings', () => {
     const slot = settingsSlot(memory());
     expect(loadSettings(slot)).toEqual(DEFAULT_SETTINGS);
     slot.save({ music: 7, sfx: 0.4 } as never);
-    expect(loadSettings(slot)).toEqual({ music: DEFAULT_SETTINGS.music, sfx: 0.4, muted: false });
+    expect(loadSettings(slot)).toEqual({ music: DEFAULT_SETTINGS.music, sfx: 0.4, muted: false, remembrances: true });
   });
 
   it('step volumes within 0 and 1', () => {

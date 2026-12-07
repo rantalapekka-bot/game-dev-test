@@ -4,9 +4,9 @@
  *
  *   npm run balance            (500 duels per cell)
  *   npm run balance -- 2000
- *   npm run balance -- 300 2   (only Act II)
+ *   npm run balance -- 300 2   (only Act II; 3 is Act III, 4 is Louhi)
  */
-import { actPool, ELEMENTS, HERO, recipeElement, RECIPES, STARTING_DECK, type ChallengerDef } from '../src/game/data/cards';
+import { actPool, ELEMENTS, HERO, louhiChallenger, recipeElement, RECIPES, STARTING_DECK, type ChallengerDef } from '../src/game/data/cards';
 import { GEAR } from '../src/game/data/gear';
 import { talentById, type TalentId } from '../src/game/data/progress';
 import { heroMods, newCampaign, scaledChallenger, vitality } from '../src/game/systems/campaign';
@@ -19,7 +19,7 @@ const onlyAct = process.argv[3] ? Number(process.argv[3]) : 0;
 const LOADOUTS: { name: string; extra: string[]; fragments: number }[] = [
   { name: 'nothing gathered', extra: [], fragments: 0 },
   { name: 'gatherer (6 crafts)', extra: ['iron-spear', 'iron-spear', 'pine-shield', 'torch', 'torch', 'trail-bread'], fragments: 0 },
-  { name: 'explorer (2 verses, 2 frag)', extra: ['frost-spear', 'stone-skin', 'origin'], fragments: 2 },
+  { name: 'explorer (2 verses, 2 frag)', extra: ['dawn-song', 'stone-skin', 'origin'], fragments: 2 },
   { name: 'balanced (4 crafts, 1 verse, 2 frag)', extra: ['iron-spear', 'pine-shield', 'torch', 'trail-bread', 'chain-of-embers', 'origin'], fragments: 2 },
   // Everything into one card: the cheapest strategy a player will find. Should not beat a mixed haul.
   { name: 'all-in: 6 wood -> 6 torches', extra: Array(6).fill('torch'), fragments: 0 },
@@ -65,7 +65,7 @@ function row(name: string, input: (challenger: ChallengerDef) => DuelInput): voi
 console.log(`Duel balance: ${runs} duels per cell, Hiillos vitality ${HERO.vitality}`);
 const balanced = LOADOUTS.find((l) => l.name.startsWith('balanced'))!;
 
-if (onlyAct !== 2) {
+if (onlyAct === 0 || onlyAct === 1) {
   console.log('\nMOON 1, no talents');
   console.log(header());
   for (const l of LOADOUTS) row(l.name, (challenger) => ({ challenger, deck: [...STARTING_DECK, ...l.extra], vitality: HERO.vitality, fragments: l.fragments }));
@@ -74,7 +74,8 @@ if (onlyAct !== 2) {
   console.log('\nMOON 1, the balanced loadout with its 4 crafts of one element');
   console.log(header());
   for (const el of ELEMENTS) {
-    const own = RECIPES.filter((r) => recipeElement(r) === el && !r.smithy).map((r) => r.card);
+    const own = RECIPES.filter((r) => recipeElement(r) === el && !r.smithy && (r.act ?? 1) <= 1).map((r) => r.card);
+    if (!own.length) continue; // Act III's elements (frost, copper, storm)
     const crafts = [...own, ...Array(4).fill(own[0])].slice(0, 4);
     const extra = [...crafts, 'chain-of-embers', 'origin'];
     row(`${el}: ${crafts.join(', ')}`.slice(0, 37), (challenger) => ({ challenger, deck: [...STARTING_DECK, ...extra], vitality: HERO.vitality, fragments: 2 }));
@@ -132,13 +133,13 @@ if (onlyAct !== 2) {
 
 // Act II (moons 4 to 6). By now: the bigger forge, five talents, Act I's three ember verses, two pieces of gear, and
 // more verses. Each Act II challenger tests a strong deck in its own way.
-if (onlyAct !== 1) {
+if (onlyAct === 0 || onlyAct === 2) {
   pool = actPool(2);
   const ACT2_DECKS = {
     'act I deck': { extra: balanced.extra, fragments: 2 },
-    'balanced II': { extra: ['forged-axe', 'iron-shield', 'iron-spear', 'pine-shield', 'torch', 'trail-bread', 'honey-mead', 'chain-of-embers', 'frost-spear', 'mending-song', 'origin'], fragments: 2 },
+    'balanced II': { extra: ['forged-axe', 'iron-shield', 'iron-spear', 'pine-shield', 'torch', 'trail-bread', 'honey-mead', 'chain-of-embers', 'undertow', 'mending-song', 'origin'], fragments: 2 },
     'strong II': {
-      extra: ['forged-axe', 'forged-axe', 'iron-shield', 'iron-shield', 'iron-ward', 'torch', 'honey-mead', 'trail-bread', 'dawn-song', 'stone-skin', 'wolf-hush', 'frost-spear', 'mending-song', 'loyly', 'bears-wrath', 'undertow', 'origin'],
+      extra: ['forged-axe', 'forged-axe', 'iron-shield', 'iron-shield', 'iron-ward', 'torch', 'honey-mead', 'trail-bread', 'dawn-song', 'stone-skin', 'wolf-hush', 'chain-of-embers', 'mending-song', 'loyly', 'bears-wrath', 'undertow', 'origin'],
       fragments: 3,
     },
   };
@@ -169,7 +170,101 @@ if (onlyAct !== 1) {
   }
 }
 
+// Act III (moons 7 to 9, the Fells of Pohjola) and Louhi (moon 10). By now: six talents, all six ember verses of
+// Acts I and II, the three pieces of the build's own gear, and the smithy at 2 (8 crafted cards) or 3 (10).
+// The decks are AI drafts of what a run brings: the "Act II deck" has nothing from the fells.
+const ACT3_DECKS: Record<string, { extra: string[]; fragments: number; frost: boolean; smithy: number }> = {
+  'act II deck': { extra: ['forged-axe', 'iron-shield', 'iron-spear', 'pine-shield', 'torch', 'trail-bread', 'honey-mead', 'chain-of-embers', 'undertow', 'mending-song', 'origin'], fragments: 2, frost: false, smithy: 2 },
+  'balanced III': {
+    extra: ['forged-axe', 'iron-shield', 'copper-hatchet', 'copper-bell', 'thunder-wedge', 'snow-wall', 'honey-mead', 'trail-bread', 'chain-of-embers', 'undertow', 'mending-song', 'ukko-spark', 'origin'],
+    fragments: 2,
+    frost: false,
+    smithy: 2,
+  },
+  // The balanced deck with one legendary word: Luonnotar upgrades Mending Song.
+  'balanced III, legendary': {
+    extra: ['forged-axe', 'iron-shield', 'copper-hatchet', 'copper-bell', 'thunder-wedge', 'snow-wall', 'honey-mead', 'trail-bread', 'chain-of-embers', 'undertow', 'luonnotar-song', 'ukko-spark', 'origin'],
+    fragments: 2,
+    frost: false,
+    smithy: 2,
+  },
+  'strong III': {
+    extra: [
+      'forged-axe', 'forged-axe', 'copper-coat', 'iron-shield', 'copper-hatchet', 'thunder-wedge', 'hoarfrost', 'ukko-arrows', 'honey-mead', 'trail-bread',
+      'dawn-song', 'stone-skin', 'wolf-hush', 'mending-song', 'bears-wrath', 'undertow', 'ukko-spark', 'ilmarinen-chain', 'copper-mountain', 'frost-spear', 'origin',
+    ],
+    fragments: 3,
+    frost: true,
+    smithy: 3,
+  },
+};
+const ACT3_BUILDS: { name: string; talents: TalentId[] }[] = [
+  { name: 'body', talents: ['tough-hide', 'heavy-hands', 'iron-mastery', 'deep-breath', 'verse-power', 'soothing-tune'] },
+  { name: 'voice', talents: ['deep-breath', 'verse-power', 'origin-singer', 'tough-hide', 'heavy-hands', 'soothing-tune'] },
+  { name: 'kantele', talents: ['soothing-tune', 'lull', 'mending-hands', 'tough-hide', 'deep-breath', 'verse-power'] },
+];
+
+/** A late campaign: the build's talents, every ember verse of Acts I-II, and its own three pieces of gear. */
+function lateCampaign(moon: number, talents: TalentId[], smithy: number, gearLevel: number) {
+  const c = newCampaign('balance');
+  c.moon = moon;
+  c.buildings.smithy = smithy;
+  c.hiillos.talents = talents;
+  c.origin = ['fall', 'stranger', 'dropped', 'river', 'talons', 'name'];
+  const branch = talentById(talents[0]!).branch;
+  for (const g of GEAR.filter((x) => x.branch === branch)) {
+    c.gear[g.id] = gearLevel;
+    c.worn[g.slot] = g.id;
+  }
+  return c;
+}
+
+function lateRows(moon: number, decks: string[], gearLevel: number, deckExtra: string[] = []): void {
+  for (const deckName of decks) {
+    const deck = ACT3_DECKS[deckName]!;
+    for (const b of ACT3_BUILDS) {
+      if (deckName !== 'balanced III' && b.name !== 'body') continue;
+      const c = lateCampaign(moon, b.talents, deck.smithy, gearLevel);
+      row(`${deckName}, ${b.name}`, (challenger) => ({
+        challenger: scaledChallenger(challenger, moon),
+        deck: [...STARTING_DECK, ...deck.extra, ...deckExtra],
+        vitality: vitality(c),
+        fragments: deck.fragments,
+        mods: heroMods(c),
+        frostMastered: deck.frost,
+      }));
+    }
+  }
+}
+
+if (onlyAct === 0 || onlyAct === 3) {
+  pool = actPool(3);
+  for (const moon of [7, 8, 9]) {
+    const level = moon === 9 ? 3 : 2;
+    console.log(`\nMOON ${moon} (Act III; challengers +${growth(moon)}% vitality), 6 talents, 6 ember verses, own gear at L${level}`);
+    console.log(header());
+    lateRows(moon, Object.keys(ACT3_DECKS), level);
+  }
+}
+
+// Louhi at the shore (moon 10): her first phase sends one move of each challenger beaten. Each column is one run's
+// beaten set (3 from Act I, 3 from Act II, 2 from Act III, as asked; a real run reaching her brings all 9).
+if (onlyAct === 0 || onlyAct === 4) {
+  const runs3 = [
+    ['wolves', 'pakkanen', 'hiisi-elk', 'joukahainen', 'fevers', 'iku-turso', 'kullervo', 'otso'],
+    ['pike-mother', 'serpent', 'hounds', 'kalma', 'swan', 'tytti', 'hornet', 'markahattu'],
+    ['wolves', 'serpent', 'hiisi-elk', 'swan', 'kalma', 'joukahainen', 'pohjola-master', 'kivutar'],
+  ];
+  pool = runs3.map((beaten, i) => ({ ...louhiChallenger(beaten), id: `louhi-${'ABC'[i]}` }));
+  console.log(`\nLOUHI (moon 10; +${growth(10)}% vitality), 6 talents, 6 ember verses, own gear at L3. Columns: three runs' beaten sets`);
+  console.log(header());
+  lateRows(10, ['balanced III', 'strong III'], 3);
+  console.log('With the True Origin in the deck (the ending of song; wins include songs):');
+  lateRows(10, ['strong III'], 3, ['true-origin']);
+}
+
 console.log('\nEach cell: win rate, average rounds, average HP left when winning.');
 console.log('Target: nothing ~10-25%, one-sided play ~40-60%, balanced ~65-80%, strong ~90%+.');
 console.log('Moon 2: no talents should be harder than moon 1; each 2-talent build should bring it back to about moon 1.');
 console.log('Act II: the act I deck should struggle; balanced II ~60-80%; strong II should not be a sure win against every one.');
+console.log('Act III: balanced III ~60-80% (about 85% at moon 7, 60% at moon 9); strong III ~85-95%. Louhi, the finale, is harder: balanced ~40-55%, strong ~85-95%.');

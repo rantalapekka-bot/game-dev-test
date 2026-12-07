@@ -1,5 +1,5 @@
 import { Rng } from '../../engine/rng';
-import { cardById, HERO, type CardDef, type CardEffect, type ChallengerDef, type FoeEffect, type FoeMove, type Tag } from '../data/cards';
+import { cardById, HERO, isTainted, TAINT_MARK, type CardDef, type CardEffect, type ChallengerDef, type FoeEffect, type FoeMove, type Tag } from '../data/cards';
 
 /**
  * The contest as a round-based card duel. Pure and deterministic: the same input and seed always give the same
@@ -19,7 +19,19 @@ export interface DuelInput {
   fragments: number;
   /** Bonuses from Hiillos's talents and the village (systems/campaign.ts). */
   mods?: Partial<HeroMods>;
+  /**
+   * The word Frost is known. Unless this is true, each frost card played costs Hiillos FROST_STING vitality
+   * (act3.md §3a, "the frost bites the sun-born").
+   */
+  frostMastered?: boolean;
 }
+
+/** What a frost card costs Hiillos to play while the word Frost is unknown (AI draft). */
+export const FROST_STING = 2;
+/** What a card tainted by the Hornet costs Hiillos to play (it also deals half). AI draft. */
+export const TAINT_HURT = 3;
+/** Cards Hiillos can play each round before Kivutar's pain-stone starts to hurt. */
+export const PAIN_FREE = 2;
 
 /** What talents and buildings change in a duel. */
 export interface HeroMods {
@@ -65,6 +77,10 @@ export interface HeroState {
   muted: boolean;
   /** Cards fewer to draw next round (the Swan's song). */
   drowse: number;
+  /** Until his next round, each hit he takes deals this much copper back (copper cards). */
+  thorns: number;
+  /** Cards played this round (Kivutar's pain-stone). */
+  played: number;
 }
 
 export interface FoeState {
@@ -77,6 +93,12 @@ export interface FoeState {
   stunned: boolean;
   /** The move it will make at the end of this round. */
   intent: FoeMove;
+  /** 2 once its second phase has begun (Louhi's eagle). */
+  phase: 1 | 2;
+  /** It will parry the next damage card this round (the Master of Pohjola). */
+  parryReady: boolean;
+  /** It has laid down its sword: no more wrath (Kullervo, sung his whole origin). */
+  calmed: boolean;
 }
 
 export type Outcome = 'ongoing' | 'won' | 'lost';
@@ -100,6 +122,9 @@ export interface DuelState {
   lastVerse: number;
   /** Cards the ferrywoman has taken as toll. */
   tolled: string[];
+  /** The duel was ended by the True Origin: the ending of song (act3.md §5). */
+  sung: boolean;
+  frostMastered: boolean;
 }
 
 export type Target = 'hero' | 'foe';
@@ -116,6 +141,8 @@ export type DuelEvent =
   | { type: 'foeMove'; move: FoeMove }
   | { type: 'stunned' }
   | { type: 'intent'; move: FoeMove }
+  /** The challenger's second phase begins (Louhi becomes the eagle). */
+  | { type: 'phase'; phase: 2; name: string; text: string }
   | { type: 'end'; outcome: Outcome };
 
 export function startDuel(input: DuelInput, seed: string): { state: DuelState; events: DuelEvent[] } {
@@ -126,7 +153,7 @@ export function startDuel(input: DuelInput, seed: string): { state: DuelState; e
     challenger: input.challenger,
     fragments: input.fragments,
     round: 0,
-    hero: { hp: input.vitality, maxHp: input.vitality, block: 0, breath: 0, chill: 0, venom: 0, muteNext: false, muted: false, drowse: 0 },
+    hero: { hp: input.vitality, maxHp: input.vitality, block: 0, breath: 0, chill: 0, venom: 0, muteNext: false, muted: false, drowse: 0, thorns: 0, played: 0 },
     foe: {
       hp: input.challenger.vitality,
       maxHp: input.challenger.vitality,
@@ -136,6 +163,9 @@ export function startDuel(input: DuelInput, seed: string): { state: DuelState; e
       weakenLeft: 0,
       stunned: false,
       intent: input.challenger.moves[0]!,
+      phase: 1,
+      parryReady: !!input.challenger.parry,
+      calmed: false,
     },
     drawPile: deck,
     hand: [],
@@ -147,6 +177,8 @@ export function startDuel(input: DuelInput, seed: string): { state: DuelState; e
     foeHasAttacked: false,
     lastVerse: 0,
     tolled: [],
+    sung: false,
+    frostMastered: input.frostMastered ?? false,
   };
   state.foe.intent = pickMove(state, null);
   const events: DuelEvent[] = [{ type: 'intent', move: state.foe.intent }];
@@ -155,7 +187,7 @@ export function startDuel(input: DuelInput, seed: string): { state: DuelState; e
 }
 
 function pickMove(state: DuelState, last: FoeMove | null): FoeMove {
-  const moves = state.challenger.moves;
+  const moves = state.challenger.moves.filter((m) => (m.phase ?? 1) === state.foe.phase);
   if (last?.next) {
     const forced = moves.find((m) => m.id === last.next);
     if (forced) return forced;
@@ -184,6 +216,9 @@ function startRound(state: DuelState): DuelEvent[] {
   state.round++;
   const h = state.hero;
   h.block = 0;
+  h.thorns = 0;
+  h.played = 0;
+  state.foe.parryReady = !!state.challenger.parry;
   h.breath = Math.max(0, HERO.breath - h.chill + (state.round === 1 ? state.mods.firstBreath : 0) + (state.round <= state.mods.breathRounds ? 1 : 0));
   const events: DuelEvent[] = [{ type: 'round', round: state.round }];
   if (state.round > 1 && state.mods.regen > 0 && h.hp < h.maxHp) {
@@ -237,10 +272,36 @@ export function cardCost(state: DuelState, card: CardDef): number {
   return card.cost + (state.hero.muted && card.source === 'verse' ? 1 : 0);
 }
 
+/** Whether a card can be sung at all now, breath aside: the True Origin only once the foe is in its second phase. */
+export const cardReady = (state: DuelState, card: CardDef): boolean => !card.effects.some((e) => e.kind === 'trueOrigin') || state.foe.phase === 2;
+
 export function canPlay(state: DuelState, handIndex: number): boolean {
   const id = state.hand[handIndex];
-  return state.outcome === 'ongoing' && id !== undefined && cardCost(state, cardById(id)) <= state.hero.breath;
+  if (state.outcome !== 'ongoing' || id === undefined) return false;
+  const card = cardById(id);
+  return cardReady(state, card) && cardCost(state, card) <= state.hero.breath;
 }
+
+/**
+ * The vitality a card in hand costs Hiillos to play right now, on top of its breath: frost while the word Frost is
+ * unknown, the Hornet's taint, and Kivutar's pain-stone after the second card of the round.
+ */
+export function cardToll(state: DuelState, id: string): number {
+  return tollParts(state, id).reduce((sum, p) => sum + p.amount, 0);
+}
+
+function tollParts(state: DuelState, id: string): { amount: number; why: string }[] {
+  const card = cardById(id);
+  const parts = [
+    { amount: card.tags.includes('frost') && !state.frostMastered ? FROST_STING : 0, why: 'The frost bites' },
+    { amount: isTainted(id) ? TAINT_HURT : 0, why: 'Tainted' },
+    { amount: state.challenger.painStone && state.hero.played >= PAIN_FREE ? state.challenger.painStone : 0, why: 'Pain-stone' },
+  ];
+  return parts.filter((p) => p.amount > 0);
+}
+
+/** Does a card deal damage (and so meet the Master of Pohjola's parry)? */
+const dealsDamage = (card: CardDef): boolean => card.effects.some((e) => e.kind === 'damage' || e.kind === 'origin');
 
 /**
  * An effect's amount after Hiillos's talents and the village, before the challenger's weaknesses: damage per hit,
@@ -304,15 +365,45 @@ export function knowledgeText(k: FoeKnowledge): string {
 /** The challenger as far as it is known: its unknown weaknesses and resistances left out (for previews). */
 export const knownChallenger = (c: ChallengerDef, k: FoeKnowledge): ChallengerDef => ({ ...c, weaknesses: k.weaknesses, resists: k.resists });
 
-/** Damage a card would deal right now (for previews and the balance policy), against what is known of the foe. */
-export function cardDamage(state: DuelState, card: CardDef, foe: ChallengerDef = state.challenger): number {
+/** The damage of one hit after weakness, resistance and the Hornet's taint (half). */
+function hitAmount(base: number, mult: number, tainted: boolean): number {
+  const amount = Math.round(base * mult);
+  return tainted ? Math.floor(amount / 2) : amount;
+}
+
+/**
+ * Damage a card would deal right now (for previews and the balance policy), against what is known of the foe. Pass
+ * the card's id from the hand to count the Hornet's taint. A parry waiting for it makes it 0.
+ */
+export function cardDamage(state: DuelState, card: CardDef, foe: ChallengerDef = state.challenger, id: string = card.id): number {
+  if (state.foe.parryReady && dealsDamage(card)) return 0;
   const { mult } = tagMultiplier(card.tags, foe);
+  const tainted = isTainted(id);
   let total = 0;
   for (const e of card.effects) {
-    if (e.kind === 'damage') total += Math.round(effectAmount(state, card, e) * mult) * (e.hits ?? 1);
-    if (e.kind === 'origin') total += Math.round(effectAmount(state, card, e) * mult);
+    if (e.kind === 'damage') total += hitAmount(effectAmount(state, card, e), mult, tainted) * (e.hits ?? 1);
+    if (e.kind === 'origin') total += hitAmount(effectAmount(state, card, e), mult, tainted);
   }
   return total;
+}
+
+/** Louhi becomes the eagle when her vitality falls to the share in `phase2`. */
+function checkPhase(state: DuelState, events: DuelEvent[]): void {
+  const p = state.challenger.phase2;
+  const foe = state.foe;
+  if (!p || foe.phase !== 1 || foe.hp <= 0 || foe.hp > foe.maxHp * p.at) return;
+  foe.phase = 2;
+  events.push({ type: 'phase', phase: 2, name: p.name, text: p.text });
+  foe.intent = pickMove(state, null);
+  events.push({ type: 'intent', move: foe.intent });
+}
+
+/** Hiillos loses vitality outside a hit (no block): frost's bite, a tainted card, the pain-stone. */
+function hurtHero(state: DuelState, amount: number, text: string, events: DuelEvent[]): void {
+  const lost = Math.min(state.hero.hp, amount);
+  if (lost <= 0) return;
+  state.hero.hp -= lost;
+  events.push({ type: 'damage', target: 'hero', amount: lost, blocked: 0 }, { type: 'status', target: 'hero', text });
 }
 
 export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
@@ -320,25 +411,65 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
   const id = state.hand[handIndex]!;
   const card = cardById(id);
   const { hero, foe } = state;
+  const ch = state.challenger;
+  const toll = tollParts(state, id);
   state.hand.splice(handIndex, 1);
   hero.breath -= cardCost(state, card);
+  hero.played++;
   const events: DuelEvent[] = [{ type: 'play', card: id }];
-  const { mult, weak, resisted } = tagMultiplier(card.tags, state.challenger);
+  if (toll.length) {
+    for (const p of toll) hurtHero(state, p.amount, `${p.why}: -${p.amount}`, events);
+    checkEnd(state, events);
+    if (state.outcome !== 'ongoing') {
+      (card.exhaust ? state.exhausted : state.discard).push(id);
+      return events;
+    }
+  }
+  const { mult, weak, resisted } = tagMultiplier(card.tags, ch);
+  const tainted = isTainted(id);
+  // The Master of Pohjola turns aside the first damage card of each round.
+  const parried = foe.parryReady && dealsDamage(card);
+  if (parried) {
+    foe.parryReady = false;
+    events.push({ type: 'status', target: 'foe', text: 'Parried!' });
+  }
   /** The verse's size, for Joukahainen's echo: its damage, block or healing, whichever is biggest. */
   let size = 0;
+  /** Did this card's damage reach the foe (for Kullervo's wrath)? */
+  let wounded = false;
   for (const e of card.effects) {
     switch (e.kind) {
       case 'damage':
       case 'origin': {
-        const base = effectAmount(state, card, e);
+        if (parried) break;
+        const each = hitAmount(effectAmount(state, card, e), mult, tainted);
         const hits = e.kind === 'damage' ? (e.hits ?? 1) : 1;
-        size = Math.max(size, Math.round(base * mult) * hits);
-        for (let i = 0; i < hits; i++) {
-          const { dealt, blocked } = hit(foe, Math.round(base * mult));
+        size = Math.max(size, each * hits);
+        const pierce = e.kind === 'damage' && !!e.pierce;
+        for (let i = 0; i < hits && foe.hp > 0; i++) {
+          // Storm's pierce strikes past the block, which is left as it was.
+          const { dealt, blocked } = pierce ? hit({ hp: foe.hp, block: 0 }, each) : hit(foe, each);
+          if (pierce) foe.hp -= dealt;
+          if (dealt + blocked > 0) wounded = true;
           events.push({ type: 'damage', target: 'foe', amount: dealt, blocked, weak, resisted });
+        }
+        // Kullervo's whole origin, sung, makes him lay down his sword.
+        if (e.kind === 'origin' && ch.yieldsToSong && state.fragments >= 3 && !foe.calmed) {
+          foe.calmed = true;
+          foe.strength = 0;
+          events.push({ type: 'status', target: 'foe', text: 'Lays down the sword' });
         }
         break;
       }
+      case 'thorns':
+        hero.thorns += e.amount;
+        events.push({ type: 'status', target: 'hero', text: `Thorns ${hero.thorns}` });
+        break;
+      case 'trueOrigin':
+        state.sung = true;
+        state.outcome = 'won';
+        events.push({ type: 'status', target: 'foe', text: 'The True Origin is sung' }, { type: 'end', outcome: 'won' });
+        break;
       case 'block': {
         const amount = effectAmount(state, card, e);
         size = Math.max(size, amount);
@@ -385,10 +516,16 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
         break;
     }
   }
+  // Kullervo's wrath: a crafted thing that wounds him angers him (verses and Hiillos's own strikes don't).
+  if (wounded && card.source === 'craft' && ch.wrath && !foe.calmed && foe.hp > 0) {
+    foe.strength += ch.wrath;
+    events.push({ type: 'status', target: 'foe', text: `Wrath: +${ch.wrath} attack` });
+  }
   if (card.source === 'verse') state.lastVerse = size;
   if (card.source === 'curse') events.push({ type: 'status', target: 'hero', text: 'Shook it off' });
   (card.exhaust ? state.exhausted : state.discard).push(id);
   checkEnd(state, events);
+  if (state.outcome === 'ongoing') checkPhase(state, events);
   return events;
 }
 
@@ -416,6 +553,35 @@ export function foeAttackAmount(state: DuelState, base: number): number {
 export function incomingDamage(state: DuelState): number {
   if (state.foe.stunned) return 0;
   return state.foe.intent.effects.reduce((s, e) => (e.kind === 'attack' || e.kind === 'echo' ? s + foeAttackAmount(state, baseAttack(state, e)) * (e.kind === 'attack' ? (e.hits ?? 1) : 1) : s), 0);
+}
+
+/** Is the challenger's next move hidden from Hiillos (Märkähattu)? */
+export const intentHidden = (state: DuelState): boolean => !!state.challenger.hidden && !state.foe.stunned;
+
+/**
+ * What Hiillos can expect the next move to do before block: the telegraphed damage, or for a hidden move the average
+ * of what it might be (for the auto-player, which shouldn't see more than the player).
+ */
+export function expectedIncoming(state: DuelState): number {
+  if (!intentHidden(state)) return incomingDamage(state);
+  const real = state.foe.intent;
+  const options = state.challenger.moves.filter((m) => m.weight > 0 && (m.phase ?? 1) === state.foe.phase);
+  const total = options.reduce((s, m) => s + m.weight, 0);
+  const avg = options.reduce((s, m) => {
+    state.foe.intent = m;
+    return s + incomingDamage(state) * m.weight;
+  }, 0);
+  state.foe.intent = real;
+  return Math.round(avg / Math.max(1, total));
+}
+
+/** The hits the next move will land (for thorns), or the average for a hidden move. */
+function expectedHits(state: DuelState): number {
+  if (state.foe.stunned) return 0;
+  const count = (m: FoeMove) => m.effects.reduce((s, e) => s + (e.kind === 'attack' ? (e.hits ?? 1) : e.kind === 'echo' ? 1 : 0), 0);
+  if (!intentHidden(state)) return count(state.foe.intent);
+  const options = state.challenger.moves.filter((m) => m.weight > 0 && (m.phase ?? 1) === state.foe.phase);
+  return options.reduce((s, m) => s + count(m) * m.weight, 0) / Math.max(1, options.reduce((s, m) => s + m.weight, 0));
 }
 
 /** Fevers in hand burn when the round ends. */
@@ -451,11 +617,32 @@ export function endRound(state: DuelState): DuelEvent[] {
         case 'attack':
         case 'echo':
           attacked = true;
-          for (let i = 0; i < (e.kind === 'attack' ? (e.hits ?? 1) : 1); i++) {
+          for (let i = 0; i < (e.kind === 'attack' ? (e.hits ?? 1) : 1) && hero.hp > 0 && foe.hp > 0; i++) {
             const { dealt, blocked } = hit(hero, foeAttackAmount(state, baseAttack(state, e)));
             events.push({ type: 'damage', target: 'hero', amount: dealt, blocked });
+            // Copper rings back for every hit, blocked or not, past the foe's block.
+            if (hero.thorns > 0) {
+              const back = Math.min(foe.hp, Math.round(hero.thorns * tagMultiplier(['copper'], state.challenger).mult));
+              foe.hp -= back;
+              events.push({ type: 'damage', target: 'foe', amount: back, blocked: 0 });
+            }
           }
           break;
+        case 'shatter':
+          if (hero.block > 0) events.push({ type: 'status', target: 'hero', text: `Block broken (${hero.block})` });
+          hero.block = 0;
+          break;
+        case 'heal': {
+          const healed = Math.min(e.amount, foe.maxHp - foe.hp);
+          foe.hp += healed;
+          if (healed) events.push({ type: 'heal', target: 'foe', amount: healed });
+          break;
+        }
+        case 'taint': {
+          const n = taint(state, e.count);
+          events.push({ type: 'status', target: 'hero', text: n ? `${n} iron card${n > 1 ? 's' : ''} tainted` : 'No iron to taint' });
+          break;
+        }
         case 'fever':
           for (let i = 0; i < e.count; i++) state.drawPile.splice(state.rng.int(0, state.drawPile.length), 0, 'fever');
           events.push({ type: 'status', target: 'hero', text: `+${e.count} fever${e.count > 1 ? 's' : ''} in your deck` });
@@ -501,11 +688,13 @@ export function endRound(state: DuelState): DuelEvent[] {
     if (attacked && foe.weakenLeft > 0) foe.weakenLeft--;
     if (attacked) state.foeHasAttacked = true;
   }
-  if (state.challenger.rising) {
-    foe.strength += state.challenger.rising;
-    events.push({ type: 'status', target: 'foe', text: `Rising: +${state.challenger.rising} attack` });
-  }
   checkEnd(state, events);
+  if (state.outcome === 'ongoing') checkPhase(state, events);
+  const rising = foe.phase === 2 ? (state.challenger.phase2?.rising ?? 0) : (state.challenger.rising ?? 0);
+  if (rising && state.outcome === 'ongoing') {
+    foe.strength += rising;
+    events.push({ type: 'status', target: 'foe', text: `Rising: +${rising} attack` });
+  }
   if (state.outcome !== 'ongoing') return events;
   if (state.round >= HERO.maxRounds) {
     state.outcome = 'lost';
@@ -516,6 +705,22 @@ export function endRound(state: DuelState): DuelEvent[] {
   events.push({ type: 'intent', move: foe.intent });
   events.push(...startRound(state));
   return events;
+}
+
+/**
+ * The Hornet's taint: up to `count` untainted iron cards in the draw and discard piles are poisoned for the rest of the
+ * duel (marked with TAINT_MARK). Returns how many.
+ */
+function taint(state: DuelState, count: number): number {
+  const spots: { pile: string[]; i: number }[] = [];
+  for (const pile of [state.drawPile, state.discard])
+    pile.forEach((id, i) => {
+      if (!isTainted(id) && cardById(id).tags.includes('iron')) spots.push({ pile, i });
+    });
+  state.rng.shuffle(spots);
+  const chosen = spots.slice(0, count);
+  for (const s of chosen) s.pile[s.i] = `${s.pile[s.i]!}${TAINT_MARK}`;
+  return chosen.length;
 }
 
 /** The ferrywoman's toll: the dearest card in the discard pile (not a fever), gone for the rest of the duel. */
@@ -551,25 +756,39 @@ export function autoPlayRound(state: DuelState): DuelEvent[] {
 }
 
 function chooseCard(state: DuelState): number {
-  const playable = state.hand.map((id, i) => ({ i, c: cardById(id) })).filter(({ i }) => canPlay(state, i));
+  const playable = state.hand.map((id, i) => ({ i, id, c: cardById(id) })).filter(({ i }) => canPlay(state, i));
   if (playable.length === 0) return -1;
   const { hero, foe } = state;
-  const score = ({ c }: { c: CardDef }): number => {
-    const dmg = cardDamage(state, c);
-    if (dmg >= foe.hp + foe.block) return 1000; // finishing blow
-    let s = Math.max(0, dmg - foe.block * 0.5);
-    const threat = Math.max(0, incomingDamage(state) - hero.block);
+  const ch = state.challenger;
+  const incoming = expectedIncoming(state);
+  const shatters = !intentHidden(state) && !foe.stunned && foe.intent.effects.some((e) => e.kind === 'shatter');
+  const score = ({ id, c }: { id: string; c: CardDef }): number => {
+    if (c.effects.some((e) => e.kind === 'trueOrigin')) return 2000; // the ending of song
+    const toll = cardToll(state, id);
+    if (toll >= hero.hp) return 0;
+    const dmg = cardDamage(state, c, ch, id);
+    const pierce = c.effects.some((e) => e.kind === 'damage' && e.pierce);
+    if (dmg > 0 && dmg >= foe.hp + (pierce ? 0 : foe.block)) return 1000; // finishing blow
+    let s = Math.max(0, dmg - (pierce ? 0 : foe.block * 0.5));
+    // A parry waiting: spend the cheapest, weakest damage card on it.
+    if (foe.parryReady && dealsDamage(c)) s = Math.max(2, 14 - cardDamage({ ...state, foe: { ...foe, parryReady: false } }, c, ch, id) * 0.4);
+    const threat = shatters ? 0 : Math.max(0, incoming - hero.block);
     for (const e of c.effects) {
       if (e.kind === 'block') s += Math.min(effectAmount(state, c, e), threat) * 1.1;
       if (e.kind === 'heal') s += Math.min(effectAmount(state, c, e), hero.maxHp - hero.hp) * (hero.hp < hero.maxHp * 0.5 ? 1.2 : 0.4);
       if (e.kind === 'breath') s += 8;
       if (e.kind === 'draw') s += 3;
-      if (e.kind === 'stun') s += incomingDamage(state) * 0.9;
-      if (e.kind === 'weaken') s += incomingDamage(state) * e.pct * 1.5;
+      if (e.kind === 'stun') s += incoming * 0.9;
+      if (e.kind === 'weaken') s += incoming * e.pct * 1.5;
       if (e.kind === 'cleanse') s += state.hand.filter((x) => cardById(x).source === 'curse').length * 4 + hero.venom * 3;
       if (e.kind === 'sap') s += Math.min(e.amount, foe.strength) * 2;
+      if (e.kind === 'thorns') s += e.amount * expectedHits(state) * tagMultiplier(['copper'], ch).mult;
+      if (e.kind === 'origin' && ch.yieldsToSong && state.fragments >= 3 && !foe.calmed) s += foe.strength * 3 + 10;
     }
     if (c.burn) s += c.burn + 2;
+    // Kullervo's wrath: a crafted blow makes every one of his later attacks harder.
+    if (ch.wrath && !foe.calmed && c.source === 'craft' && dmg > 0) s -= ch.wrath * 1.5;
+    s -= toll * 1.2;
     return s / Math.max(0.6, cardCost(state, c));
   };
   const best = playable.reduce((a, b) => (score(b) > score(a) ? b : a));

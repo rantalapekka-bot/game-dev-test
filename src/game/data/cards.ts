@@ -15,16 +15,23 @@ export const resourcesShown = (act: number, ...stocks: Partial<Record<Resource, 
   RESOURCES.filter((r) => r !== 'copper' || act >= 3 || stocks.some((s) => (s[r] ?? 0) > 0));
 
 /** Elements and kinds. A challenger is weak to some tags (+50% damage) and resists others (-50%). */
-export type Tag = 'fire' | 'iron' | 'frost' | 'stone' | 'wolf' | 'light' | 'water';
+export type Tag = 'fire' | 'iron' | 'frost' | 'stone' | 'wolf' | 'light' | 'water' | 'copper' | 'storm';
 
 /** Card art keys (see game/assets.ts). */
 export type CardIcon =
   | 'cut' | 'guard' | 'armor' | 'weapon' | 'fireball' | 'heal' | 'dish' | 'vision'
   | 'bookFire' | 'bookIce' | 'bookRock' | 'bookPlant' | 'bookWind' | 'sun'
-  | 'orbFire' | 'mist' | 'snow' | 'defenseUp' | 'shuriken' | 'rockSpike' | 'explosion' | 'cook' | 'kunai' | 'camouflage' | 'sing' | 'orbLight' | 'amulet' | 'counter' | 'hook' | 'harvest' | 'orbWater';
+  | 'orbFire' | 'mist' | 'snow' | 'defenseUp' | 'shuriken' | 'rockSpike' | 'explosion' | 'cook' | 'kunai' | 'camouflage' | 'sing' | 'orbLight' | 'amulet' | 'counter' | 'hook' | 'harvest' | 'orbWater'
+  // Act III (copper, storm, the legendary verses and the True Origin).
+  | 'mine' | 'ring' | 'helmet' | 'attackUpgrade' | 'arrow' | 'orbPlant' | 'bookDarkness' | 'bookThunder' | 'rain' | 'bookLight' | 'luckUpgrade' | 'plant' | 'waterCanon' | 'nightMoon';
 
 export type CardEffect =
-  | { kind: 'damage'; amount: number; hits?: number }
+  /** `pierce`: ignores the foe's block (storm). */
+  | { kind: 'damage'; amount: number; hits?: number; pierce?: boolean }
+  /** Until Hiillos's next round, every hit he takes deals this much copper damage back (ignoring block). */
+  | { kind: 'thorns'; amount: number }
+  /** Ends the duel in song (the True Origin): playable only once Louhi is the eagle. */
+  | { kind: 'trueOrigin' }
   | { kind: 'block'; amount: number }
   | { kind: 'heal'; amount: number }
   | { kind: 'breath'; amount: number }
@@ -81,10 +88,19 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     // Fire.
     card({ id: 'tar-brand', name: 'Tar Brand', cost: 1, effects: [{ kind: 'damage', amount: 8 }], tags: ['fire'], icon: 'orbFire', source: 'craft', text: 'Deal 8 fire. Pine tar burns long.' }),
     card({ id: 'smoke', name: 'Sauna Smoke', cost: 1, effects: [{ kind: 'weaken', pct: 0.3, rounds: 2 }, { kind: 'block', amount: 3 }], tags: ['fire'], icon: 'mist', source: 'craft', text: "Block 3. Smoke in its eyes: the foe's next 2 attacks are 30% weaker." }),
-    // Frost.
-    card({ id: 'ice-shard', name: 'Ice Shard', cost: 1, effects: [{ kind: 'damage', amount: 7 }, { kind: 'draw', amount: 1 }], tags: ['frost'], icon: 'snow', source: 'craft', text: 'Deal 7 frost. Draw 1.' }),
-    card({ id: 'snow-wall', name: 'Snow Wall', cost: 1, effects: [{ kind: 'block', amount: 10 }], tags: ['frost'], icon: 'defenseUp', source: 'craft', text: 'Block 10.' }),
-    card({ id: 'hoarfrost', name: 'Hoarfrost', cost: 1, effects: [{ kind: 'damage', amount: 8 }, { kind: 'sap', amount: 3 }], tags: ['frost'], icon: 'shuriken', source: 'craft', text: 'Deal 8 frost. The foe loses 3 of the attack it has gained.' }),
+    // Frost: Act III's since v0.9, retuned for moons 7-9 (act3.md §3a, AI drafts). "The frost bites the sun-born":
+    // until the word Frost is known, each frost card played costs Hiillos vitality (FROST_STING, systems/duel.ts).
+    card({ id: 'ice-shard', name: 'Ice Shard', cost: 1, effects: [{ kind: 'damage', amount: 9 }, { kind: 'draw', amount: 1 }], tags: ['frost'], icon: 'snow', source: 'craft', text: 'Deal 9 frost. Draw 1. Until you know the word Frost, it bites you for 2.' }),
+    card({ id: 'snow-wall', name: 'Snow Wall', cost: 1, effects: [{ kind: 'block', amount: 13 }], tags: ['frost'], icon: 'defenseUp', source: 'craft', text: 'Block 13. Until you know the word Frost, it bites you for 2.' }),
+    card({ id: 'hoarfrost', name: 'Hoarfrost', cost: 1, effects: [{ kind: 'damage', amount: 11 }, { kind: 'sap', amount: 4 }], tags: ['frost'], icon: 'shuriken', source: 'craft', text: 'Deal 11 frost. The foe loses 4 of the attack it has gained. Until you know the word Frost, it bites you for 2.' }),
+    // Copper, "the metal that rings back" (Act III; act3.md §3b, AI drafts).
+    card({ id: 'copper-hatchet', name: 'Copper Hatchet', cost: 1, effects: [{ kind: 'damage', amount: 11 }], tags: ['copper'], icon: 'mine', source: 'craft', text: 'Deal 11 copper.' }),
+    card({ id: 'copper-bell', name: 'Copper Bell', cost: 1, effects: [{ kind: 'block', amount: 7 }, { kind: 'thorns', amount: 3 }], tags: ['copper'], icon: 'ring', source: 'craft', text: 'Block 7. Thorns 3: until your next round, every hit you take rings back for 3 copper.' }),
+    card({ id: 'copper-coat', name: 'Copper Scale Coat', cost: 1, effects: [{ kind: 'block', amount: 13 }, { kind: 'thorns', amount: 3 }], tags: ['copper'], icon: 'helmet', source: 'craft', text: 'Block 13. Thorns 3: until your next round, every hit you take rings back for 3 copper.' }),
+    // Storm, Ukko's thunder (Act III; act3.md §3c, AI drafts).
+    card({ id: 'thunder-wedge', name: 'Thunder-Wedge', cost: 1, effects: [{ kind: 'damage', amount: 9, pierce: true }], tags: ['storm'], icon: 'attackUpgrade', source: 'craft', text: "Deal 9 storm. Ignores the foe's block." }),
+    card({ id: 'ukko-arrows', name: "Ukko's Arrows", cost: 1, effects: [{ kind: 'damage', amount: 4, hits: 3 }], tags: ['storm'], icon: 'arrow', source: 'craft', text: 'Deal 4 storm, three times.' }),
+    card({ id: 'rowan-charm', name: 'Rowan Charm', cost: 1, effects: [{ kind: 'block', amount: 8 }, { kind: 'weaken', pct: 0.25, rounds: 1 }], tags: ['storm'], icon: 'orbPlant', source: 'craft', text: "Block 8. Rauni's rowan: the foe's next attack is 25% weaker." }),
     // Stone.
     card({ id: 'sling-stone', name: 'Sling Stone', cost: 1, effects: [{ kind: 'damage', amount: 9 }], tags: ['stone'], icon: 'rockSpike', source: 'craft', text: 'Deal 9 stone.' }),
     card({ id: 'hearthstone', name: 'Hearthstone', cost: 1, effects: [{ kind: 'block', amount: 7 }, { kind: 'heal', amount: 3 }], tags: ['stone'], icon: 'cook', source: 'craft', text: 'Block 7. Heal 3: a warm stone to hold.' }),
@@ -103,7 +119,8 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     card({ id: 'seine-net', name: 'Seine Net', cost: 1, effects: [{ kind: 'block', amount: 8 }, { kind: 'sap', amount: 3 }], tags: ['water'], icon: 'orbWater', source: 'craft', text: 'Block 8. Tangled, the foe loses 3 of the attack it has gained.' }),
     // Verses: two lost words each.
     card({ id: 'chain-of-embers', name: 'Chain of Embers', cost: 2, effects: [{ kind: 'damage', amount: 7 }, { kind: 'stun' }], tags: ['fire'], icon: 'bookFire', source: 'verse', exhaust: true, text: 'Deal 7 fire. The foe loses its next action. Once per duel.' }),
-    card({ id: 'frost-spear', name: 'Frost Spear', cost: 1, effects: [{ kind: 'damage', amount: 13 }], tags: ['frost', 'iron'], icon: 'bookIce', source: 'verse', text: 'Deal 13 frost.' }),
+    // Raised from 13 to 16 when frost moved to Act III (act3.md §3a).
+    card({ id: 'frost-spear', name: 'Frost Spear', cost: 1, effects: [{ kind: 'damage', amount: 16 }], tags: ['frost', 'iron'], icon: 'bookIce', source: 'verse', text: 'Deal 16 frost and iron.' }),
     card({ id: 'mending-song', name: 'Mending Song', cost: 1, effects: [{ kind: 'heal', amount: 12 }], tags: ['water'], icon: 'bookPlant', source: 'verse', text: 'Heal 12.' }),
     card({ id: 'stone-skin', name: 'Stone Skin', cost: 1, effects: [{ kind: 'block', amount: 15 }], tags: ['stone'], icon: 'bookRock', source: 'verse', text: 'Block 15.' }),
     card({ id: 'wolf-hush', name: "Wolf's Hush", cost: 1, effects: [{ kind: 'weaken', pct: 0.4, rounds: 2 }], tags: ['wolf'], icon: 'bookWind', source: 'verse', text: "The foe's next 2 attacks are 40% weaker." }),
@@ -114,15 +131,38 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries(
     card({ id: 'loyly', name: 'Löyly', cost: 1, effects: [{ kind: 'heal', amount: 6 }, { kind: 'cleanse' }], tags: ['fire', 'water'], icon: 'bookPlant', source: 'verse', text: 'Heal 6. The sauna steam burns away every fever in your hand, and the venom in you.' }),
     card({ id: 'undertow', name: 'Undertow', cost: 1, effects: [{ kind: 'damage', amount: 9 }, { kind: 'sap', amount: 4 }], tags: ['water'], icon: 'bookIce', source: 'verse', text: 'Deal 9 water. The foe loses 4 of the attack it has gained.' }),
     card({ id: 'bears-wrath', name: "Bear's Wrath", cost: 2, effects: [{ kind: 'damage', amount: 10, hits: 2 }], tags: ['iron'], icon: 'bookRock', source: 'verse', text: 'Deal 10 iron, twice.' }),
+    // Act III's verses (act3.md §3b-c, AI drafts).
+    card({ id: 'ilmarinen-chain', name: "Ilmarinen's Chain", cost: 2, effects: [{ kind: 'stun' }, { kind: 'weaken', pct: 0.3, rounds: 2 }], tags: ['copper'], icon: 'bookDarkness', source: 'verse', exhaust: true, text: "The chain the smith forged for Louhi: the foe loses its next action, and its next 2 attacks are 30% weaker. Once per duel." }),
+    card({ id: 'copper-mountain', name: 'Copper Mountain', cost: 1, effects: [{ kind: 'block', amount: 16 }, { kind: 'thorns', amount: 3 }], tags: ['copper'], icon: 'bookRock', source: 'verse', text: 'Block 16. Thorns 3: until your next round, every hit you take rings back for 3 copper.' }),
+    card({ id: 'ukko-spark', name: "Ukko's Spark", cost: 1, effects: [{ kind: 'damage', amount: 12, pierce: true }], tags: ['storm', 'fire'], icon: 'bookThunder', source: 'verse', text: "Deal 12 storm and fire. Ignores the foe's block: the spark Ukko struck for a new sun." }),
+    card({ id: 'sea-storm', name: 'Sea Storm', cost: 2, effects: [{ kind: 'damage', amount: 7, hits: 3 }], tags: ['storm', 'water'], icon: 'rain', source: 'verse', text: 'Deal 7 storm and water, three times.' }),
+    // The legendary forms of five verses: a legendary word upgrades its verse (LEGENDARY_UPGRADES; the human's choice
+    // during v0.9). AI drafts: each about a third stronger than the plain verse, with a touch of something more.
+    card({ id: 'paiva-dawn', name: "Päivä's Dawn", cost: 2, effects: [{ kind: 'damage', amount: 24 }, { kind: 'heal', amount: 6 }], tags: ['fire', 'light'], icon: 'bookLight', source: 'verse', text: "Deal 24 light and fire, and heal 6: the Sun's own morning, sung by her son." }),
+    card({ id: 'kantele-hush', name: "The Kantele's Hush", cost: 1, effects: [{ kind: 'weaken', pct: 0.5, rounds: 3 }], tags: ['wolf'], icon: 'sing', source: 'verse', text: "The pike-bone kantele charms every creature: the foe's next 3 attacks are 50% weaker." }),
+    card({ id: 'tapio-mantle', name: "Tapio's Mantle", cost: 1, effects: [{ kind: 'block', amount: 20 }, { kind: 'heal', amount: 4 }], tags: ['stone'], icon: 'plant', source: 'verse', text: "Block 20. Heal 4: the forest king's moss-grey cloak." }),
+    card({ id: 'ahti-undertow', name: "Ahti's Undertow", cost: 1, effects: [{ kind: 'damage', amount: 12, pierce: true }, { kind: 'sap', amount: 5 }], tags: ['water'], icon: 'waterCanon', source: 'verse', text: "Deal 12 water, ignoring block. The foe loses 5 of the attack it has gained: the sea king's pull." }),
+    card({ id: 'luonnotar-song', name: "Luonnotar's Song", cost: 1, effects: [{ kind: 'heal', amount: 15 }, { kind: 'draw', amount: 1 }], tags: ['water'], icon: 'luckUpgrade', source: 'verse', text: 'Heal 15. Draw 1: the air-maiden who rocked on the first sea.' }),
     // Put into the deck by Loviatar's Fevers.
     card({ id: 'fever', name: 'Fever', cost: 1, effects: [], tags: [], icon: 'heal', source: 'curse', exhaust: true, burn: 3, text: 'Spend 1 breath to shake it off for good. Left in hand at the end of the round, it burns you for 3.' }),
     // The origin of the challenger, sung from fragments found at cairns.
     card({ id: 'origin', name: 'Song of Origin', cost: 1, effects: [{ kind: 'origin', perFragment: 9 }], tags: [], icon: 'vision', source: 'origin', exhaust: true, text: 'Sing its origin: deal 9 per fragment found. Once per duel.' }),
+    // The ending of song (act3.md §5): in the deck at the shore when the Long Night's origin is whole and the three
+    // shards are found (campaign.ts songOpen). AI draft: cost 2.
+    card({ id: 'true-origin', name: 'The True Origin', cost: 2, effects: [{ kind: 'trueOrigin' }], tags: [], icon: 'nightMoon', source: 'origin', exhaust: true, text: "Sing how the Long Night began, and Väinölä's part in it. Only once Louhi is the eagle: the duel ends in song." }),
   ].map((c) => [c.id, c]),
 );
 
+/**
+ * A card in a duel's piles marked by Hiisi's Hornet: the same card, poisoned for the rest of the duel (systems/duel.ts).
+ * cardById reads through the mark.
+ */
+export const TAINT_MARK = '~tainted';
+export const isTainted = (id: string): boolean => id.endsWith(TAINT_MARK);
+export const untainted = (id: string): string => (isTainted(id) ? id.slice(0, -TAINT_MARK.length) : id);
+
 export function cardById(id: string): CardDef {
-  const c = CARDS[id];
+  const c = CARDS[untainted(id)];
   if (!c) throw new Error(`unknown card: ${id}`);
   return c;
 }
@@ -150,9 +190,16 @@ export const RECIPES: Recipe[] = [
   { card: 'iron-shield', needs: { iron: 2, wood: 1 }, smithy: 2 },
   { card: 'tar-brand', needs: { wood: 2 } },
   { card: 'smoke', needs: { wood: 1, food: 1 } },
-  { card: 'ice-shard', needs: { iron: 1, food: 1 } },
-  { card: 'snow-wall', needs: { wood: 1, food: 1 } },
-  { card: 'hoarfrost', needs: { iron: 2, honey: 1 }, smithy: 2 },
+  // Act III's elements: frost (moved there), copper and storm (act3.md §3; AI drafts).
+  { card: 'ice-shard', needs: { copper: 1, food: 1 }, act: 3 },
+  { card: 'snow-wall', needs: { wood: 1, food: 1 }, act: 3 },
+  { card: 'hoarfrost', needs: { copper: 2, honey: 1 }, smithy: 2, act: 3 },
+  { card: 'copper-hatchet', needs: { copper: 2 }, act: 3 },
+  { card: 'copper-bell', needs: { copper: 1, wood: 1 }, act: 3 },
+  { card: 'copper-coat', needs: { copper: 2, iron: 1 }, smithy: 2, act: 3 },
+  { card: 'thunder-wedge', needs: { copper: 1, wood: 1 }, act: 3 },
+  { card: 'ukko-arrows', needs: { wood: 2, copper: 1 }, act: 3 },
+  { card: 'rowan-charm', needs: { wood: 1, honey: 1 }, act: 3 },
   { card: 'sling-stone', needs: { wood: 1, food: 1 } },
   { card: 'hearthstone', needs: { wood: 1, iron: 1 } },
   { card: 'millstone', needs: { iron: 2, wood: 2 }, smithy: 2 },
@@ -168,7 +215,7 @@ export const RECIPES: Recipe[] = [
 ];
 
 /** The workshop's tabs: one per element, then the cards of no element. An element added later gets its own tab. */
-export const ELEMENTS: Tag[] = ['fire', 'iron', 'frost', 'stone', 'wolf', 'light', 'water'];
+export const ELEMENTS: Tag[] = ['fire', 'iron', 'stone', 'wolf', 'light', 'water', 'frost', 'copper', 'storm'];
 
 /** Which workshop tab a recipe's card goes under: its first element, or null for none. */
 export const recipeElement = (r: Recipe): Tag | null => cardById(r.card).tags[0] ?? null;
@@ -191,6 +238,10 @@ export const VERSES: VerseDef[] = [
   { card: 'loyly', words: ['Water', 'Fire'] },
   { card: 'undertow', words: ['Deep', 'Water'] },
   { card: 'bears-wrath', words: ['Bear', 'Iron'] },
+  { card: 'ilmarinen-chain', words: ['Copper', 'Bind'] },
+  { card: 'copper-mountain', words: ['Copper', 'Stone'] },
+  { card: 'ukko-spark', words: ['Storm', 'Fire'] },
+  { card: 'sea-storm', words: ['Storm', 'Deep'] },
 ];
 
 /** Words the apprentice can find at runestones; each verse needs two of them. */
@@ -203,6 +254,14 @@ export const WORDS = ['Fire', 'Bind', 'Iron', 'Mend', 'Water', 'Stone', 'Wolf', 
  */
 export const FELL_WORDS = ['Frost', 'Copper', 'Storm'];
 
+/**
+ * The legendary words (the human, during v0.9: "much rarer than others and attainable in Act 3. They could maybe unlock
+ * something by themselves, and you'd find in average 1 per run if you scout the entire maps"). Each upgrades one 2-word
+ * verse into a legendary form (the human's choice), and each has a legend in the lore book (data/saga.ts LEGENDS). The
+ * five words are AI drafts.
+ */
+export const LEGENDARY_WORDS = ['Luonnotar', 'Tapio', 'Ahti', 'Kantele', 'Päivä'];
+
 /** The words a runestone can hold in an act: Acts I and II share theirs, the fells add Frost. */
 export const runeWords = (act: number): string[] => (act >= 3 ? [...WORDS, 'Frost'] : WORDS);
 
@@ -212,6 +271,32 @@ export const OLD_WORDS = ['Deep', 'Bear'];
 export function versesFromWords(known: Iterable<string>): VerseDef[] {
   const set = new Set(known);
   return VERSES.filter((v) => v.words.every((w) => set.has(w)));
+}
+
+/**
+ * What each legendary word does (the human chose "upgrade a verse"): it turns one verse into its legendary form. The
+ * word counts even before the verse is known: once both of the verse's words are, the deck gets the upgraded card in
+ * place of the plain one. The pairings and the cards are AI drafts.
+ */
+export const LEGENDARY_UPGRADES: Record<string, { verse: string; card: string }> = {
+  Päivä: { verse: 'dawn-song', card: 'paiva-dawn' },
+  Kantele: { verse: 'wolf-hush', card: 'kantele-hush' },
+  Tapio: { verse: 'stone-skin', card: 'tapio-mantle' },
+  Ahti: { verse: 'undertow', card: 'ahti-undertow' },
+  Luonnotar: { verse: 'mending-song', card: 'luonnotar-song' },
+};
+
+/** The card a known verse puts in the deck: its legendary form if its legendary word is known too. */
+export function verseCard(verse: string, known: Iterable<string>): string {
+  const set = new Set(known);
+  const up = Object.entries(LEGENDARY_UPGRADES).find(([word, u]) => u.verse === verse && set.has(word));
+  return up ? up[1].card : verse;
+}
+
+/** The verse cards for the deck from the words known, legendary upgrades applied (one card per verse). */
+export function verseCardsFromWords(known: Iterable<string>): string[] {
+  const words = [...known];
+  return versesFromWords(words).map((v) => verseCard(v.card, words));
 }
 
 // ---------------------------------------------------------------- challengers
@@ -236,7 +321,13 @@ export type FoeEffect =
   /** Takes the dearest card from Hiillos's discard pile for the rest of the duel (the ferrywoman's toll). */
   | { kind: 'toll' }
   /** Hiillos loses this much more vitality at the start of every round, block or not (the Serpent). */
-  | { kind: 'venom'; amount: number };
+  | { kind: 'venom'; amount: number }
+  /** Breaks all of Hiillos's block (Otso's Crushing Paw): put it before the attack. */
+  | { kind: 'shatter' }
+  /** The challenger heals this much (Otso's Winter Sleep). */
+  | { kind: 'heal'; amount: number }
+  /** Poisons this many of the iron cards in Hiillos's deck: they deal half, and hurt him when played (the Hornet). */
+  | { kind: 'taint'; count: number };
 
 export interface FoeMove {
   id: string;
@@ -246,13 +337,17 @@ export interface FoeMove {
   weight: number;
   /** This move is always followed by that one (a telegraphed big attack). */
   next?: string;
+  /** A move of the second phase only (Louhi's eagle, `ChallengerDef.phase2`). */
+  phase?: 2;
 }
 
 export interface ChallengerDef {
   id: string;
   name: string;
   /** Which act's pool it comes from (each act draws 3 of its 6). */
-  act: 1 | 2;
+  act: 1 | 2 | 3;
+  /** The finale's challenger (Louhi): never drawn into an act's pool. */
+  finale?: boolean;
   vitality: number;
   /** Gains this much attack at the end of every round, whatever it did (Iku-Turso). */
   rising?: number;
@@ -260,11 +355,44 @@ export interface ChallengerDef {
   resists: Tag[];
   moves: FoeMove[];
   description: string;
+  /** Its most telling move (with any follow-up), which Louhi sends in her first phase if Hiillos beat it this run. */
+  signature?: string;
+  /** Gains this much attack whenever a crafted card damages it (Kullervo's wrath; verses don't anger him). */
+  wrath?: number;
+  /** Its Song of Origin with all 3 fragments makes it lay down its sword: wrath and gained attack end (Kullervo). */
+  yieldsToSong?: boolean;
+  /** Its next move is hidden (Märkähattu, the blind). */
+  hidden?: boolean;
+  /** The first damage card Hiillos plays each round deals nothing (the Master of Pohjola). */
+  parry?: boolean;
+  /** Every card Hiillos plays after his second each round costs him this much vitality (Kivutar's pain-stone). */
+  painStone?: number;
+  /** A second phase from a share of its vitality (Louhi's eagle): only its `phase: 2` moves, and rising attack. */
+  phase2?: { at: number; rising: number; name: string; text: string };
 }
+
+/**
+ * Louhi's first phase when nothing was beaten (a debug duel): her own sendings, as in runos 45-47 (AI drafts).
+ */
+const LOUHI_SENDINGS: FoeMove[] = [
+  { id: 'north-wind', name: 'The North Wind', weight: 2, effects: [{ kind: 'attack', amount: 14 }, { kind: 'chill', amount: 1 }] },
+  { id: 'sent-plagues', name: 'The Sent Plagues', weight: 2, effects: [{ kind: 'attack', amount: 9 }, { kind: 'venom', amount: 2 }] },
+  { id: 'sent-bear', name: 'The Sent Bear', weight: 2, effects: [{ kind: 'shatter' }, { kind: 'attack', amount: 15 }] },
+  { id: 'iron-gate', name: 'The Copper Mountain', weight: 1, effects: [{ kind: 'block', amount: 16 }, { kind: 'strength', amount: 2 }] },
+];
+
+/** The eagle of runo 43 (Louhi's second phase): +2 attack every round, and a telegraphed Talons (AI drafts). */
+const EAGLE_MOVES: FoeMove[] = [
+  { id: 'talon-rake', name: 'Talon Rake', weight: 3, phase: 2, effects: [{ kind: 'attack', amount: 7, hits: 2 }] },
+  { id: 'wing-gale', name: 'Wing Gale', weight: 2, phase: 2, effects: [{ kind: 'attack', amount: 11 }, { kind: 'chill', amount: 1 }] },
+  { id: 'eagle-rises', name: 'The Eagle Rises', weight: 2, phase: 2, effects: [{ kind: 'block', amount: 14 }], next: 'talons' },
+  { id: 'talons', name: 'Talons', weight: 0, phase: 2, effects: [{ kind: 'attack', amount: 26 }] },
+];
 
 export const CHALLENGERS: ChallengerDef[] = [
   {
     id: 'wolves',
+    signature: 'pack-lunge',
     name: 'Wolves of Pohjola',
     act: 1,
     vitality: 125,
@@ -280,12 +408,13 @@ export const CHALLENGERS: ChallengerDef[] = [
   },
   {
     id: 'pakkanen',
+    signature: 'frost-grip',
     name: 'Pakkanen, the Frost',
     act: 1,
     vitality: 118,
     weaknesses: ['fire', 'light'],
-    resists: ['iron', 'frost'],
-    description: "The cold given a name and a grudge. Iron and frost don't trouble it.",
+    resists: ['iron', 'water'],
+    description: 'The cold given a name and a grudge. Iron and water only freeze on it.',
     moves: [
       { id: 'biting-cold', name: 'Biting Cold', weight: 3, effects: [{ kind: 'attack', amount: 13 }] },
       { id: 'frost-grip', name: 'Frost Grip', weight: 2, effects: [{ kind: 'attack', amount: 8 }, { kind: 'chill', amount: 1 }] },
@@ -295,6 +424,7 @@ export const CHALLENGERS: ChallengerDef[] = [
   },
   {
     id: 'hiisi-elk',
+    signature: 'lower-antlers',
     name: "Hiisi's Elk",
     act: 1,
     vitality: 112,
@@ -311,11 +441,12 @@ export const CHALLENGERS: ChallengerDef[] = [
   // Act I's other three (planned with the human for v0.8). Their numbers are drafts, tuned with npm run balance.
   {
     id: 'pike-mother',
+    signature: 'dive',
     name: "The Pike's Mother",
     act: 1,
     vitality: 120,
     weaknesses: ['iron', 'fire'],
-    resists: ['water', 'frost'],
+    resists: ['water'],
     description: 'Risen from the deep to avenge the great pike, whose jawbone became a kantele. She dives, and comes up biting.',
     moves: [
       { id: 'thrash', name: 'Thrash', weight: 3, effects: [{ kind: 'attack', amount: 7, hits: 2 }] },
@@ -327,6 +458,7 @@ export const CHALLENGERS: ChallengerDef[] = [
   },
   {
     id: 'serpent',
+    signature: 'venom-bite',
     name: "Syöjätär's Serpent",
     act: 1,
     vitality: 110,
@@ -342,6 +474,7 @@ export const CHALLENGERS: ChallengerDef[] = [
   },
   {
     id: 'hounds',
+    signature: 'hamstring',
     name: "Hiisi's Hounds",
     act: 1,
     vitality: 120,
@@ -358,11 +491,12 @@ export const CHALLENGERS: ChallengerDef[] = [
   // Act II (moons 4 to 6). Each is built to test a strong deck in its own way (plot.md, PLAN v0.8 step 4).
   {
     id: 'joukahainen',
+    signature: 'mocking-verse',
     name: 'Joukahainen',
     act: 2,
     vitality: 110,
     weaknesses: ['water', 'stone'],
-    resists: ['frost'],
+    resists: [],
     description: 'The young singer of the north, who once dared Väinämöinen. He answers every verse you sing with your own words, turned.',
     moves: [
       { id: 'mocking-verse', name: 'Mocking Verse', weight: 3, effects: [{ kind: 'echo', pct: 0.8, min: 12 }] },
@@ -373,6 +507,7 @@ export const CHALLENGERS: ChallengerDef[] = [
   },
   {
     id: 'fevers',
+    signature: 'fever-touch',
     name: "Loviatar's Fevers",
     act: 2,
     vitality: 95,
@@ -388,12 +523,13 @@ export const CHALLENGERS: ChallengerDef[] = [
   },
   {
     id: 'iku-turso',
+    signature: 'surge',
     name: 'Iku-Turso',
     act: 2,
     vitality: 105,
     rising: 2,
     weaknesses: ['iron', 'fire'],
-    resists: ['water', 'frost'],
+    resists: ['water'],
     description: 'The monster of the sea depths. It grows stronger every round, whatever you do: end it quickly.',
     moves: [
       { id: 'tentacles', name: 'Tentacles', weight: 3, effects: [{ kind: 'attack', amount: 5, hits: 2 }] },
@@ -405,11 +541,12 @@ export const CHALLENGERS: ChallengerDef[] = [
   },
   {
     id: 'kalma',
+    signature: 'grave-stench',
     name: 'Kalma',
     act: 2,
     vitality: 110,
     weaknesses: ['fire', 'light'],
-    resists: ['frost', 'iron'],
+    resists: ['iron'],
     description: 'The stench of the grave. What it takes from you does not heal: a long duel rots you away.',
     moves: [
       { id: 'cold-hand', name: 'Cold Hand', weight: 3, effects: [{ kind: 'attack', amount: 20 }] },
@@ -420,6 +557,7 @@ export const CHALLENGERS: ChallengerDef[] = [
   },
   {
     id: 'swan',
+    signature: 'swan-song',
     name: 'The Swan of Tuonela',
     act: 2,
     vitality: 100,
@@ -436,6 +574,7 @@ export const CHALLENGERS: ChallengerDef[] = [
   },
   {
     id: 'tytti',
+    signature: 'ferry-toll',
     name: 'Tuonen tytti',
     act: 2,
     vitality: 105,
@@ -449,10 +588,149 @@ export const CHALLENGERS: ChallengerDef[] = [
       { id: 'dead-river', name: 'Song of the Dead River', weight: 1, effects: [{ kind: 'strength', amount: 2 }, { kind: 'attack', amount: 7, hits: 2 }] },
     ],
   },
+  // Act III, the Fells of Pohjola (moons 7 to 9; act3.md §4). The six are the human's; their mechanics, weaknesses
+  // and resistances are AI drafts, and every number is tuned with npm run balance.
+  {
+    id: 'kullervo',
+    signature: 'black-sword',
+    name: 'Kullervo',
+    act: 3,
+    vitality: 95,
+    wrath: 2,
+    yieldsToSong: true,
+    weaknesses: ['storm', 'stone'],
+    resists: ['fire', 'water'],
+    description: 'Born a slave in Untamo\'s house, he chose revenge at every fork. Each crafted thing that wounds him feeds his wrath; only his whole origin, sung, lets him put the sword down.',
+    moves: [
+      { id: 'black-sword', name: 'The Black Sword', weight: 3, effects: [{ kind: 'attack', amount: 16 }] },
+      { id: 'cattle-to-wolves', name: 'Cattle into Wolves', weight: 2, effects: [{ kind: 'attack', amount: 6, hits: 3 }] },
+      { id: 'vow', name: 'The Cradle Vow', weight: 1, effects: [{ kind: 'strength', amount: 2 }, { kind: 'block', amount: 12 }] },
+      { id: 'broken-knife', name: "His Father's Knife", weight: 2, effects: [{ kind: 'attack', amount: 12 }, { kind: 'chill', amount: 1 }] },
+    ],
+  },
+  {
+    id: 'otso',
+    signature: 'crushing-paw',
+    name: 'Otso, the Bear',
+    act: 3,
+    vitality: 105,
+    weaknesses: ['copper', 'fire'],
+    resists: ['frost', 'storm'],
+    description: 'The honey-paw, born above the moon and rocked in a golden cradle. His paw breaks any guard, and he wakes from his winter sleep in a rage.',
+    moves: [
+      { id: 'crushing-paw', name: 'Crushing Paw', weight: 3, effects: [{ kind: 'shatter' }, { kind: 'attack', amount: 13 }] },
+      { id: 'maul', name: 'Maul', weight: 2, effects: [{ kind: 'attack', amount: 9, hits: 2 }] },
+      { id: 'winter-sleep', name: 'Winter Sleep', weight: 1, effects: [{ kind: 'block', amount: 20 }, { kind: 'heal', amount: 10 }], next: 'waking-wrath' },
+      { id: 'waking-wrath', name: 'Waking Wrath', weight: 0, effects: [{ kind: 'attack', amount: 30 }] },
+    ],
+  },
+  {
+    id: 'hornet',
+    signature: 'iron-sting',
+    name: "Hiisi's Hornet",
+    act: 3,
+    vitality: 115,
+    weaknesses: ['frost', 'copper'],
+    resists: ['iron', 'stone'],
+    description: 'Hiisi\'s hornet carried the snake\'s venom to the smith\'s hardening-water, and iron learned to bite its own kin. Its sting poisons your iron.',
+    moves: [
+      { id: 'iron-sting', name: 'Iron Sting', weight: 3, effects: [{ kind: 'attack', amount: 14 }, { kind: 'taint', count: 1 }] },
+      { id: 'hornet-swarm', name: 'Swarm', weight: 2, effects: [{ kind: 'attack', amount: 5, hits: 4 }] },
+      { id: 'hardening-water', name: 'Hardening-Water', weight: 1, effects: [{ kind: 'taint', count: 2 }, { kind: 'block', amount: 10 }] },
+      { id: 'drone', name: 'Drone', weight: 1, effects: [{ kind: 'attack', amount: 22 }] },
+    ],
+  },
+  {
+    id: 'markahattu',
+    signature: 'water-snake',
+    name: 'Märkähattu, the Wet-Hat',
+    act: 3,
+    vitality: 115,
+    hidden: true,
+    weaknesses: ['storm', 'wolf'],
+    resists: ['light', 'water'],
+    description: "The blind cowherd of Pohjola, who waited by Tuonela's river with a water-snake for an arrow. You never see what he will do next.",
+    moves: [
+      { id: 'water-snake', name: 'The Water-Snake', weight: 1, effects: [{ kind: 'attack', amount: 26 }] },
+      { id: 'herders-staff', name: "Herder's Staff", weight: 3, effects: [{ kind: 'attack', amount: 9, hits: 2 }] },
+      { id: 'cold-river', name: 'Cold River', weight: 2, effects: [{ kind: 'attack', amount: 12 }, { kind: 'chill', amount: 1 }] },
+      { id: 'lurk', name: 'Lurk', weight: 2, effects: [{ kind: 'block', amount: 14 }, { kind: 'strength', amount: 2 }] },
+    ],
+  },
+  {
+    id: 'pohjola-master',
+    signature: 'spell-duel',
+    name: 'The Master of Pohjola',
+    act: 3,
+    vitality: 105,
+    parry: true,
+    weaknesses: ['iron', 'light'],
+    resists: ['copper', 'frost'],
+    description: "Louhi's husband, who measured swords with Lemminkäinen in his own hall. His blade is the longer: the first blow you aim each round, he turns aside.",
+    moves: [
+      { id: 'longer-blade', name: 'The Longer Blade', weight: 3, effects: [{ kind: 'attack', amount: 16 }] },
+      { id: 'hall-feint', name: 'Feint and Cut', weight: 2, effects: [{ kind: 'attack', amount: 8, hits: 2 }] },
+      { id: 'spell-duel', name: 'Duel of Spells', weight: 2, effects: [{ kind: 'attack', amount: 11 }, { kind: 'mute' }] },
+      { id: 'guard-stance', name: "Master's Guard", weight: 1, effects: [{ kind: 'block', amount: 14 }, { kind: 'strength', amount: 2 }] },
+    ],
+  },
+  {
+    id: 'kivutar',
+    signature: 'pain-cauldron',
+    name: 'Kivutar of Kipuvuori',
+    act: 3,
+    vitality: 85,
+    painStone: 2,
+    weaknesses: ['frost', 'water'],
+    resists: ['copper', 'fire'],
+    description: 'The maiden of pains, who boils aches in a copper cauldron on the Hill of Pain. Her stone makes every move cost: after your second card each round, each card hurts.',
+    moves: [
+      { id: 'pain-cauldron', name: 'Pain Cauldron', weight: 3, effects: [{ kind: 'attack', amount: 10 }, { kind: 'venom', amount: 2 }] },
+      { id: 'aching', name: 'Aching', weight: 2, effects: [{ kind: 'attack', amount: 6, hits: 3 }] },
+      { id: 'pain-stone', name: 'The Pain-Stone', weight: 1, effects: [{ kind: 'block', amount: 12 }, { kind: 'strength', amount: 2 }] },
+      { id: 'boil', name: 'Boil', weight: 1, effects: [{ kind: 'attack', amount: 19 }] },
+    ],
+  },
+  // The finale: Louhi at the shore where the Sampo was wrecked (act3.md §5). This entry is her with the fallback first
+  // phase; a run's Louhi comes from louhiChallenger(beaten).
+  {
+    id: 'louhi',
+    name: 'Louhi, Mistress of Pohjola',
+    act: 3,
+    finale: true,
+    vitality: 95,
+    weaknesses: ['copper', 'light'],
+    resists: ['frost', 'iron'],
+    description: 'The gap-toothed hag of the north, who locked the sun and moon in the copper mountain. First she sends all you have beaten; then she becomes the eagle.',
+    phase2: { at: 0.5, rising: 2, name: 'Louhi, the Eagle', text: 'Louhi becomes the eagle!' },
+    moves: [...LOUHI_SENDINGS, ...EAGLE_MOVES],
+  },
 ];
 
-/** The challengers an act draws from. */
-export const actPool = (act: number): ChallengerDef[] => CHALLENGERS.filter((c) => c.act === act);
+const LOUHI_BASE = CHALLENGERS.find((c) => c.id === 'louhi')!;
+
+/**
+ * Louhi for a run (act3.md §5): "she sends them all". Her first phase is one signature move (with its follow-up) of
+ * each challenger beaten this run, renamed as hers; her own sendings fill in when fewer than three were beaten.
+ * Her second phase, from half vitality, is the eagle. Scale it like any challenger (campaign.ts scaledChallenger).
+ */
+export function louhiChallenger(beaten: readonly string[]): ChallengerDef {
+  const sent: FoeMove[] = [];
+  for (const id of beaten) {
+    const c = CHALLENGERS.find((x) => x.id === id);
+    const sig = c?.signature ? c.moves.find((m) => m.id === c.signature) : undefined;
+    if (!c || !sig || c.finale) continue;
+    const own = (m: FoeMove): FoeMove => ({ ...m, id: `${c.id}:${m.id}`, weight: m.weight > 0 ? 1 : 0, ...(m.next ? { next: `${c.id}:${m.next}` } : {}) });
+    sent.push(own(sig));
+    const follow = sig.next ? c.moves.find((m) => m.id === sig.next) : undefined;
+    if (follow) sent.push(own(follow));
+  }
+  const firstPhase = sent.filter((m) => m.weight > 0).length >= 3 ? sent : [...sent, ...LOUHI_SENDINGS];
+  return { ...LOUHI_BASE, moves: [...firstPhase, ...EAGLE_MOVES] };
+}
+
+/** The challengers an act draws from (never Louhi). */
+export const actPool = (act: number): ChallengerDef[] => CHALLENGERS.filter((c) => c.act === act && !c.finale);
 
 export function challengerById(id: string): ChallengerDef {
   const c = CHALLENGERS.find((x) => x.id === id);

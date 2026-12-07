@@ -16,7 +16,9 @@ describe('the challenger pools', () => {
   it('each act has six, and every challenger has its omen, three origin lines and moves that can be chosen', () => {
     expect(actPool(1)).toHaveLength(6);
     expect(actPool(2)).toHaveLength(6);
-    for (const c of CHALLENGERS) {
+    expect(actPool(3)).toHaveLength(6);
+    // Louhi is the finale, never drawn; her origin is the Long Night's, told elsewhere.
+    for (const c of CHALLENGERS.filter((x) => !x.finale)) {
       expect(CHALLENGER_OMENS[c.id], c.id).toBeTruthy();
       expect(CHALLENGER_ORIGINS[c.id], c.id).toHaveLength(3);
       expect(c.moves.some((m) => m.weight > 0)).toBe(true);
@@ -35,14 +37,14 @@ describe('the challenger pools', () => {
 
 describe("Act II's challengers", () => {
   it("Joukahainen echoes the last verse sung, and his Rival Song makes verses dearer next round", () => {
-    const { state } = startDuel(input('joukahainen', Array(9).fill('frost-spear')), 's');
+    const { state } = startDuel(input('joukahainen', Array(9).fill('mending-song')), 's');
     const echo = intend(state, 'mocking-verse');
     const quiet = incomingDamage(state);
     expect(quiet).toBe(12); // nothing sung yet: his minimum
-    playCard(state, 0); // Frost Spear, 13 (he resists frost: 7)
-    expect(state.lastVerse).toBe(7);
+    playCard(state, 0); // Mending Song, heal 12
+    expect(state.lastVerse).toBe(12);
     playCard(state, 0);
-    expect(incomingDamage(state)).toBe(Math.max(12, Math.round(7 * 0.8)));
+    expect(incomingDamage(state)).toBe(Math.max(12, Math.round(12 * 0.8)));
     expect(echo.effects[0]!.kind).toBe('echo');
     // A big verse is answered in kind.
     state.lastVerse = 30;
@@ -51,7 +53,7 @@ describe("Act II's challengers", () => {
     intend(state, 'rival-song');
     endRound(state);
     expect(state.hero.muted).toBe(true);
-    expect(cardCost(state, cardById('frost-spear'))).toBe(2);
+    expect(cardCost(state, cardById('mending-song'))).toBe(2);
     expect(cardCost(state, cardById('strike'))).toBe(1);
   });
 

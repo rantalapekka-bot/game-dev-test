@@ -33,7 +33,11 @@ export function loadCampaign(storage?: KeyValueStorage | null): Campaign | null 
   // Saved before Act II existed (v0.7: only Act I's three), or naming a challenger this build doesn't know.
   const known = (id: string) => CHALLENGERS.some((x) => x.id === id);
   if (!Array.isArray(c.challengers) || !c.challengers.every(known)) c.challengers = fresh.challengers;
-  if (c.challengers.length < fresh.challengers.length) c.challengers = [...c.challengers.slice(0, 3), ...drawChallengers(c.seed, 2)];
+  // Saved before Act II or Act III existed: keep the acts drawn, draw the rest.
+  if (c.challengers.length < fresh.challengers.length) {
+    const acts = Math.floor(c.challengers.length / 3);
+    c.challengers = [...c.challengers.slice(0, acts * 3), ...[1, 2, 3].slice(acts).flatMap((act) => drawChallengers(c.seed, act))];
+  }
   return c;
 }
 

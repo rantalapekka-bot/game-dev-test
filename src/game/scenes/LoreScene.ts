@@ -2,18 +2,31 @@ import type { Gfx } from '../../engine/gfx';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { drawNightSky, FOE_SPRITES } from '../art';
-import { CHALLENGERS } from '../data/cards';
+import { CHALLENGERS, LEGENDARY_WORDS } from '../data/cards';
+import { LEGENDS } from '../data/saga';
 import { CHALLENGER_ORIGINS, HIILLOS_VERSES, TALE, type TaleChapter } from '../data/story';
 import { CHALLENGER_TALK } from '../data/talk';
-import { lore, loreProgress, markRead } from '../lore';
+import { lore, loreProgress, markRead, tally } from '../lore';
+import { settings } from '../settings';
+import { REMEMBRANCES } from '../systems/remember';
 import { foeKnowledge, knowledgeText } from '../systems/duel';
 import { PAL } from '../palette';
 import { playLog } from '../playlog';
 import { Sfx } from '../sfx';
 import { drawStory, storyLayout } from './storyBox';
 
-/** A chapter of the book: a part of the tale so far, Hiillos's own origin, or one challenger's. */
-type Chapter = { kind: 'tale'; tale: TaleChapter } | { kind: 'hiillos' } | { kind: 'challenger'; id: string };
+/**
+ * A chapter of the book: a part of the tale so far, Hiillos's own origin, one challenger's, Old Hilja's Tally, or the
+ * legendary words.
+ */
+type Chapter = { kind: 'tale'; tale: TaleChapter } | { kind: 'hiillos' } | { kind: 'challenger'; id: string } | { kind: 'tally' } | { kind: 'legends' };
+
+/** The book's tabs (v0.9: with Act III and the finale the chapters no longer fit one list). */
+const SECTIONS = ['Tale', 'I', 'II', 'III', 'Hilja'] as const;
+const SECTION_TIPS = ['The tale so far, and Hiillos.', "Act I's challengers.", "Act II's challengers.", "Act III's challengers, and Louhi.", "Old Hilja's Tally, and the legendary words."];
+
+const sectionOf = (ch: Chapter): number =>
+  ch.kind === 'tale' || ch.kind === 'hiillos' ? 0 : ch.kind === 'challenger' ? CHALLENGERS.find((c) => c.id === ch.id)!.act : 4;
 
 /**
  * The lore book: the tale so far, and the origin verses found, across every campaign (the human's idea while planning
@@ -31,6 +44,8 @@ export class LoreScene extends Scene {
     ...TALE.map((tale) => ({ kind: 'tale' as const, tale })),
     { kind: 'hiillos' },
     ...CHALLENGERS.map((c) => ({ kind: 'challenger' as const, id: c.id })),
+    { kind: 'tally' },
+    { kind: 'legends' },
   ];
 
   constructor(private readonly close: () => void) {
@@ -46,11 +61,10 @@ export class LoreScene extends Scene {
     markRead(this.keys(this.chapters[this.chapter]!));
   }
 
-  /** Where a chapter's row is: 15 pixels a row, with a small gap before Hiillos and before each act's challengers. */
-  static rowY(chapters: readonly Chapter[], i: number): number {
-    const ch = chapters[i]!;
-    const gap = ch.kind === 'tale' ? 0 : ch.kind === 'hiillos' ? 6 : CHALLENGERS.find((c) => c.id === ch.id)!.act === 1 ? 12 : 18;
-    return 16 + 26 + i * 15 + gap;
+  /** The chapters in the open chapter's tab, with their indices. */
+  private shown(): [Chapter, number][] {
+    const s = sectionOf(this.chapters[this.chapter]!);
+    return this.chapters.map((ch, i) => [ch, i] as [Chapter, number]).filter(([ch]) => sectionOf(ch) === s);
   }
 
   /** For the automated playtest: the index of a chapter. */
@@ -68,6 +82,8 @@ export class LoreScene extends Scene {
   private keys(ch: Chapter): string[] {
     if (ch.kind === 'tale') return lore.tale.includes(ch.tale.id) ? [`tale:${ch.tale.id}`] : [];
     if (ch.kind === 'hiillos') return lore.embers.map((e) => `ember:${e}`);
+    if (ch.kind === 'legends') return lore.legends.map((w) => `legend:${w}`);
+    if (ch.kind === 'tally') return [];
     return [...(lore.origins[ch.id] ?? []).map((i) => `origin:${ch.id}:${i}`), ...(lore.beaten.includes(ch.id) ? [`beaten:${ch.id}`] : [])];
   }
 
@@ -82,6 +98,8 @@ export class LoreScene extends Scene {
       return { text: told ? ch.tale.title : 'Not yet told', known: told, count: '' };
     }
     if (ch.kind === 'hiillos') return { text: 'Hiillos', known: true, count: `${lore.embers.length}/${HIILLOS_VERSES.length}` };
+    if (ch.kind === 'tally') return { text: "Old Hilja's Tally", known: true, count: `${tally(lore)}` };
+    if (ch.kind === 'legends') return { text: 'Legendary words', known: lore.legends.length > 0, count: `${lore.legends.length}/${LEGENDARY_WORDS.length}` };
     const met = ch.id in lore.origins;
     return { text: met ? CHALLENGERS.find((c) => c.id === ch.id)!.name : 'Not yet met', known: met, count: `${lore.origins[ch.id]?.length ?? 0}/${CHALLENGER_ORIGINS[ch.id]?.length ?? 0}` };
   }
@@ -93,11 +111,18 @@ export class LoreScene extends Scene {
     const r = rect(20, 16, 600, 328);
     ui.panel(r, { title: `The lore book: the tale so far, and ${found} of ${total} verses` });
 
-    // Chapters: the tale, then the origins.
-    // Rows are tight: four chapters of the tale, Hiillos, and twelve challengers (Act I's six, then Act II's).
-    this.chapters.forEach((ch, i) => {
+    // The tabs, then the open tab's chapters.
+    const open = sectionOf(this.chapters[this.chapter]!);
+    SECTIONS.forEach((label, s) => {
+      const fresh = this.chapters.some((ch) => sectionOf(ch) === s && this.isNew(ch));
+      const br = rect(r.x + 10 + s * 34, r.y + 24, 33, 16);
+      if (ui.button(`section:${label}`, br, label, { selected: s === open, tooltip: SECTION_TIPS[s] })) this.openSection(s);
+      if (fresh && s !== open) ui.draw((g) => g.fillRect(br.x + br.w - 5, br.y + 2, 3, 3, PAL.amber));
+    });
+    this.shown().forEach(([ch, i], row) => {
       const { text, known, count } = this.label(ch);
-      const br = rect(r.x + 10, LoreScene.rowY(this.chapters, i), 170, 14);
+      const gap = ch.kind === 'hiillos' ? 6 : 0;
+      const br = rect(r.x + 10, r.y + 46 + row * 15 + gap, 170, 14);
       if (ui.button(`chapter:${i}`, br, '', {})) this.select(i);
       const on = i === this.chapter;
       const fresh = this.isNew(ch);
@@ -110,6 +135,8 @@ export class LoreScene extends Scene {
     });
     if (input.pressed('down')) this.select((this.chapter + 1) % this.chapters.length);
     if (input.pressed('up')) this.select((this.chapter + this.chapters.length - 1) % this.chapters.length);
+    if (input.pressed('right') && this.pages(this.chapters[this.chapter]!) <= 1) this.openSection((open + 1) % SECTIONS.length);
+    if (input.pressed('left') && this.pages(this.chapters[this.chapter]!) <= 1) this.openSection((open + SECTIONS.length - 1) % SECTIONS.length);
 
     // The page.
     const px = r.x + 196;
@@ -135,7 +162,14 @@ export class LoreScene extends Scene {
   private pages(ch: Chapter): number {
     if (ch.kind === 'tale') return lore.tale.includes(ch.tale.id) ? ch.tale.pages.length : 1;
     if (ch.kind === 'hiillos') return Math.max(...HIILLOS_VERSES.map((v) => v.act));
+    if (ch.kind === 'legends') return Math.max(1, lore.legends.length);
     return 1;
+  }
+
+  /** Open a tab at its first chapter with something new, or its first. */
+  openSection(s: number): void {
+    const inTab = this.chapters.map((ch, i) => [ch, i] as const).filter(([ch]) => sectionOf(ch) === s);
+    this.select((inTab.find(([ch]) => this.isNew(ch)) ?? inTab[0]!)[1]);
   }
 
   private select(i: number): void {
@@ -184,6 +218,8 @@ export class LoreScene extends Scene {
       }
       return;
     }
+    if (ch.kind === 'tally') return this.drawTally(g, x, y, w, line);
+    if (ch.kind === 'legends') return this.drawLegend(g, x, y, w, line);
     const def = CHALLENGERS.find((c) => c.id === ch.id)!;
     const met = ch.id in lore.origins;
     if (!met) {
@@ -209,5 +245,46 @@ export class LoreScene extends Scene {
       yy += 14;
       line(lore.beaten.includes(ch.id) ? beaten : '. . .  (not yet beaten)', lore.beaten.includes(ch.id) ? PAL.gold : PAL.dim, yy);
     }
+  }
+
+  /** Old Hilja's Tally: everything found counts once, and what she remembers at each milestone (systems/remember.ts). */
+  private drawTally(g: Gfx, x: number, y: number, w: number, line: (text: string, color: string, yy: number) => number): void {
+    const n = tally(lore);
+    g.image(this.engine.assets.image('elderFace'), 0, 0, 38, 38, x, y);
+    g.text("Old Hilja's Tally", x + 48, y + 4, { color: PAL.gold, shadow: PAL.void });
+    g.text(`${n} things found, in every campaign.`, x + 48, y + 18, { color: PAL.dim, shadow: PAL.void });
+    let yy = y + 48;
+    yy += line('"Every verse you find, every foe you sing down, I cut a notch for it. When there are enough notches, I remember something for the next one who goes out."', PAL.white, yy) + 10;
+    for (const r of REMEMBRANCES) {
+      const have = n >= r.at;
+      g.text(`${r.at}`, x + 14, yy, { color: have ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
+      g.text(r.name, x + 24, yy, { color: have ? PAL.gold : PAL.dim, shadow: PAL.void });
+      yy += 11;
+      yy += line(r.text, have ? PAL.white : PAL.dim, yy) + 6;
+    }
+    if (!settings.remembrances) line('Turned off in the settings: new campaigns start with nothing remembered.', PAL.copper, yy + 4);
+    void w;
+  }
+
+  /** The legendary words found at the rock carvings, a page each. */
+  private drawLegend(g: Gfx, x: number, y: number, w: number, line: (text: string, color: string, yy: number) => number): void {
+    const word = lore.legends[this.page];
+    const legend = word ? LEGENDS[word] : undefined;
+    if (!word || !legend) {
+      line(`Ancient rock carvings stand on the fells. They are rare: ${LEGENDARY_WORDS.length} words are cut in them, and each makes an old verse stronger.`, PAL.dim, y);
+      return;
+    }
+    g.text(legend.title, x, y, { color: PAL.gold, shadow: PAL.void });
+    let yy = y + 16;
+    yy += line(legend.text, PAL.white, yy) + 8;
+    if (legend.quote) {
+      const font = this.engine.gfx.font;
+      const h = font.metrics.blockHeight(font.wrap(legend.quote, w - 16).length) + 12;
+      g.fillRect(x, yy, w, h, PAL.night0);
+      g.fillRect(x, yy, 2, h, PAL.copper);
+      g.text(legend.quote, x + 8, yy + 6, { color: PAL.gold, maxWidth: w - 16, shadow: PAL.void });
+      yy += h + 8;
+    }
+    if (legend.upgrades) line(legend.upgrades, PAL.ice, yy);
   }
 }

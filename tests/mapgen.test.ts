@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reachable } from '../src/engine/grid';
-import { CAIRNS, generateBoard, MAP_SIZE, openWidth, Terrain, TERRAIN_INFO } from '../src/game/world/mapgen';
+import { CAIRNS, generateBoard, landOf, MAP_SIZE, openWidth, Terrain, TERRAIN_INFO } from '../src/game/world/mapgen';
 
 describe('generateBoard', () => {
   it('is deterministic per seed and differs between seeds', () => {
@@ -46,5 +46,70 @@ describe('generateBoard', () => {
       expect(walk.cost.has(b.y * m.width + b.x)).toBe(true);
     }
     expect(generateBoard('v1').sites.some((s) => s.kind === 'barrow')).toBe(false);
+  });
+});
+
+describe('the lands of the acts', () => {
+  const walkable = (m: ReturnType<typeof generateBoard>) => reachable(m.width, m.height, m.village, Infinity, (x, y) => TERRAIN_INFO[m.terrain.get(x, y)].moveCost);
+  const all = { shard: 1, forge: 1, ukko: 1, oldForge: 1, carving: 1 };
+
+  it('each act has its own land: forest, then the river, then the fells', () => {
+    expect([1, 3, 4, 6, 7, 9].map(landOf)).toEqual(['forest', 'forest', 'river', 'river', 'fells', 'fells']);
+    expect(generateBoard('l', { moon: 5 }).land).toBe('river');
+    // Act I's forest is generated as it always was.
+    expect(generateBoard('l', { moon: 1 }).terrain.cells).toEqual(generateBoard('l').terrain.cells);
+    expect(generateBoard('l', { moon: 4 }).terrain.cells).not.toEqual(generateBoard('l').terrain.cells);
+  });
+
+  it('every land can be crossed: home reaches most of the open land, and every site', () => {
+    for (const land of ['forest', 'river', 'fells'] as const)
+      for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+        const m = generateBoard(seed, { land, ...all });
+        const walk = walkable(m);
+        let open = 0;
+        for (let i = 0; i < m.terrain.cells.length; i++) if (TERRAIN_INFO[m.terrain.cells[i]!].moveCost < Infinity) open++;
+        expect(walk.cost.size / open).toBeGreaterThan(0.8);
+        for (const s of m.sites) expect(walk.cost.has(s.pos.y * m.width + s.pos.x)).toBe(true);
+      }
+  });
+
+  it('a black river winds across the river land, and its fords lead to both edges of the map', () => {
+    for (const seed of ['r1', 'r2', 'r3', 'r4', 'r5', 'r6']) {
+      const m = generateBoard(seed, { land: 'river' });
+      const v = m.village;
+      // Every open column has water on one side of the camp, a few rows out: the river.
+      const side = [1, -1].find((s) => [...Array(MAP_SIZE.open).keys()].filter((x) => [...Array(9).keys()].some((k) => m.terrain.get(x, v.y + s * (3 + k)) === Terrain.Lake)).length > MAP_SIZE.open * 0.7);
+      expect(side).toBeDefined();
+      // Home reaches both the top and the bottom rows, so the river can be crossed.
+      const walk = walkable(m);
+      const reachesRow = (y: number) => [...Array(MAP_SIZE.open).keys()].some((x) => walk.cost.has(y * m.width + x));
+      expect(reachesRow(0) || reachesRow(1)).toBe(true);
+      expect(reachesRow(m.height - 1) || reachesRow(m.height - 2)).toBe(true);
+    }
+  });
+
+  it('the fells have no bog, wood only in the valleys, and copper ore in the fell sides', () => {
+    for (const seed of ['f1', 'f2', 'f3', 'f4']) {
+      const m = generateBoard(seed, { land: 'fells' });
+      expect(m.terrain.cells).not.toContain(Terrain.Bog);
+      const nodes = m.terrain.cells.map((t, i) => [t, m.stock.cells[i]!] as const).filter(([, n]) => n > 0);
+      expect(nodes.filter(([t]) => t === Terrain.Hill).length).toBeGreaterThan(5);
+      for (const [t] of nodes) expect([Terrain.Hill, Terrain.Forest, Terrain.Field]).toContain(t);
+      // Fewer trees than in Act I's forest.
+      const trees = (b: ReturnType<typeof generateBoard>) => b.terrain.cells.filter((t) => t === Terrain.Forest).length;
+      expect(trees(m)).toBeLessThan(trees(generateBoard(seed)));
+    }
+  });
+
+  it("Act III's sites are placed when asked, far from home, where they can be reached", () => {
+    for (const seed of ['s1', 's2', 's3']) {
+      const m = generateBoard(seed, { land: 'fells', ...all });
+      for (const kind of ['shard', 'forge', 'ukko', 'oldforge', 'carving'] as const) {
+        const s = m.sites.filter((x) => x.kind === kind);
+        expect(s).toHaveLength(1);
+        expect(Math.abs(s[0]!.pos.x - m.village.x) + Math.abs(s[0]!.pos.y - m.village.y)).toBeGreaterThanOrEqual(8);
+      }
+      expect(generateBoard(seed, { land: 'fells' }).sites.some((x) => ['shard', 'forge', 'ukko', 'oldforge', 'carving'].includes(x.kind))).toBe(false);
+    }
   });
 });

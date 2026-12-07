@@ -7,9 +7,9 @@ import type { MusicKey } from './assets';
  * the village has its own tune, an act ends to candlelight and a fall to a lament. The title and the workshop keep
  * the kantele generated below.
  */
-export const BOARD_MUSIC: readonly MusicKey[] = ['mystical', 'darkForest', 'mystical', 'boat', 'darkForest', 'boat'];
+export const BOARD_MUSIC: readonly MusicKey[] = ['mystical', 'darkForest', 'mystical', 'boat', 'darkForest', 'boat', 'ascension', 'ruins', 'finalArea'];
 export const boardTrack = (moon: number): MusicKey => BOARD_MUSIC[(Math.max(1, moon) - 1) % BOARD_MUSIC.length]!;
-export const duelTrack = (act: number): MusicKey => (act >= 2 ? 'fight2' : 'fight');
+export const duelTrack = (act: number): MusicKey => (act >= 4 ? 'darkCastle' : act >= 2 ? 'fight2' : 'fight');
 
 /**
  * Music and ambience generated in code (ours, no third-party files).

@@ -68,10 +68,9 @@ describe('the recorded music and sounds', () => {
     for (const path of [...Object.values(MUSIC), ...Object.values(SOUNDS)]) expect(existsSync(`public/${path}`), path).toBe(true);
   });
   it('the board changes tune with the moon, and the duel with the act', () => {
-    expect([1, 2, 3, 4, 5, 6].map(boardTrack)).toEqual(['mystical', 'darkForest', 'mystical', 'boat', 'darkForest', 'boat']);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(boardTrack)).toEqual(['mystical', 'darkForest', 'mystical', 'boat', 'darkForest', 'boat', 'ascension', 'ruins', 'finalArea']);
     expect(boardTrack(0)).toBe('mystical');
-    expect(boardTrack(7)).toBe('mystical');
-    expect([duelTrack(1), duelTrack(2), duelTrack(3)]).toEqual(['fight', 'fight2', 'fight2']);
+    expect([duelTrack(1), duelTrack(2), duelTrack(3), duelTrack(4)]).toEqual(['fight', 'fight2', 'fight2', 'darkCastle']);
   });
   it('the howl rises and falls, stays in range, and is the same every time', () => {
     const h = howlSamples(8000);

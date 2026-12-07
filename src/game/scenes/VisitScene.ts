@@ -2,30 +2,49 @@ import type { Gfx } from '../../engine/gfx';
 import { rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { drawCampfire, drawNightSky, drawWinterGround } from '../art';
+import { endingOfSong, endingOfSteel, ilmarinenConfession, LAST_NIGHT, TRAVEL_TO_FELLS, TRAVEL_TO_RIVER } from '../data/saga';
 import { fireGoesOut, fireSpeaks, vainamoinenVisit } from '../data/story';
-import { recordTale } from '../lore';
+import { lore, recordTale, tally } from '../lore';
+import { settings } from '../settings';
+import { nextRemembrance, REMEMBRANCES, rungsReached } from '../systems/remember';
 import { playLog } from '../playlog';
 import { clearSave } from '../save';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
-import { challengerOf, type Campaign } from '../systems/campaign';
+import { challengerOf, lastNight, QUESTS, shardsFound, type Campaign } from '../systems/campaign';
+import { saveCampaign } from '../save';
 import { BoardScene } from './BoardScene';
+import { TaleScene } from './TaleScene';
+import { VillageScene } from './VillageScene';
 import { TitleScene } from './TitleScene';
 
 /** How a stretch of the campaign ends. */
-export type Ending = 'act1' | 'act2' | 'fall';
+export type Ending = 'act1' | 'act2' | 'act3' | 'steel' | 'song' | 'fall';
 
-const TITLES: Record<Ending, string> = { act1: 'Väinämöinen visits', act2: 'The fire speaks', fall: 'The fire goes out' };
+const TITLES: Record<Ending, string> = {
+  act1: 'Väinämöinen visits',
+  act2: 'The fire speaks',
+  act3: 'Ilmarinen comes to the fire',
+  steel: 'The ending of steel',
+  song: 'The ending of song',
+  fall: 'The fire goes out',
+};
 const NOTES: Record<Ending, string> = {
   act1: 'Act I ends. Act II: Words of the Deep.',
-  act2: 'Act II ends here. Act III comes in the next build.',
+  act2: 'Act II ends. Act III: the Fells of Pohjola.',
+  act3: 'Act III ends. One night is left before the shore.',
+  steel: 'The campaign is won. What you learned stays in the lore book.',
+  song: 'The campaign is won, in song. What you learned stays in the lore book.',
   fall: 'The campaign is lost. The origins and verses you found stay in the lore book.',
 };
+const LABELS: Partial<Record<Ending, string>> = { act1: 'Onward', act2: 'Onward', act3: 'To the Last Night' };
+/** The lore book's chapter each ending tells. */
+const TALES: Partial<Record<Ending, string>> = { act1: 'vipunen', act2: 'sampo', act3: 'confession', steel: 'ending-steel', song: 'ending-song' };
 
 /**
- * An ending, told a paragraph at a time by the village fire. Act I: Väinämöinen's visit, then on to moon 4. Act II:
- * the fire shows Old Hilja the Sampo breaking, and this build's campaign ends. A fall: Hiillos lost, and the campaign
- * is over.
+ * An ending, told a paragraph at a time by the village fire. Act I: Väinämöinen's visit, then the travel to the black
+ * river. Act II: the fire shows Old Hilja the Sampo breaking, then the travel north. Act III: Ilmarinen's confession,
+ * then the Last Night. Steel and song: the campaign won at the shore. A fall: Hiillos lost, and the campaign is over.
  */
 export class VisitScene extends Scene {
   readonly name = 'Visit';
@@ -43,27 +62,39 @@ export class VisitScene extends Scene {
     private lines: string[] = [],
   ) {
     super();
-    const wins = c.results.slice(ending === 'act2' ? 3 : 0, ending === 'act2' ? 6 : 3).filter((r) => r === 'won').length;
-    this.paragraphs =
-      ending === 'act1' ? vainamoinenVisit(wins, c.origin.length) : ending === 'act2' ? fireSpeaks(wins, c.words.includes('Deep')) : fireGoesOut(challengerOf(c).name, c.moon);
+    const from = ending === 'act2' ? 3 : ending === 'act3' ? 6 : 0;
+    const wins = c.results.slice(from, from + 3).filter((r) => r === 'won').length;
+    const embers = c.origin.length;
+    this.paragraphs = {
+      act1: () => vainamoinenVisit(wins, embers),
+      act2: () => fireSpeaks(wins, c.words.includes('Deep')),
+      act3: () => ilmarinenConfession(wins, shardsFound(c.quests)),
+      steel: () => endingOfSteel(embers),
+      song: () => endingOfSong(embers),
+      fall: () => fireGoesOut(challengerOf(c).name, c.moon),
+    }[ending]();
+    // Ilmarinen's confession is the second fragment of the Origin of the Long Night.
+    if (ending === 'act3' && !c.quests.includes(QUESTS.confession)) c.quests.push(QUESTS.confession);
   }
 
   /** Does the campaign end here? */
   private get final(): boolean {
-    return this.ending !== 'act1';
+    return this.ending === 'fall' || this.ending === 'steel' || this.ending === 'song';
   }
 
   override enter(): void {
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
-    this.engine.music.play(this.ending === 'fall' ? 'lament' : 'candles', 2);
-    if (this.ending !== 'fall') recordTale(this.ending === 'act1' ? 'vipunen' : 'sampo');
-    playLog.event('visit', { who: this.ending === 'act1' ? 'vainamoinen' : 'fire', ending: this.ending, results: [...this.c.results], origin: [...this.c.origin] });
+    this.engine.music.play(this.ending === 'fall' ? 'lament' : this.final ? 'endTheme' : 'candles', 2);
+    const tale = TALES[this.ending];
+    if (tale) recordTale(tale);
+    const who = { act1: 'vainamoinen', act3: 'ilmarinen' }[this.ending as string] ?? 'fire';
+    playLog.event('visit', { who, ending: this.ending, results: [...this.c.results], origin: [...this.c.origin] });
   }
 
   update(dt: number): void {
     const { ui, scenes, input } = this.engine;
     this.time += dt;
-    const r = rect(70, 20, 500, 270);
+    const r = rect(70, 14, 500, 318);
     ui.panel(r, { title: TITLES[this.ending] });
     const font = this.engine.gfx.font;
     let y = r.y + 26;
@@ -73,21 +104,31 @@ export class VisitScene extends Scene {
       y += font.metrics.blockHeight(font.wrap(p, r.w - 32).length) + 10;
     }
     const all = this.shown >= this.paragraphs.length;
+    // The note (and when a campaign ends, Old Hilja's Tally) along the bottom, left of the button: the long tellings
+    // of v0.9 ran the note under the button.
     if (all) {
-      const yy = y + 4;
       const note = NOTES[this.ending];
-      ui.draw((g) => g.text(note, r.x + r.w / 2, yy, { color: PAL.dim, align: 'center', shadow: PAL.void }));
+      const tallied = this.final && settings.remembrances ? tallyLine() : null;
+      const w = r.w - 200;
+      const noteH = font.metrics.blockHeight(font.wrap(note, w).length);
+      const tallyH = tallied ? font.metrics.blockHeight(font.wrap(tallied, w).length) + 4 : 0;
+      const ny = r.y + r.h - 8 - noteH - tallyH;
+      ui.draw((g) => {
+        g.text(note, r.x + 16, ny, { color: PAL.dim, shadow: PAL.void, maxWidth: w });
+        if (tallied) g.text(tallied, r.x + 16, ny + noteH + 4, { color: PAL.amber, shadow: PAL.void, maxWidth: w });
+      });
     }
-    const label = !all ? 'Continue' : this.final ? 'To the title' : 'On to the fourth moon';
-    if (ui.button('next', rect(r.x + r.w / 2 - 80, r.y + r.h - 28, 160, 20), label, { hotkey: 'confirm' }) || input.pressed('interact') || this.autoStory) {
+    const label = !all ? 'Continue' : this.final ? 'To the title' : (LABELS[this.ending] ?? 'Onward');
+    if (ui.button('next', rect(r.x + r.w - 176, r.y + r.h - 28, 160, 20), label, { hotkey: 'confirm' }) || input.pressed('interact') || this.autoStory) {
       this.sfx.click();
       if (!all) this.shown++;
       else {
-        playLog.event(this.ending === 'fall' ? 'campaign.lost' : 'act.end', { ending: this.ending, moon: this.c.moon });
+        const event = this.ending === 'fall' ? 'campaign.lost' : this.final ? 'campaign.won' : 'act.end';
+        playLog.event(event, { ending: this.ending, moon: this.c.moon });
         if (this.final) {
-          clearSave(); // the campaign is over for this build; nothing to continue
+          clearSave(); // the campaign is over; nothing to continue
           scenes.reset(new TitleScene(this.c.seed));
-        } else scenes.reset(new BoardScene(this.c, false, this.lines));
+        } else scenes.reset(afterVisit(this.c, this.ending, this.lines));
       }
     }
   }
@@ -97,4 +138,32 @@ export class VisitScene extends Scene {
     drawWinterGround(g, this.engine.assets, 300, `visit:${this.c.seed}`);
     drawCampfire(g, g.width / 2 - 16, 310, this.time);
   }
+}
+
+/**
+ * Between the acts: the travel to the next act's land, then its first moon; after Act III, the Last Night in the
+ * village (no journey), then the workshop and the shore.
+ */
+export function afterVisit(c: Campaign, ending: Ending, lines: string[] = []): Scene {
+  if (ending === 'act3') return lastNightScene(c);
+  const pages = ending === 'act1' ? TRAVEL_TO_RIVER : TRAVEL_TO_FELLS;
+  const tale = ending === 'act1' ? 'travel-river' : 'travel-fells';
+  const tell: TaleScene = new TaleScene(pages, () => tell.engine.scenes.reset(new BoardScene(c, false, lines)), { tale, music: 'road', seed: c.seed });
+  return tell;
+}
+
+/** The Last Night: its page, then the village once more with only what is in the storehouse. Saved, to continue. */
+export function lastNightScene(c: Campaign): Scene {
+  saveCampaign(c);
+  const tell: TaleScene = new TaleScene([LAST_NIGHT], () => tell.engine.scenes.reset(new VillageScene(c, lastNight(c))), { music: 'candles', seed: c.seed, fire: true });
+  return tell;
+}
+
+/** Old Hilja's Tally, as a campaign ends: what the lore book holds, and what she will remember next. */
+function tallyLine(): string {
+  const n = tally(lore);
+  const next = nextRemembrance(n);
+  const have = rungsReached(n);
+  const now = have ? ` She remembers ${have} of ${REMEMBRANCES.length} things.` : '';
+  return `Old Hilja's Tally: ${n}.${now}${next ? ` Next at ${next.at}: ${next.name}.` : ''}`;
 }

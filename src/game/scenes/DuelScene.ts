@@ -4,7 +4,7 @@ import { pointInRect, rect, type Rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import type { ImageKey } from '../assets';
 import { Dir, drawCardArt, drawCharacter, drawNightSky, drawSite, drawWinterGround, FOE_SPRITES } from '../art';
-import { cardById, HERO, type CardDef, type FoeMove, type Tag } from '../data/cards';
+import { cardById, HERO, isTainted, type CardDef, type FoeMove, type Tag } from '../data/cards';
 import { lore } from '../lore';
 import { CHALLENGER_TALK } from '../data/talk';
 import { PAL } from '../palette';
@@ -16,14 +16,18 @@ import {
   canPlay,
   cardCost,
   cardDamage,
+  cardReady,
+  cardToll,
   echoAmount,
   effectAmount,
   endRound,
   feverBurn,
   foeAttackAmount,
   foeKnowledge,
+  intentHidden,
   knowledgeText,
   knownChallenger,
+  PAIN_FREE,
   playCard,
   startDuel,
   tagMultiplier,
@@ -54,6 +58,7 @@ const BEAT: Record<DuelEvent['type'], number> = {
   foeMove: 0.35,
   stunned: 0.5,
   intent: 0.15,
+  phase: 1.2,
   end: 0.6,
 };
 
@@ -97,6 +102,8 @@ export class DuelScene extends Scene {
   private captionAge = 99;
   private light!: LightLayer;
   private sfx!: Sfx;
+  /** The challenger's phase as shown (2: Louhi's eagle). */
+  private phase = 1;
   /** Elements Hiillos has struck it with this duel: how it took them is now known (see foeKnowledge). */
   private tried: Tag[] = [];
 
@@ -105,7 +112,7 @@ export class DuelScene extends Scene {
     private readonly seed: string,
     private readonly onDone: () => void,
     /** Called once when the duel ends (the campaign's XP and wounds); its lines are shown with the result. */
-    private readonly reward?: (outcome: 'won' | 'lost') => string[],
+    private readonly reward?: (outcome: 'won' | 'lost', sung: boolean) => string[],
   ) {
     super();
   }
@@ -129,7 +136,7 @@ export class DuelScene extends Scene {
     this.enqueue('start', events);
     this.light = new LightLayer(this.engine.width, this.engine.height);
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
-    this.engine.music.play(duelTrack(this.input.challenger.act), 1.5);
+    this.engine.music.play(duelTrack(this.input.challenger.finale ? 4 : this.input.challenger.act), 1.5);
     this.sfx.shuffle();
     this.engine.debug.watch('duel', () => `round ${this.state.round} hero ${this.state.hero.hp} foe ${this.state.foe.hp} ${this.state.outcome}`);
   }
@@ -236,6 +243,13 @@ export class DuelScene extends Scene {
       case 'intent':
         this.intent = e.move;
         break;
+      case 'phase':
+        // Louhi becomes the eagle: a caption, and the phase-2 sprite if there is one.
+        this.phase = e.phase;
+        this.say(e.text);
+        this.shake = 1;
+        this.foeFlash = 1;
+        break;
       case 'draw':
         if (e.cards.length) this.sfx.cardDraw();
         break;
@@ -306,9 +320,13 @@ export class DuelScene extends Scene {
         const playable = canPlay(st, i);
         const r = rect(Math.round(x0 + i * step), HAND_Y - (i === hovered ? 10 : 0), CARD_W, CARD_H);
         ui.block(r);
-        ui.draw((g) => this.drawCard(g, cardById(id), r, playable, i === hovered));
+        ui.draw((g) => this.drawCard(g, cardById(id), r, playable, i === hovered, id));
         if (i === hovered) {
-          ui.tooltip(`${cardById(id).name}: ${cardById(id).text}${playable ? '' : ' (not enough breath)'}`, `card:${i}:${id}`, 0.6);
+          const c = cardById(id);
+          const why = playable ? '' : !cardReady(st, c) ? ' (not yet: only once Louhi is the eagle)' : ' (not enough breath)';
+          const tainted = isTainted(id) ? " Tainted by the Hornet's sting: it deals half, and hurts you for 3." : '';
+          const toll = cardToll(st, id);
+          ui.tooltip(`${c.name}: ${c.text}${tainted}${toll ? ` Playing it now costs you ${toll} vitality.` : ''}${why}`, `card:${i}:${id}`, 0.6);
           if (input.mousePressed(0) && playable) play = i;
         }
       }
@@ -335,22 +353,33 @@ export class DuelScene extends Scene {
     });
   }
 
+  /** The challenger's sprite: in its second phase, `<id>-eagle` if the art has one (Louhi's eagle). */
+  private foeSpriteKey(): string {
+    const id = this.state.challenger.id;
+    return this.phase === 2 && FOE_SPRITES[`${id}-eagle`] ? `${id}-eagle` : id;
+  }
+
   /** What Hiillos knows of the challenger's weaknesses and resistances. */
   private knowledge() {
     return foeKnowledge(this.state.challenger, this.state.fragments, lore.beaten.includes(this.state.challenger.id), this.tried);
   }
 
   /** What a card will do right now, in a few short lines. */
-  private cardLines(c: CardDef): { text: string; color: string }[] {
+  private cardLines(c: CardDef, id: string = c.id): { text: string; color: string }[] {
     const st = this.state;
     const known = knownChallenger(st.challenger, this.knowledge());
     const { weak, resisted } = tagMultiplier(c.tags, known);
     const out: { text: string; color: string }[] = [];
-    const dmg = cardDamage(st, c, known);
+    const dmg = cardDamage(st, c, known, id);
     const dmgColor = weak ? PAL.gold : resisted ? PAL.red : PAL.white;
+    const parried = st.foe.parryReady && c.effects.some((e) => e.kind === 'damage' || e.kind === 'origin');
+    if (parried) out.push({ text: 'Parried', color: PAL.red });
     for (const e of c.effects) {
-      if (e.kind === 'damage') out.push({ text: `Deal ${Math.round(dmg / (e.hits ?? 1))}${e.hits ? ` x${e.hits}` : ''}${weak ? '!' : ''}`, color: dmgColor });
+      if (parried && (e.kind === 'damage' || e.kind === 'origin')) continue;
+      if (e.kind === 'damage') out.push({ text: `Deal ${Math.round(dmg / (e.hits ?? 1))}${e.hits ? ` x${e.hits}` : ''}${weak ? '!' : ''}${e.pierce ? ' pierce' : ''}`, color: dmgColor });
       if (e.kind === 'origin') out.push({ text: st.fragments ? `Deal ${dmg}` : 'No fragments', color: st.fragments ? dmgColor : PAL.dim });
+      if (e.kind === 'thorns') out.push({ text: `Thorns ${e.amount}`, color: PAL.copper });
+      if (e.kind === 'trueOrigin') out.push(cardReady(st, c) ? { text: 'Ends in song', color: PAL.gold } : { text: 'The eagle only', color: PAL.dim });
       if (e.kind === 'block') out.push({ text: `Block ${effectAmount(st, c, e)}`, color: PAL.ice });
       if (e.kind === 'heal') out.push({ text: `Heal ${effectAmount(st, c, e)}`, color: PAL.green });
       if (e.kind === 'breath') out.push({ text: `+${e.amount} breath`, color: PAL.ice });
@@ -360,19 +389,23 @@ export class DuelScene extends Scene {
       if (e.kind === 'cleanse') out.push({ text: 'Cleanse', color: PAL.green });
       if (e.kind === 'sap') out.push({ text: `Foe -${e.amount} atk`, color: PAL.amber });
     }
+    const toll = cardToll(st, id);
+    if (toll) out.push({ text: `Hurts you ${toll}`, color: PAL.red });
     if (c.burn) out.push({ text: `Burns ${c.burn}`, color: PAL.red });
     else if (c.exhaust) out.push({ text: 'Once', color: PAL.dim });
     return out;
   }
 
-  private drawCard(g: Gfx, c: CardDef, r: Rect, playable: boolean, hovered: boolean): void {
+  private drawCard(g: Gfx, c: CardDef, r: Rect, playable: boolean, hovered: boolean, id: string = c.id): void {
     const { assets } = this.engine;
     const a = playable ? 1 : 0.55;
     g.withAlpha(a, () => {
       g.fillRect(r.x + 2, r.y + 2, r.w, r.h, PAL.void);
       g.rect(r, hovered ? PAL.night3 : PAL.night2, SOURCE_COLOR[c.source]);
-      g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, hovered ? PAL.fire : PAL.night3);
+      // A card the Hornet has tainted has a poison-green edge.
+      g.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, hovered ? PAL.fire : isTainted(id) ? PAL.verdigris : PAL.night3);
       drawCardArt(g, assets, c.icon as ImageKey, r.x + (r.w - 48) / 2, r.y + 8, 2);
+      if (isTainted(id)) g.text('Tainted', r.x + r.w - 4, r.y + 4, { color: PAL.verdigris, align: 'right', shadow: PAL.void });
       // Breath cost.
       g.fillCircle(r.x + 10, r.y + 10, 7, PAL.void);
       g.fillCircle(r.x + 10, r.y + 10, 6, playable ? PAL.dusk : PAL.night3);
@@ -380,7 +413,7 @@ export class DuelScene extends Scene {
       g.text(`${cost}`, r.x + 10, r.y + 5, { color: cost > c.cost ? PAL.red : PAL.white, align: 'center' });
       const nameH = g.text(c.name, r.x + r.w / 2, r.y + 59, { color: SOURCE_COLOR[c.source], align: 'center', maxWidth: r.w - 8, shadow: PAL.void });
       let y = r.y + 61 + nameH;
-      for (const l of this.cardLines(c)) {
+      for (const l of this.cardLines(c, id)) {
         g.text(l.text, r.x + r.w / 2, y, { color: l.color, align: 'center', shadow: PAL.void });
         y += 11;
       }
@@ -400,6 +433,7 @@ export class DuelScene extends Scene {
       if (s.heroBlock > 0) g.text(`Block ${s.heroBlock}`, 226, 13, { color: PAL.ice, align: 'right', shadow: PAL.void });
       const ails = [st.hero.venom ? `Venom ${st.hero.venom}` : '', st.hero.muted ? 'Mocked' : ''].filter(Boolean).join(' ');
       if (ails) g.text(ails, 226, 45, { color: PAL.red, align: 'right', shadow: PAL.void });
+      if (st.hero.thorns > 0) g.text(`Thorns ${st.hero.thorns}`, 226, 56, { color: PAL.copper, align: 'right', shadow: PAL.void });
       g.text('Breath', 56, 45, { color: PAL.dim, shadow: PAL.void });
       const max = Math.max(HERO.breath, st.hero.breath);
       for (let i = 0; i < max; i++) {
@@ -408,24 +442,46 @@ export class DuelScene extends Scene {
       }
     });
     if (pointInRect(input.mouseX, input.mouseY, rect(8, 40, 226, 30)))
-      ui.tooltip(`Breath pays for cards. Hiillos has ${HERO.breath} each round.`, 'duel:breath', 0.3);
+      ui.tooltip(
+        `Breath pays for cards. Hiillos has ${HERO.breath} each round.${st.hero.thorns ? ` Thorns ${st.hero.thorns}: until his next round, every hit he takes rings back for ${st.hero.thorns} copper.` : ''}`,
+        'duel:breath',
+        0.3,
+      );
 
     // The challenger.
     const foe = st.challenger;
-    const sprite = FOE_SPRITES[foe.id]!;
+    const sprite = FOE_SPRITES[this.foeSpriteKey()]!;
     const know = this.knowledge();
+    // Its own rule, shown under its block: the parry, the pain-stone, the sword laid down.
+    const rule = foe.parry
+      ? st.foe.parryReady ? 'Parry ready' : 'Parry spent'
+      : foe.painStone
+        ? `Pain ${Math.min(st.hero.played, PAIN_FREE)}/${PAIN_FREE}`
+        : foe.wrath
+          ? st.foe.calmed ? 'Sword down' : 'Wrath'
+          : '';
     ui.panel(rect(406, 8, 226, 62));
     ui.bar(rect(414, 26, 170, 12), s.foeHp, st.foe.maxHp, PAL.verdigris, `${Math.max(0, s.foeHp)}/${st.foe.maxHp}`);
     ui.draw((g) => {
       g.image(assets.image(sprite.face), 0, 0, 38, 38, 588, 14);
-      g.text(foe.name, 414, 13, { color: PAL.copper, shadow: PAL.void });
+      g.text(this.phase === 2 && foe.phase2 ? foe.phase2.name : foe.name, 414, 13, { color: PAL.copper, shadow: PAL.void });
       if (s.foeBlock > 0) g.text(`Block ${s.foeBlock}`, 584, 45, { color: PAL.ice, align: 'right', shadow: PAL.void });
+      if (rule) g.text(rule, 584, 56, { color: rule === 'Parry ready' || rule === 'Wrath' || st.hero.played >= PAIN_FREE ? PAL.red : PAL.amber, align: 'right', shadow: PAL.void });
       if (st.foe.strength > 0) g.text(`+${st.foe.strength} atk`, 414, 56, { color: PAL.red, shadow: PAL.void });
       g.text(`Weak: ${[...know.weaknesses, ...(know.allWeak ? [] : ['?'])].join(', ')}`, 414, 44, { color: PAL.gold, shadow: PAL.void });
     });
+    const ruleText = foe.parry
+      ? ' It parries the first damage card you play each round: lead with a small one.'
+      : foe.painStone
+        ? ` Its pain-stone: every card after your ${PAIN_FREE === 2 ? 'second' : PAIN_FREE} each round costs you ${foe.painStone} vitality.`
+        : foe.wrath
+          ? st.foe.calmed
+            ? ' He has laid down his sword.'
+            : ` Every crafted card that wounds him gives him +${foe.wrath} attack. His whole origin, sung, makes him lay down the sword.`
+          : '';
     if (pointInRect(input.mouseX, input.mouseY, rect(406, 8, 226, 62)))
       ui.tooltip(
-        `${foe.description} ${knowledgeText(know)} Weakness: +50% damage, resistance: -50%.${know.allWeak && know.allResists ? '' : ' Its origin tells more, and so does striking it with an element.'}`,
+        `${foe.description}${ruleText} ${knowledgeText(know)} Weakness: +50% damage, resistance: -50%.${know.allWeak && know.allResists ? '' : ' Its origin tells more, and so does striking it with an element.'}`,
         'duel:foe',
         0.3,
       );
@@ -445,10 +501,15 @@ export class DuelScene extends Scene {
         if (e.kind === 'drowse') parts.push(`draw ${e.amount} fewer`);
         if (e.kind === 'toll') parts.push('takes your dearest card');
         if (e.kind === 'venom') parts.push(`venom +${e.amount}`);
+        if (e.kind === 'shatter') parts.push('breaks your block');
+        if (e.kind === 'heal') parts.push(`heal ${e.amount}`);
+        if (e.kind === 'taint') parts.push(`taints ${e.count} iron card${e.count > 1 ? 's' : ''}`);
       }
       const next = this.intent.next ? ` Then: ${foe.moves.find((m) => m.id === this.intent.next)?.name}!` : '';
-      const text = st.foe.stunned ? 'Bound: loses its next action' : `Next: ${this.intent.name}: ${parts.join(', ')}.${next}`;
-      const danger = this.intent.effects.some((e) => e.kind === 'attack' || e.kind === 'echo') && !st.foe.stunned;
+      // Märkähattu is blind, and so are you to what he does next.
+      const hidden = intentHidden(st);
+      const text = st.foe.stunned ? 'Bound: loses its next action' : hidden ? 'Next: ? You cannot see what he will do.' : `Next: ${this.intent.name}: ${parts.join(', ')}.${next}`;
+      const danger = !hidden && this.intent.effects.some((e) => e.kind === 'attack' || e.kind === 'echo') && !st.foe.stunned;
       ui.panel(rect(406, 74, 226, 30));
       ui.draw((g) => g.text(text, 414, 79, { color: danger ? PAL.red : PAL.amber, maxWidth: 212, shadow: PAL.void }));
     }
@@ -479,13 +540,15 @@ export class DuelScene extends Scene {
   private updateResult(): void {
     const { ui } = this.engine;
     const won = this.state.outcome === 'won';
-    this.rewardLines ??= this.reward?.(won ? 'won' : 'lost') ?? [];
+    this.rewardLines ??= this.reward?.(won ? 'won' : 'lost', this.state.sung) ?? [];
     const name = this.state.challenger.name;
     const said = CHALLENGER_TALK[this.state.challenger.id];
     // What the challenger says (or does) as the duel ends, then the plain facts, then the campaign's lines.
     const lines: { text: string; color: string }[] = [
-      ...(said ? [{ text: won ? said.beaten : said.victorious, color: PAL.white }] : []),
-      won
+      ...(said ? [{ text: won ? ((this.state.sung || this.state.foe.calmed) && said.sung ? said.sung : said.beaten) : said.victorious, color: PAL.white }] : []),
+      this.state.sung
+        ? { text: `The True Origin is sung, and ${name} listens to the end. The duel ends in song after ${this.state.round} rounds.`, color: PAL.gold }
+        : won
         ? { text: `${name} is driven back into the dark. Hiillos stands with ${this.state.hero.hp} vitality left after ${this.state.round} rounds.`, color: PAL.gold }
         : { text: `Hiillos falls. ${name} goes on into the land, and the village pays for it.`, color: PAL.dim },
       ...this.rewardLines.map((text) => ({ text, color: PAL.white })),
@@ -532,7 +595,7 @@ export class DuelScene extends Scene {
 
     // The challenger (the wolves come as a pack of three).
     const foeDead = st.outcome === 'won' && this.idle;
-    const sp = FOE_SPRITES[st.challenger.id]!;
+    const sp = FOE_SPRITES[this.foeSpriteKey()]!;
     const img = assets.image(sp.image);
     const frame = Math.floor(this.time * sp.fps) % sp.frames;
     const fw = sp.frameW * sp.scale;

@@ -12,13 +12,16 @@ Writes public/assets/generated/:
   swan-face.png   its portrait, framed like the pack's facesets: drawn from scratch
   pike.png        the Pike's Mother, an old pike, 2 frames side view: drawn from scratch
   pike-face.png   its portrait: drawn from scratch
+  kullervo, otso, hornet, markahattu, pohjola-master, kivutar, louhi, louhi-eagle (.png and -face.png)
+                  Act III's challengers and Louhi's two forms, derived from pack characters or drawn from scratch
+  ilmarinen-face.png  Ilmarinen's portrait, derived from the pack's Monk
 and PROVENANCE.md, which says what each file is made from. Everything is deterministic (fixed seeds), so running
 the script again gives identical files. Inputs are read from public/assets/ninja-adventure/ (see import-ninja.py).
 """
 import random
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 REPO = Path(__file__).resolve().parents[2]
 PACK = REPO / 'public' / 'assets' / 'ninja-adventure'
@@ -41,7 +44,8 @@ P = {
 
 
 def rgba(name: str, a: int = 255) -> tuple[int, int, int, int]:
-    h = P[name].lstrip('#')
+    """A colour by its name in P, or a '#rrggbb' straight from the pack's palette."""
+    h = (P[name] if name in P else name).lstrip('#')
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
 
 
@@ -78,6 +82,19 @@ class Canvas:
 
     def paste(self, other: 'Canvas', x: int, y: int) -> None:
         self.im.alpha_composite(other.im, (x, y))
+
+    def paste_image(self, im: Image.Image, x: int, y: int) -> None:
+        """Paste an image, clipped to the canvas (alpha_composite refuses negative offsets)."""
+        layer = Image.new('RGBA', (self.w, self.h), (0, 0, 0, 0))
+        layer.paste(im, (x, y))
+        self.im.alpha_composite(layer)
+
+    def line(self, pts: list[tuple[int, int]], c: str) -> None:
+        """A 1px line through the points, stepping one pixel at a time."""
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            n = max(abs(x1 - x0), abs(y1 - y0), 1)
+            for i in range(n + 1):
+                self.put(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n), c)
 
 
 # ---------------------------------------------------------------- board pieces (transparent, drawn over snow)
@@ -412,6 +429,429 @@ def pike_face() -> Image.Image:
     return c.im
 
 
+# ---------------------------------------------------------------- v0.9: Act III's challengers, Louhi and Ilmarinen
+# Duel sprites face left (towards Hiillos), with their frames side by side. Portraits are 38x38 like the pack's facesets.
+
+CHAR = 'Actor/Character/'
+
+
+def pack(rel: str) -> Image.Image:
+    return Image.open(PACK / rel).convert('RGBA')
+
+
+def remap(im: Image.Image, mapping: dict[str, str], rows: tuple[int, int] | None = None) -> Image.Image:
+    """Swap the pack's colours ('#rrggbb' keys) for others (palette names or '#rrggbb'), optionally only in
+    rows y0..y1-1 (some sheets use one colour for two things, like a straw hat and the face under it)."""
+    table = {tuple(int(k.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)): rgba(v) for k, v in mapping.items()}
+    out = im.copy()
+    px = out.load()
+    y0, y1 = rows if rows else (0, out.height)
+    for y in range(max(0, y0), min(out.height, y1)):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            if a and (r, g, b) in table:
+                px[x, y] = table[(r, g, b)]
+    return out
+
+
+def cell(sheet: Image.Image, col: int, row: int, w: int = 16, h: int = 16) -> Image.Image:
+    return sheet.crop((col * w, row * h, (col + 1) * w, (row + 1) * h))
+
+
+def strip(frames: list[Canvas]) -> Image.Image:
+    """Frames side by side: the layout FOE_SPRITES reads when it has no `col`."""
+    out = Canvas(frames[0].w * len(frames), frames[0].h)
+    for i, f in enumerate(frames):
+        out.paste(f, i * f.w, 0)
+    return out.im
+
+
+def portrait(src: Canvas, box: tuple[int, int, int, int], x: int, y: int, scale: int = 2) -> Image.Image:
+    """Part of a drawn sprite, scaled up on the dark ground the pack's facesets use (like the swan's and the pike's)."""
+    part = src.im.crop(box)
+    part = part.resize((part.width * scale, part.height * scale), Image.NEAREST)
+    c = Canvas(38, 38)
+    c.rect(0, 0, 38, 38, 'outline')
+    c.paste_image(part, x, y)
+    return c.im
+
+
+# Kullervo (runos 31-36): the pack's grim, dark-haired Villager2, his skin lightened to the pack's usual tones, with
+# the pack's plain sword held upright in front of him.
+KULLERVO = {'#d14b34': '#ef914f', '#8f3e56': '#d14b34'}
+
+
+def armed(src: Image.Image, weapon: Image.Image, wy: int, rows: int = 4) -> Image.Image:
+    """A character sheet's left-facing walk (column 2) with a weapon held upright at the waist, 22x24 frames."""
+    frames = []
+    for row in range(rows):
+        c = Canvas(22, 24)
+        c.paste_image(cell(src, 2, row), 5, 8)
+        c.paste_image(weapon, 1, wy)
+        frames.append(c)
+    return strip(frames)
+
+
+def kullervo_sheet() -> Image.Image:
+    return armed(remap(pack(CHAR + 'Villager2/SpriteSheet.png'), KULLERVO), pack('Items/WeaponCharacter/Sword2/Sprite.png'), 10)
+
+
+def kullervo_face() -> Image.Image:
+    return remap(pack(CHAR + 'Villager2/Faceset.png'), KULLERVO)
+
+
+# Märkähattu, the wet-hat (runo 14): the pack's Samurai, whose broad hat hides his eyes. The straw hat becomes soaked
+# grey felt with a wet sheen, the red coat a herdsman's rags, water drips from the brim, and he leans on a herding stick.
+MARKA_HAT = {'#ffcba9': '#8e7c73', '#f2ad7d': '#695953', '#ef914f': '#4e484a', '#d14b34': '#3b3643'}
+MARKA_COAT = {'#e0394c': '#816855', '#8f3e56': '#543c52', '#d14b34': '#695953'}
+WET = '#79b8ce'
+DROP = '#b8dce5'
+
+
+def wet_sheen(c: Canvas, pts: list[tuple[int, int]]) -> None:
+    for x, y in pts:
+        if c.filled(x, y) and c.px[x, y][:3] != rgba('outline')[:3]:
+            c.put(x, y, WET)
+
+
+def markahattu_sheet() -> Image.Image:
+    src = pack(CHAR + 'Samurai/SpriteSheet.png')
+    stick = pack('Items/WeaponCharacter/Stick/Sprite.png')
+    frames = []
+    for row in range(4):
+        f = remap(remap(cell(src, 2, row), MARKA_HAT, (0, 10)), MARKA_COAT, (10, 16))
+        c = Canvas(20, 20)
+        c.paste_image(stick, 2, 4)
+        c.paste_image(f, 4, 1)
+        wet_sheen(c, [(9, 3), (10, 3), (12, 4), (7, 5), (16, 6)])
+        for k, x in enumerate((4, 19, 5, 18)):            # drops falling from the brim
+            y = 11 + (row * 2 + k * 3) % 8
+            c.put(x, y, DROP)
+            c.put(x, y + 1, WET)
+        frames.append(c)
+    return strip(frames)
+
+
+def markahattu_face() -> Image.Image:
+    c = Canvas(38, 38)
+    c.paste_image(remap(remap(pack(CHAR + 'Samurai/Faceset.png'), MARKA_HAT, (0, 16)), MARKA_COAT, (26, 38)), 0, 0)
+    wet_sheen(c, [(15, 7), (16, 7), (17, 8), (20, 6), (12, 11), (24, 12), (8, 14)])
+    for x, y in ((3, 18), (3, 21), (34, 17), (33, 22), (34, 27)):   # drops off the brim
+        c.put(x, y, DROP)
+        c.put(x, y + 1, WET)
+    return c.im
+
+
+# The Master of Pohjola (runo 27): the pack's Sultan, a dark-bearded lord. His tall hat becomes grey fur, his gem
+# copper and his green robe the verdigris of Pohjola, and he holds the pack's broad sword, longer than other men's.
+MASTER_HAT = {'#4e484a': '#8e7c73', '#3b3643': '#695953'}
+MASTER = {'#56864c': '#548789', '#a8a129': '#d78b4a', '#548789': '#2d697b', '#d14b34': '#ef914f', '#8f3e56': '#d14b34'}
+
+
+def fur(im: Image.Image, base: str, flecks: list[tuple[int, int, str]]) -> Image.Image:
+    """Fleck a plain colour with fur: each (x, y, colour) is painted only where the image is `base`."""
+    out = im.copy()
+    px = out.load()
+    for x, y, col in flecks:
+        if px[x, y][:3] == rgba(base)[:3]:
+            px[x, y] = rgba(col)
+    return out
+
+
+def master_sheet() -> Image.Image:
+    src = remap(pack(CHAR + 'Sultan/SpriteSheet.png'), MASTER)
+    src = remap(src, MASTER_HAT, (0, 7))
+    return armed(src, pack('Items/WeaponCharacter/BigSword/Sprite.png'), 8)
+
+
+def master_face() -> Image.Image:
+    face = remap(remap(pack(CHAR + 'Sultan/Faceset.png'), MASTER), MASTER_HAT, (0, 17))
+    r = random.Random(27)
+    return fur(face, '#8e7c73', [(r.randint(4, 34), r.randint(2, 16), r.choice(('#695953', '#b3957f'))) for _ in range(70)])
+
+
+# Kivutar of Kipuvuori (runo 45): the pack's SorcererBlack made pale and ashen, in a dark plum robe, behind a copper
+# cauldron drawn here, its pains steaming up violet.
+KIVUTAR = {'#e0394c': '#abc2bc', '#8f3e56': '#5f7160', '#5f7160': '#543c52', '#4e484a': '#3b3643',
+           '#f2ad7d': '#f2eaf1', '#cf736d': '#d3a2c0'}
+
+
+def cauldron(c: Canvas, x: int, y: int, t: int) -> None:
+    """A copper cauldron on three short legs, its pains steaming up violet (frame t). 14x22, top-left at (x, y)."""
+    pot = Canvas(14, 22)
+    pot.ellipse(7, 15, 6, 4.5, '#a3754e')                # the round copper body
+    pot.ellipse(6, 14, 4, 3, '#f38c4c')
+    pot.rect(4, 13, 2, 1, '#ffad5d')                      # a gleam
+    pot.rect(0, 10, 14, 2, '#965340')                     # the rim
+    pot.rect(1, 10, 12, 1, '#a5608b')                     # the brew
+    for lx in (2, 7, 11):                                 # legs
+        pot.rect(lx, 19, 1, 2, '#965340')
+    pot.outline()
+    for k in range(3):                                    # the steam, rising and drifting
+        sy = 8 - ((t * 2 + k * 3) % 8)
+        sx = 3 + k * 4 + (1 if (t + k) % 2 else 0)
+        pot.rect(sx, sy, 2, 1, '#a5608b')
+        pot.put(sx, sy - 1, '#d3a2c0')
+    c.paste(pot, x, y)
+
+
+def kivutar_sheet() -> Image.Image:
+    src = remap(pack(CHAR + 'SorcererBlack/SpriteSheet.png'), KIVUTAR)
+    frames = []
+    for row in range(4):
+        c = Canvas(28, 22)
+        c.paste_image(cell(src, 2, row), 12, 5)
+        cauldron(c, 0, 0, row)
+        frames.append(c)
+    return strip(frames)
+
+
+def kivutar_face() -> Image.Image:
+    return remap(pack(CHAR + 'SorcererBlack/Faceset.png'), KIVUTAR)
+
+
+# Otso, the bear (runo 46): drawn here, a big brown bear walking on all fours with the shoulder hump that tells a bear
+# at a glance. The pack's own bear is a small round cartoon, so only its portrait is used, browned to match. 44x28.
+BEAR = {'base': '#9c6546', 'shade': '#965340', 'dark': '#543c52', 'light': '#a3754e', 'lighter': '#bd7959', 'muzzle': '#c8966b'}
+
+
+def bear_frame(step: int) -> Canvas:
+    b = BEAR
+    c = Canvas(44, 28)
+    bob = step
+    far = '#7b473c'
+    # The far legs, darker, behind the body.
+    for lx in ((17, 30) if step == 0 else (13, 34)):
+        c.rect(lx, 18, 5, 8, far)
+        c.rect(lx - 1, 25, 6, 2, far)
+    c.ellipse(26, 15, 14, 8, b['base'])                  # the body
+    c.ellipse(35, 14, 6.5, 7.5, b['base'])               # the rump
+    c.ellipse(19, 9.5 + bob * 0.5, 7.5, 5, b['base'])    # the shoulder hump
+    c.ellipse(26, 20, 12, 3, b['shade'])                 # the belly in shadow
+    c.ellipse(22, 8 + bob * 0.5, 7, 2, b['light'])       # light along the back
+    c.ellipse(34, 9, 4, 1.5, b['light'])
+    for x, y in ((14, 12), (17, 14), (22, 13), (28, 11), (31, 15), (36, 12), (25, 17)):   # tufts in the fur
+        c.put(x, y, b['lighter'] if y < 14 else b['shade'])
+        c.put(x + 1, y + 1, b['shade'])
+    # The near legs, thick, with pale claws.
+    for lx in ((13, 33) if step == 0 else (17, 29)):
+        c.rect(lx, 19, 5, 7, b['base'])
+        c.rect(lx + 3, 20, 2, 6, b['shade'])
+        c.rect(lx - 1, 25, 6, 2, b['shade'])
+        for k in range(3):
+            c.put(lx - 1 + k * 2, 27, '#f2eaf1')
+    c.put(42, 11, b['shade'])                            # a stub of a tail
+    hy = 13 + bob                                        # the head, low and forward
+    c.ellipse(9, hy, 6.5, 5, b['base'])
+    c.ellipse(4, hy + 2, 4, 2.6, b['muzzle'])             # the long muzzle
+    c.rect(0, hy + 1, 2, 2, 'outline')                    # the nose
+    c.ellipse(11.5, hy - 5, 2.2, 2.2, b['base'])         # the round ear
+    c.put(11, hy - 5, b['dark'])
+    c.put(7, hy - 1, 'outline')                           # a small dark eye
+    c.put(6, hy - 2, b['dark'])                           # the brow
+    c.put(8, hy - 2, b['dark'])
+    c.rect(3, hy + 4, 4, 1, b['shade'])                   # the jaw line
+    c.outline()
+    return c
+
+
+def bear_sheet() -> Image.Image:
+    return strip([bear_frame(0), bear_frame(1)])
+
+
+def bear_face() -> Image.Image:
+    return remap(pack('Actor/Monster/Bear/Faceset.png'), {'#d14b34': BEAR['base'], '#8f3e56': BEAR['shade'], '#f2ad7d': BEAR['muzzle']})
+
+
+# Hiisi's hornet (runo 9, the Origin of Iron): drawn here, side view facing left. A big wasp: dark red-brown head and
+# thorax, a huge dark eye, a yellow abdomen banded black with the sting at its tip, glassy wings. 34x26.
+def hornet_frame(up: bool) -> Canvas:
+    c = Canvas(34, 26)
+    dy = 0 if up else 1
+    wing = Canvas(34, 26)                                # the wings first, so the body sits over their roots
+    if up:
+        wing.ellipse(19, 5, 8, 3.2, '#b8dce5')
+        wing.ellipse(23, 7, 7, 2.5, '#e3f1f5')
+        wing.line([(14, 9), (20, 4), (26, 4)], WET)
+    else:
+        wing.ellipse(23, 9 + dy, 9, 2.6, '#b8dce5')
+        wing.ellipse(26, 11 + dy, 7, 2, '#e3f1f5')
+        wing.line([(15, 10 + dy), (24, 8 + dy), (31, 9 + dy)], WET)
+    wing.outline()
+    c.paste(wing, 0, 0)
+    for pts in (((12, 17 + dy), (10, 20 + dy), (11, 23 + dy)), ((14, 18 + dy), (14, 21 + dy), (15, 24 + dy)),
+                ((16, 17 + dy), (18, 20 + dy), (20, 22 + dy))):   # three dangling legs
+        c.line(list(pts), '#965340')
+    # The abdomen: long, tapering and tilted down, banded black on yellow, with the sting at its tip.
+    for x in range(16, 34):
+        t = (x + 0.5 - 25) / 9
+        if abs(t) > 1:
+            continue
+        hh = 4.8 * (1 - t * t) ** 0.5 * (1 - 0.35 * max(0.0, t))
+        cy = 15.5 + dy + t * 2
+        for y in range(c.h):
+            if abs(y + 0.5 - cy) <= hh:
+                band = x > 18 and (x - 18) % 5 in (0, 1)
+                c.put(x, y, '#3b3643' if band else ('#ffe18d' if y + 0.5 < cy - 1 else '#f1c471'))
+    c.line([(33, 18 + dy), (34, 19 + dy)], 'outline')
+    c.rect(17, 13 + dy, 2, 2, '#543c52')                 # the narrow waist
+    c.ellipse(13, 13 + dy, 4.5, 4.5, '#965340')          # the thorax
+    c.ellipse(12, 11.5 + dy, 2.5, 2, '#bd7959')
+    c.put(15, 14 + dy, '#f1c471')
+    c.ellipse(6, 13 + dy, 4, 4.5, '#965340')             # the head
+    c.ellipse(6.5, 11.5 + dy, 2.5, 3, '#3b3643')         # the great compound eye
+    c.put(6, 10 + dy, '#e0394c')
+    c.rect(2, 14 + dy, 3, 3, '#f1c471')                  # the yellow face
+    c.put(1, 17 + dy, '#965340')                         # mandibles
+    c.put(2, 18 + dy, '#965340')
+    c.line([(5, 9 + dy), (3, 6 + dy), (1, 5 + dy)], '#3b3643')    # antennae
+    c.line([(7, 9 + dy), (6, 5 + dy), (4, 3 + dy)], '#3b3643')
+    c.outline()
+    return c
+
+
+def hornet_sheet() -> Image.Image:
+    return strip([hornet_frame(True), hornet_frame(False)])
+
+
+def hornet_face() -> Image.Image:
+    """The whole hornet at its own size: a close-up of the head alone doesn't say wasp."""
+    return portrait(hornet_frame(True), (0, 0, 34, 26), 2, 6, 1)
+
+
+# Louhi, the Mistress of Pohjola: the head of the pack's OldWoman (her hair made iron grey) on a tall body drawn here,
+# a long robe of dark furs with a pale fur collar and a copper clasp, leaning on the pack's stick. 18x30.
+LOUHI = {'#d3a2c0': '#abc2bc', '#a5608b': '#5f7160', '#f2eaf1': '#f2eaf1', '#548789': '#4e484a', '#2d697b': '#3b3643'}
+
+
+def louhi_frame(row: int) -> Canvas:
+    head = remap(cell(pack(CHAR + 'OldWoman/SpriteSheet.png'), 2, row), LOUHI).crop((0, 0, 16, 13))
+    c = Canvas(18, 30)
+    sway = row % 2
+    for y in range(12, 29):                              # the long robe, widening to the ground
+        half = 5 + (y - 12) * 3 // 16
+        c.rect(10 - half + (sway if y > 24 else 0), y, half * 2, 1, '#3b3643')
+    for y in range(14, 29):                              # its lit front and a fold
+        c.put(10 - (5 + (y - 12) * 3 // 16) + 1, y, '#4e484a')
+        c.put(11, y, '#543c52')
+    c.rect(3 + sway, 27, 15, 2, '#8e7c73')                # fur at the hem
+    for y in range(20, 27):
+        c.put(7, y, '#543c52')
+    c.ellipse(10, 15, 6.5, 2.5, '#8e7c73')               # a pale fur mantle over the shoulders
+    c.rect(5, 13, 10, 1, '#b3957f')
+    c.rect(2, 16, 5, 2, '#4e484a')                       # the arm reaching to the stick
+    c.paste_image(head, 2, 1)
+    c.put(5, 15, '#ffad5d')                               # the copper clasp
+    c.paste_image(pack('Items/WeaponCharacter/Stick/Sprite.png'), 0, 11)
+    c.rect(1, 17, 2, 2, '#ef914f')                        # her bony hand on the stick
+    c.outline()
+    return c
+
+
+def louhi_sheet() -> Image.Image:
+    return strip([louhi_frame(0), louhi_frame(1)])
+
+
+def louhi_face() -> Image.Image:
+    c = Canvas(38, 38)
+    c.paste_image(remap(pack(CHAR + 'OldWoman/Faceset.png'), LOUHI), 0, 0)
+    for x in (9, 10, 11, 17, 18, 19, 20, 21):            # eyes open: a cold glint in each
+        c.put(x, 18, 'outline')
+    c.put(10, 18, '#f2eaf1')
+    c.put(19, 18, '#f2eaf1')
+    for x, y in ((8, 16), (9, 16), (10, 17), (11, 17), (17, 17), (18, 17), (19, 16), (20, 16), (21, 16)):   # hard brows
+        c.put(x, y, '#5f7160')
+    c.rect(12, 24, 7, 2, 'outline')                       # a grin with gaps in it
+    for x, y in ((13, 24), (16, 24), (18, 25)):
+        c.put(x, y, '#f2eaf1')
+    return c.im
+
+
+# Louhi as the giant eagle (runo 43): drawn here, a sea eagle like those over the Gulf, dark brown with a pale head,
+# a great hooked yellow beak and a white tail, scythe blades for talons. Wings up and down. 64x46.
+def poly(c: Canvas, pts: list[tuple[int, int]], col: str) -> None:
+    ImageDraw.Draw(c.im).polygon(pts, fill=rgba(col))
+
+
+def eagle_frame(up: bool) -> Canvas:
+    c = Canvas(64, 46)
+    if up:                                                # the far wing, behind the body
+        poly(c, [(26, 22), (24, 12), (27, 4), (33, 1), (36, 6), (33, 16)], '#3b3643')
+    else:
+        poly(c, [(28, 30), (24, 38), (22, 45), (28, 44), (34, 36)], '#3b3643')
+    poly(c, [(44, 25), (58, 22), (63, 27), (58, 32), (44, 31)], '#f2eaf1')    # the white tail
+    c.line([(48, 27), (60, 27)], '#abc2bc')
+    c.ellipse(36, 26, 12, 7.5, '#695953')                # the body
+    c.ellipse(34, 30, 9, 3.5, '#4e484a')
+    c.ellipse(24, 21, 6, 5.5, '#816855')                 # the neck
+    for x, y in ((30, 24), (34, 22), (38, 25), (42, 23), (33, 27), (40, 28)):   # feather marks
+        c.put(x, y, '#4e484a')
+        c.put(x + 1, y, '#8e7c73')
+    # The legs, feathered, and the talons: scythe blades, as the song has it.
+    c.rect(26, 31, 5, 5, '#695953')
+    c.rect(33, 31, 4, 5, '#4e484a')
+    c.rect(24, 35, 8, 2, '#f1c471')
+    c.rect(32, 35, 5, 2, '#d78b4a')
+    for bx in (22, 27, 32):
+        c.line([(bx + 2, 37), (bx, 40), (bx - 3, 42), (bx - 6, 42)], '#abc2bc')
+        c.line([(bx + 3, 37), (bx + 1, 40), (bx - 2, 43)], '#f2eaf1')
+    if up:                                               # the near wing, raised
+        poly(c, [(30, 22), (32, 14), (38, 7), (46, 2), (55, 0), (62, 1), (59, 4), (61, 6), (56, 8), (57, 11), (51, 13),
+                 (50, 17), (44, 20), (40, 24)], '#4e484a')
+        poly(c, [(31, 21), (34, 14), (40, 9), (47, 6), (44, 12), (38, 18)], '#695953')
+        c.line([(32, 15), (38, 8), (46, 3), (55, 1)], '#8e7c73')
+    else:                                                # the near wing, swept down
+        poly(c, [(30, 24), (40, 24), (48, 30), (54, 37), (57, 44), (52, 42), (50, 45), (45, 41), (43, 44), (39, 38),
+                 (34, 33)], '#4e484a')
+        poly(c, [(32, 25), (40, 25), (45, 30), (40, 31), (35, 29)], '#695953')
+        c.line([(40, 24), (48, 30), (54, 37), (57, 43)], '#8e7c73')
+    c.ellipse(18, 17, 6, 5, '#eecf9b')                   # the pale head
+    c.ellipse(20, 19, 4, 3, '#c8966b')
+    poly(c, [(13, 15), (8, 15), (5, 17), (5, 21), (7, 20), (9, 19), (13, 19)], '#f1c471')   # the hooked beak
+    c.put(5, 21, '#d78b4a')
+    c.put(5, 20, '#d78b4a')
+    c.line([(8, 18), (12, 18)], '#965340')
+    c.put(15, 15, 'outline')                             # the fierce eye under a dark brow
+    c.put(16, 15, '#ffe18d')
+    c.line([(13, 13), (17, 14)], '#816855')
+    c.outline()
+    return c
+
+
+def eagle_sheet() -> Image.Image:
+    return strip([eagle_frame(True), eagle_frame(False)])
+
+
+def eagle_face() -> Image.Image:
+    return portrait(eagle_frame(True), (3, 9, 22, 27), 0, 1)
+
+
+# Ilmarinen, the eternal smith (a portrait for the story boxes): the pack's bearded Monk, his hood made a leather cap,
+# his robe a leather apron, his hair and beard gone grey, and soot on his face.
+ILMARINEN = {'#56864c': '#a3754e', '#345a52': '#965340', '#3b3643': '#8e7c73', '#4e484a': '#abc2bc'}
+
+
+def ilmarinen_face() -> Image.Image:
+    c = Canvas(38, 38)
+    c.paste_image(remap(pack(CHAR + 'Monk/Faceset.png'), ILMARINEN), 0, 0)
+    for x, y in ((9, 20), (10, 21), (11, 22), (10, 22), (9, 21), (26, 20), (25, 21), (26, 21), (16, 14), (17, 14),
+                 (18, 13), (19, 13), (21, 22), (22, 22), (14, 20)):   # soot
+        c.put(x, y, '#3b3643')
+    return c.im
+
+
+ACT3 = [  # (file stem, sheet, portrait): Act III's challengers and Louhi, for FOE_SPRITES in art.ts
+    ('kullervo', kullervo_sheet, kullervo_face),
+    ('otso', bear_sheet, bear_face),
+    ('hornet', hornet_sheet, hornet_face),
+    ('markahattu', markahattu_sheet, markahattu_face),
+    ('pohjola-master', master_sheet, master_face),
+    ('kivutar', kivutar_sheet, kivutar_face),
+    ('louhi', louhi_sheet, louhi_face),
+    ('louhi-eagle', eagle_sheet, eagle_face),
+]
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     pieces = [('bog-a', bog(1)), ('bog-b', bog(2)), ('field-a', field(3, False)), ('field-b', field(4, True)),
@@ -429,6 +869,10 @@ def main() -> None:
     swan_face().save(OUT / 'swan-face.png')
     pike_sheet().save(OUT / 'pike.png')
     pike_face().save(OUT / 'pike-face.png')
+    for stem, sheet_fn, face_fn in ACT3:
+        sheet_fn().save(OUT / f'{stem}.png')
+        face_fn().save(OUT / f'{stem}-face.png')
+    ilmarinen_face().save(OUT / 'ilmarinen-face.png')
     order = ', '.join(f'{i}: {n}' for i, (n, _) in enumerate(pieces))
     (OUT / 'PROVENANCE.md').write_text(f"""# Generated art
 
@@ -446,6 +890,17 @@ Re-run the script to rebuild these files; it is deterministic.
 | pike.png | The Pike's Mother, 2 frames side view | Drawn from scratch by the script, using colours from the pack's Palette.png |
 | pike-face.png | Pike portrait | Drawn from scratch by the script, framed like the pack's facesets |
 | elder-hut.png | Old Hilja's hut in the village | Derived from `ninja-adventure/Backgrounds/Tilesets/TilesetHouse.png` (CC0): the thatched house's roof joined to its door gable, without the window gable between |
+| kullervo.png, kullervo-face.png | Kullervo, 4 frames facing left, and his portrait | Derived from `ninja-adventure/Actor/Character/Villager2/` (CC0): skin recoloured; `ninja-adventure/Items/WeaponCharacter/Sword2/Sprite.png` (CC0) added in his hand |
+| otso.png | Otso the bear, 2 frames side view | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| otso-face.png | Bear portrait | Derived from `ninja-adventure/Actor/Monster/Bear/Faceset.png` (CC0): recoloured brown |
+| hornet.png, hornet-face.png | Hiisi's hornet, 2 frames side view, and its portrait (the whole hornet) | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| markahattu.png, markahattu-face.png | Märkähattu, 4 frames facing left, and his portrait | Derived from `ninja-adventure/Actor/Character/Samurai/` (CC0): hat and coat recoloured, wet sheen and drips added; `ninja-adventure/Items/WeaponCharacter/Stick/Sprite.png` (CC0) added as his herding stick |
+| pohjola-master.png, pohjola-master-face.png | The Master of Pohjola, 4 frames facing left, and his portrait | Derived from `ninja-adventure/Actor/Character/Sultan/` (CC0): hat recoloured as fur, robe and gem recoloured; `ninja-adventure/Items/WeaponCharacter/BigSword/Sprite.png` (CC0) added in his hand |
+| kivutar.png, kivutar-face.png | Kivutar, 4 frames facing left with her cauldron, and her portrait | Derived from `ninja-adventure/Actor/Character/SorcererBlack/` (CC0): recoloured pale; the copper cauldron and its steam drawn from scratch |
+| louhi.png | Louhi, 2 frames facing left | The head of `ninja-adventure/Actor/Character/OldWoman/SpriteSheet.png` (CC0), recoloured, on a long fur robe drawn from scratch, with `ninja-adventure/Items/WeaponCharacter/Stick/Sprite.png` (CC0) |
+| louhi-face.png | Louhi's portrait | Derived from `ninja-adventure/Actor/Character/OldWoman/Faceset.png` (CC0): recoloured, eyes opened, a gap-toothed grin drawn in |
+| louhi-eagle.png, louhi-eagle-face.png | Louhi as the giant eagle, 2 frames side view, and its portrait | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| ilmarinen-face.png | Ilmarinen's portrait | Derived from `ninja-adventure/Actor/Character/Monk/Faceset.png` (CC0): hood and robe recoloured as leather, hair and beard greyed, soot added |
 """, encoding='utf-8')
     print('Wrote', ', '.join(p.name for p in sorted(OUT.iterdir())))
 

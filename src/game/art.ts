@@ -226,6 +226,15 @@ export const FOE_SPRITES: Record<string, { image: ImageKey; face: ImageKey; fram
   kalma: { image: 'kalma', face: 'kalmaFace', frameW: 16, frameH: 16, frames: 4, fps: 3, scale: 4, flip: false, col: 2 },
   swan: { image: 'swan', face: 'swanFace', frameW: 26, frameH: 22, frames: 2, fps: 2, scale: 4, flip: false },
   tytti: { image: 'tytti', face: 'tyttiFace', frameW: 16, frameH: 16, frames: 4, fps: 3, scale: 4, flip: false, col: 2 },
+  // Act III and the finale (v0.9): all made by tools/art/generate.py, facing left, frames along the row.
+  kullervo: { image: 'kullervo', face: 'kullervoFace', frameW: 22, frameH: 24, frames: 4, fps: 3, scale: 4, flip: false },
+  otso: { image: 'otso', face: 'otsoFace', frameW: 44, frameH: 28, frames: 2, fps: 2, scale: 4, flip: false },
+  hornet: { image: 'hornet', face: 'hornetFace', frameW: 34, frameH: 26, frames: 2, fps: 8, scale: 4, flip: false },
+  markahattu: { image: 'markahattu', face: 'markahattuFace', frameW: 20, frameH: 20, frames: 4, fps: 3, scale: 4, flip: false },
+  'pohjola-master': { image: 'pohjolaMaster', face: 'pohjolaMasterFace', frameW: 22, frameH: 24, frames: 4, fps: 3, scale: 4, flip: false },
+  kivutar: { image: 'kivutar', face: 'kivutarFace', frameW: 28, frameH: 22, frames: 4, fps: 3, scale: 4, flip: false },
+  louhi: { image: 'louhi', face: 'louhiFace', frameW: 18, frameH: 30, frames: 2, fps: 2, scale: 4, flip: false },
+  'louhi-eagle': { image: 'louhiEagle', face: 'louhiEagleFace', frameW: 64, frameH: 46, frames: 2, fps: 3, scale: 3, flip: false },
 };
 
 // ---------------------------------------------------------------- icons

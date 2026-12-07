@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { OLD_WORDS, STARTING_DECK } from '../src/game/data/cards';
-import { canForgeStaff, forgeStaff, moonSetup, newCampaign } from '../src/game/systems/campaign';
+import { LEGENDARY_WORDS, OLD_WORDS, STARTING_DECK } from '../src/game/data/cards';
+import { canForgeStaff, forgeStaff, moonSetup, newCampaign, QUESTS, shardsFound } from '../src/game/systems/campaign';
 import {
   actions,
   atHome,
@@ -22,10 +22,14 @@ import {
   startAction,
   startPrologue,
   stockTotal,
+  emptyStock,
+  QUEST_COSTS,
+  type Journey,
+  type MoonSetup,
 } from '../src/game/systems/journey';
-import { CAIRNS, NODES, Terrain } from '../src/game/world/mapgen';
+import { CAIRNS, CARVING_CHANCE, MAP_SIZE, NODES, Terrain, type Site } from '../src/game/world/mapgen';
 import { standOn, standOnNode } from './helpers';
-import { CHALLENGER_ORIGINS } from '../src/game/data/story';
+import { CHALLENGER_ORIGINS, EAST_FINDS, FINDS } from '../src/game/data/story';
 
 describe('journey', () => {
   it('starts at home, warm, with the cairns marked and threats out on the land', () => {
@@ -268,5 +272,127 @@ describe('journey', () => {
     // Once woken, he sleeps on: no barrow in later moons, and none in Act I.
     expect(newJourney(c.seed, undefined, moonSetup(c)).journey.map.sites.some((s) => s.kind === 'barrow')).toBe(false);
     expect(newJourney('act1', undefined, moonSetup(newCampaign('act1'))).journey.map.sites.some((s) => s.kind === 'barrow')).toBe(false);
+  });
+});
+
+/** A moon's setup, standing alone (no campaign). */
+const setupAt = (moon: number, more: Partial<MoonSetup> = {}): MoonSetup => ({ moon, home: emptyStock(), words: [], packBonus: 0, skis: false, lookout: 0, origin: [], quests: [], ...more });
+
+/** Stand on the first site of a kind and search it. */
+function searchSite(j: Journey, kind: Site['kind']): { site: Site; msgs: ReturnType<typeof doAction> } {
+  const site = j.map.sites.find((s) => s.kind === kind)!;
+  j.pos = { ...site.pos };
+  j.at = { x: site.pos.x + 0.5, y: site.pos.y + 0.5 };
+  return { site, msgs: doAction(j, 'search') };
+}
+
+describe('the lands and Act III', () => {
+  it('the fells hold a shard, the forge and the stone; the old forge only on moons 8 and 9', () => {
+    const kinds = (moon: number, more: Partial<MoonSetup> = {}) => newJourney('fells', undefined, setupAt(moon, more)).journey.map.sites.map((s) => s.kind);
+    expect(kinds(7)).toEqual(expect.arrayContaining(['shard', 'forge', 'ukko']));
+    expect(kinds(7)).not.toContain('oldforge');
+    expect(kinds(8)).toContain('oldforge');
+    expect(kinds(9, { quests: [QUESTS.oldForge] })).not.toContain('oldforge');
+    expect(kinds(8, { words: ['Copper', 'Storm'] })).not.toContain('forge');
+    expect(kinds(8, { words: ['Copper', 'Storm'] })).not.toContain('ukko');
+    expect(kinds(9, { quests: [QUESTS.shard(1), QUESTS.shard(2), QUESTS.shard(3)] })).not.toContain('shard');
+    for (const k of ['shard', 'forge', 'ukko', 'oldforge', 'carving']) expect(kinds(4)).not.toContain(k);
+  });
+
+  it('a shard of the Sampo is found each moon of Act III, in order', () => {
+    const quests: string[] = [];
+    const { journey: a } = newJourney('shard', undefined, setupAt(7, { quests }));
+    const { msgs } = searchSite(a, 'shard');
+    expect(quests).toEqual([QUESTS.shard(1)]);
+    expect(msgs[0]!.tone).toBe('story');
+    const { journey: b } = newJourney('shard', undefined, setupAt(8, { quests }));
+    searchSite(b, 'shard');
+    expect(shardsFound(quests)).toBe(2);
+  });
+
+  it("Ilmarinen's forge: found first, then 4 copper ore in the pack teach the word Copper", () => {
+    const quests: string[] = [];
+    const words: string[] = [];
+    const { journey: j } = newJourney('forge', undefined, setupAt(7, { quests, words }));
+    j.pack.copper = 2;
+    const first = searchSite(j, 'forge');
+    expect(quests).toContain(QUESTS.ilmarinenFound);
+    expect(first.site.searched).toBe(false); // come back with the ore
+    expect(words).not.toContain('Copper');
+    j.pack.copper = 5;
+    expect(actions(j).find((a) => a.id === 'search')!.tip).toContain('Give Ilmarinen');
+    searchSite(j, 'forge');
+    expect(words).toContain('Copper');
+    expect(j.pack.copper).toBe(5 - QUEST_COSTS.forgeCopper);
+  });
+
+  it("Ukko's offering stone takes 1 honey for the word Storm", () => {
+    const { journey: j } = newJourney('ukko', undefined, setupAt(7));
+    expect(searchSite(j, 'ukko').site.searched).toBe(false);
+    expect(j.words).not.toContain('Storm');
+    j.pack.honey = 2;
+    searchSite(j, 'ukko');
+    expect(j.words).toContain('Storm');
+    expect(j.pack.honey).toBe(1);
+  });
+
+  it('the old forge gives the third fragment of the Long Night', () => {
+    const quests: string[] = [];
+    const { journey: j } = newJourney('oldforge', undefined, setupAt(8, { quests }));
+    searchSite(j, 'oldforge');
+    expect(quests).toContain(QUESTS.oldForge);
+  });
+
+  it('a rock carving now and then, on the fells: a legendary word, never found before if there is one', () => {
+    const found = Array.from({ length: 30 }, (_, i) => newJourney(`carve${i}`, undefined, setupAt(7)).journey.map.sites.some((s) => s.kind === 'carving')).filter(Boolean).length;
+    expect(found).toBeGreaterThan(30 * CARVING_CHANCE * 0.4);
+    expect(found).toBeLessThan(30 * CARVING_CHANCE * 1.8);
+    const seed = Array.from({ length: 30 }, (_, i) => `carve${i}`).find((s) => newJourney(s, undefined, setupAt(7)).journey.map.sites.some((x) => x.kind === 'carving'))!;
+    // Every legendary word but one was found in earlier runs: that one comes first.
+    const fresh = LEGENDARY_WORDS[2]!;
+    const { journey: j } = newJourney(seed, undefined, setupAt(7, { legendsFound: LEGENDARY_WORDS.filter((w) => w !== fresh) }));
+    const { msgs } = searchSite(j, 'carving');
+    expect(j.words).toContain(fresh);
+    expect(msgs[0]!.tone).toBe('story');
+    // With every legendary word known, it holds old songs for Hiillos.
+    const { journey: k } = newJourney(seed, undefined, setupAt(7, { words: [...LEGENDARY_WORDS.slice(0, 4)] }));
+    k.words.push(LEGENDARY_WORDS[4]!);
+    searchSite(k, 'carving');
+    expect(k.songs).toBeGreaterThan(0);
+  });
+
+  it('copper ore is gathered on the fells, and there is no bog iron there', () => {
+    const { journey: j } = newJourney('copper', undefined, setupAt(7));
+    expect(standOnNode(j, Terrain.Hill)).toBe(true);
+    expect(actions(j).find((a) => a.id === 'gather')!.label).toBe('Gather copper');
+    expect(j.map.terrain.cells).not.toContain(Terrain.Bog);
+  });
+
+  it("the elder's note fits the land; the dark starts over in each act's land", () => {
+    const note = (moon: number, more: Partial<MoonSetup> = {}) => newJourney('note', undefined, setupAt(moon, more)).messages[0]!.note!;
+    expect(note(7)).toContain('Ilmarinen');
+    expect(note(7)).toContain('Ukko');
+    expect(note(7)).not.toContain('dark has drawn back');
+    expect(note(4)).toContain('fords');
+    expect(note(2, { wins: 1, last: 'won' })).toContain('dark has drawn back');
+    // The first moon of an act opens as narrow as Act I's first.
+    const open = (moon: number, wins: number) => newJourney('dark', undefined, setupAt(moon, { wins })).journey.map.terrain.get(MAP_SIZE.open + 1, 3);
+    expect(open(4, 3)).toBe(Terrain.Darkness);
+    expect(open(5, 4)).not.toBe(Terrain.Darkness);
+    expect(newJourney('dark', undefined, setupAt(5, { wins: 4, actWins: 0 })).journey.map.terrain.get(MAP_SIZE.open + 1, 3)).toBe(Terrain.Darkness);
+  });
+
+  it("home is a camp after Act I, and the river's finds tell of Tuonela", () => {
+    const { journey: j } = newJourney('camp', undefined, setupAt(4));
+    j.pack.wood = 1;
+    expect(collapse(j).map((m) => m.text).join(' ')).toContain('the camp');
+    const sites = j.map.sites.filter((s) => s.kind === 'find');
+    const texts = sites.flatMap((f) => {
+      j.pos = { ...f.pos };
+      j.pack = emptyStock();
+      return doAction(j, 'search').map((m) => m.text);
+    });
+    expect(texts.some((t) => EAST_FINDS.some((f) => t.startsWith(f.text)))).toBe(true);
+    expect(texts.some((t) => FINDS.some((f) => t.startsWith(f.text)))).toBe(false);
   });
 });

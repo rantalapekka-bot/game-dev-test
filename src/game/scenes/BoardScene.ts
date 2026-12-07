@@ -6,14 +6,15 @@ import type { GridPos } from '../../engine/grid';
 import { LightLayer, type Light } from '../../engine/light';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
-import { bakeBoard, CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawSite, drawVillageBuildings, type IconKey } from '../art';
-import { CARDS, resourcesShown, VERSES, versesFromWords } from '../data/cards';
+import { CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawVillageBuildings, type IconKey } from '../art';
+import { bakeLand, drawBear, drawEaglePath, drawEagleShadow, drawLandSite, drawNakki, drawRipples } from '../landArt';
+import { CARDS, LEGENDARY_WORDS, resourcesShown, VERSES, versesFromWords } from '../data/cards';
 import { PROLOGUE_END, SPEAKERS } from '../data/story';
 import { boardTrack, startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
-import { canWave, THREATS, tick, waveTorch, type ExploreEvent } from '../systems/explore';
+import { canOffer, canWave, offer, offerTarget, THREATS, tick, waveTorch, type ExploreEvent, type ThreatKind } from '../systems/explore';
 import {
   actions,
   bonfireSpot,
@@ -41,13 +42,13 @@ import {
   type Tone,
 } from '../systems/journey';
 import { actOf, challengerOf, firstTime, learnSongs, moonSetup, type Campaign } from '../systems/campaign';
-import { CAIRNS, Terrain, TERRAIN_INFO } from '../world/mapgen';
+import { CAIRNS, homeName, MARKED_SITES, Terrain, terrainName } from '../world/mapgen';
 import { TitleScene } from './TitleScene';
 import { saveCampaign } from '../save';
 import { RESOURCE_TIPS, updatePlans } from './plans';
 import { drawStory, storyLayout } from './storyBox';
 import { SETTINGS_PANEL, updateSettingsPanel } from './settingsPanel';
-import { lore, recordLore, recordTale } from '../lore';
+import { lore, recordLegend, recordLore, recordTale } from '../lore';
 import { foeKnowledge, knowledgeText } from '../systems/duel';
 import { LoreScene } from './LoreScene';
 import { VillageScene } from './VillageScene';
@@ -136,7 +137,7 @@ export class BoardScene extends Scene {
     // Autosave as the moon begins: Continue on the title replays this moon from its start.
     if (!this.prologue) saveCampaign(c);
     // The prologue stands apart from the campaign: its wood goes to the bonfire, not the storehouse.
-    const { journey, messages } = this.prologue ? newJourney(this.seed, challengerOf(c).id) : newJourney(this.seed, challengerOf(c).id, moonSetup(c));
+    const { journey, messages } = this.prologue ? newJourney(this.seed, challengerOf(c).id) : newJourney(this.seed, challengerOf(c).id, moonSetup(c, lore.legends));
     this.j = journey;
     if (!this.prologue) {
       recordLore({ challenger: journey.challenger.id, fragments: 0, embers: journey.origin });
@@ -145,7 +146,7 @@ export class BoardScene extends Scene {
     this.versesKnown = versesFromWords(journey.words).length;
     const m = journey.map;
     this.cam = new Camera(MAP_W, MAP_H, m.width * CELL, m.height * CELL);
-    this.board = bakeBoard(m, this.engine.assets);
+    this.board = bakeLand(m, this.engine.assets);
     this.light = new LightLayer(this.engine.width, this.engine.height);
     this.sfx = new Sfx(this.engine.audio, this.engine.assets);
     this.cam.centerOn(journey.at.x * CELL, journey.at.y * CELL);
@@ -158,6 +159,7 @@ export class BoardScene extends Scene {
     playLog.event('journey.start', {
       seed: this.seed,
       moon: journey.moon,
+      land: m.land,
       challenger: journey.challenger.id,
       buildings: { ...c.buildings },
       hiillos: { xp: c.hiillos.xp, talents: [...c.hiillos.talents] },
@@ -166,6 +168,12 @@ export class BoardScene extends Scene {
       fires: sites('fire'),
       saunas: sites('sauna'),
       embers: sites('ember'),
+      // Act III's sites (the fells only).
+      shard: sites('shard'),
+      forge: sites('forge'),
+      ukko: sites('ukko'),
+      oldforge: sites('oldforge'),
+      carving: sites('carving'),
       finds: sites('find'),
       origin: [...c.origin],
       threats: journey.threats.map((t) => ({ kind: t.kind, home: [Math.floor(t.home.x), Math.floor(t.home.y)] })),
@@ -186,7 +194,7 @@ export class BoardScene extends Scene {
             tone: 'story',
           },
         ]);
-      this.showBanner(journey.moon === 1 ? `Day 1 of ${JOURNEY.days}` : journey.moon === 4 ? "Act II: Words of the Deep" : `Moon ${journey.moon}`);
+      this.showBanner(journey.moon === 1 ? `Day 1 of ${JOURNEY.days}` : journey.moon === 4 ? 'Act II: Words of the Deep' : journey.moon === 7 ? 'Act III: The Fells of Pohjola' : `Moon ${journey.moon}`);
     }
     this.engine.music.play(this.prologue ? 'mystical' : boardTrack(this.j.moon), 2);
     this.wind = startWind(this.engine.audio);
@@ -303,6 +311,7 @@ export class BoardScene extends Scene {
     }
     if (input.pressed('rest') && nightOptions(j).some((o) => o.enabled)) this.sleep(this.firstNight());
     if (input.pressed('wave')) this.wave();
+    if (input.pressed('offer')) this.offerGift();
     this.waveFx = Math.max(0, this.waveFx - dt);
 
     // Move and step the world.
@@ -391,9 +400,29 @@ export class BoardScene extends Scene {
       if (e.type !== 'wave') continue;
       this.waveFx = 0.4;
       this.sfx.camp();
-      if (e.scared) this.say([{ text: e.scared > 1 ? 'The wolves flee from the flame.' : 'The wolf flees from the flame.', tone: 'good' }]);
-      if (e.doused) this.say([{ text: 'The flame outshines the wisp, and it goes out.', tone: 'good' }]);
-      playLog.event('wave', { scared: e.scared, doused: e.doused, ...journeySnap(this.j) });
+      if (e.scared) this.say([{ text: e.scared > 1 ? 'The beasts flee from the flame.' : 'The beast flees from the flame.', tone: 'good' }]);
+      // Beasts fear fire; spirits each want something else (the human's rule, 2026-12-07): say it the first time.
+      if (e.ignored && !e.scared) {
+        if (firstTime(this.campaign, 'torch-spirit'))
+          this.say([{ text: 'The flame means nothing to a spirit. Beasts fear fire; spirits each want something else. A wisp loses you if you stand still, the näkki wants iron, and the eagle cannot see you under the trees.', tone: 'story', title: 'Beasts and spirits' }]);
+        else this.say([{ text: 'The flame means nothing to a spirit.', tone: 'bad' }]);
+      }
+      playLog.event('wave', { scared: e.scared, ignored: e.ignored, ...journeySnap(this.j) });
+    }
+  }
+
+  /** Offer (Q): give the nearest threat what it wants from the pack. */
+  private offerGift(): void {
+    for (const e of offer(this.j)) {
+      if (e.type !== 'offer') continue;
+      this.sfx.gather();
+      const said: Record<string, string> = {
+        wolf: 'You throw the wolf your food. It snatches it up and slinks off, and does not come back today.',
+        nakki: 'You drop the iron through a crack in the ice. The water goes still, and the näkki sinks. Its lake will be generous today.',
+        bear: "You leave honey for the honey-paw, and greet him by his good names. Otso sniffs, eats, and lies down again. Otso's blessing: the eagle will not take from you today.",
+      };
+      this.say([{ text: said[e.kind] ?? `You give the ${e.item}.`, tone: 'good' }]);
+      playLog.event('offer', { kind: e.kind, item: e.item, ...journeySnap(this.j) });
     }
   }
 
@@ -435,12 +464,14 @@ export class BoardScene extends Scene {
           break;
         case 'tile':
           this.tilesWalked++;
-          playLog.event('tile', { pos: [e.pos.x, e.pos.y], terrain: TERRAIN_INFO[terrainAt(j, e.pos)].name, warmth: Math.round(j.warmth), how: this.how });
+          playLog.event('tile', { pos: [e.pos.x, e.pos.y], terrain: terrainName(j.map.land, terrainAt(j, e.pos)), warmth: Math.round(j.warmth), how: this.how });
           break;
         case 'actionDone':
           // The lore book keeps what was found across campaigns (the human's idea while planning v0.8).
           if (!this.prologue && recordLore({ challenger: j.challenger.id, fragments: j.fragments, embers: j.origin }))
             this.messages.push({ text: 'Written in the lore book (on the title screen, or Esc).', tone: 'info', age: 0 });
+          // A legendary word from a rock carving: its legend goes into the lore book.
+          if (!this.prologue) for (const w of LEGENDARY_WORDS) if (j.words.includes(w) && recordLegend(w)) playLog.event('legend', { word: w });
           this.say(e.msgs);
           if (versesFromWords(j.words).length > this.versesKnown && firstTime(this.campaign, 'verse'))
             this.say([
@@ -479,8 +510,51 @@ export class BoardScene extends Scene {
           this.sfx.verse();
           this.say([{ text: `The wisp's light goes out in your hands, and its cold goes into you (-${THREATS.wisp.touch} warmth).`, tone: 'bad' }]);
           // Teach the counter at the moment it's needed (the v0.7 playtest: "wisps can't really be dodged").
-          if (firstTime(this.campaign, 'wisp')) this.say([{ text: 'Wisps are hard to outwalk in a bog. Wave your torch (F) as one comes near: the flame outshines it, and it goes out.', tone: 'story' }]);
+          if (firstTime(this.campaign, 'wisp')) this.say([{ text: 'A wisp lures those who walk. Stand still (working counts) and it loses you. The torch means nothing to a spirit.', tone: 'story' }]);
           playLog.event('wisp', journeySnap(j));
+          break;
+        case 'wispLost':
+          this.say([{ text: 'You stand still, and the wisp loses you. It drifts back over the bog.', tone: 'good' }]);
+          playLog.event('wispLost', journeySnap(j));
+          break;
+        case 'ripple':
+          this.sfx.verse();
+          if (firstTime(this.campaign, 'nakki'))
+            this.say([{ text: 'Something moves under the ice. Ripples mark where the näkki will rise: step back from the shore before it grabs. The old folk gave the water iron (Q).', tone: 'story', title: 'The näkki' }]);
+          else this.say([{ text: 'The ice ripples by the shore. Step back!', tone: 'bad' }]);
+          playLog.event('ripple', { at: [e.pos.x, e.pos.y], ...journeySnap(j) });
+          break;
+        case 'grab':
+          this.hurt = 0.5;
+          this.sfx.hit();
+          this.say([{ text: `The näkki's cold hand grabs you from the water (-${THREATS.nakki.grab} warmth${e.food ? ', and it takes back a fish' : ''}).`, tone: 'bad' }]);
+          playLog.event('grab', { food: e.food, ...journeySnap(j) });
+          break;
+        case 'eagle':
+          this.sfx.howl(0.25);
+          if (firstTime(this.campaign, 'eagle'))
+            this.say([{ text: "A shadow crosses the snow. Louhi's eagle takes from those out on the open fell: get under the trees, or out of its path (the marks ahead of it).", tone: 'story', title: "The eagle's shadow" }]);
+          else this.say([{ text: "The eagle's shadow sweeps over the fell.", tone: 'bad' }]);
+          playLog.event('eagle', journeySnap(j));
+          break;
+        case 'snatch':
+          this.hurt = 0.5;
+          this.sfx.hit();
+          this.say([{ text: e.item ? `The shadow falls on you, and talons tear at your pack: 1 ${e.item} is gone.` : `The shadow falls on you, and its wind cuts to the bone (-${e.warmth} warmth).`, tone: 'bad' }]);
+          playLog.event('snatch', { item: e.item, warmth: e.warmth, ...journeySnap(j) });
+          break;
+        case 'bearWake':
+          this.sfx.howl(0.4);
+          if (firstTime(this.campaign, 'bear'))
+            this.say([{ text: 'You woke the bear. Otso is a beast, and fears fire (F). But the old folk greeted the honey-paw with honey, not flame (Q), and he smells it in your pack from further away.', tone: 'story', title: 'Otso' }]);
+          else this.say([{ text: 'The bear wakes and rears up!', tone: 'bad' }]);
+          playLog.event('bearWake', journeySnap(j));
+          break;
+        case 'maul':
+          this.hurt = 0.6;
+          this.sfx.hit(true);
+          this.say([{ text: `The bear's paw throws you out of the scrub (-${THREATS.bear.maul} warmth).`, tone: 'bad' }]);
+          playLog.event('maul', journeySnap(j));
           break;
         case 'warming':
           warming = e.source;
@@ -548,15 +622,24 @@ export class BoardScene extends Scene {
   private describeTile(p: GridPos): string {
     const j = this.j;
     if (!j.fog.isKnown(p.x, p.y)) {
-      const mark = landmarks(j).some((l) => l.x === p.x && l.y === p.y);
-      return mark ? 'A cairn the omen showed you. The origin lies here.' : 'Unknown. The dark hides it.';
+      const marked = j.map.sites.find((s) => s.pos.x === p.x && s.pos.y === p.y && landmarks(j).some((l) => l.x === p.x && l.y === p.y));
+      const told: Partial<Record<string, string>> = {
+        cairn: 'A cairn the omen showed you. The origin lies here.',
+        barrow: "Vipunen's barrow lies here, under the dark.",
+        shard: 'A shard of the Sampo glints here, under the dark.',
+        forge: "Ilmarinen's forge smokes here, under the dark.",
+        ukko: "Ukko's offering stone stands here, under the dark.",
+        oldforge: 'The old forge where the Sampo was made lies here.',
+      };
+      return (marked && told[marked.kind]) || 'Unknown. The dark hides it.';
     }
     const t = terrainAt(j, p);
-    const parts = [`${TERRAIN_INFO[t].name}.`];
+    const parts = [`${terrainName(j.map.land, t)}.`];
     if (!passable(j, p.x, p.y)) parts.push("Can't be crossed.");
     else if (t === Terrain.Forest) parts.push('Slow going, but the trees break the wind.');
     else if (t === Terrain.Bog) parts.push('Slow and wet: the cold bites harder.');
     else if (t === Terrain.Hill) parts.push('Slow, and windy: the cold bites harder.');
+    if (j.map.land === 'fells' && (t === Terrain.Snow || t === Terrain.Hill)) parts.push("Open ground: the eagle's shadow can find you here.");
     const res = tileResource(j, p);
     if (res) parts.push(`Gather ${res.amount} ${res.resource}.`);
     if (canFish(j, p)) parts.push('Beside a lake: you can fish.');
@@ -571,10 +654,15 @@ export class BoardScene extends Scene {
         find: 'Something lies in the snow here.',
         ember: 'An ember glowing in the snow, where no fire ever burned.',
         barrow: "Antero Vipunen's barrow: a hill with trees on it, and a mouth. He knows the oldest words.",
+        shard: 'A shard of the Sampo, the bright mill, frozen into the snow.',
+        forge: "Ilmarinen's forge: the smith is making a chain for Louhi, and needs copper ore.",
+        ukko: "Ukko's offering stone: the thunder god takes honey.",
+        oldforge: 'The old forge where the Sampo was made, cold for a lifetime.',
+        carving: 'An ancient rock carving, older than the runestones.',
       }[site.kind];
       parts.push(site.searched ? `${what} (searched)` : what);
     }
-    if (t === Terrain.Village) parts.push('Home: warm. Rest here to unload your pack safely (that ends the day).');
+    if (t === Terrain.Village) parts.push(`Home${j.map.land === 'forest' ? '' : `, ${homeName(j.map.land)}`}: warm. Rest here to unload your pack safely (that ends the day).`);
     return parts.join(' ');
   }
 
@@ -639,9 +727,11 @@ export class BoardScene extends Scene {
     };
 
     // Where you stand and what you can do here.
-    const here = TERRAIN_INFO[terrainAt(j, j.pos)].name;
+    const here = terrainName(j.map.land, terrainAt(j, j.pos));
     const site = siteAt(j, j.pos);
-    const siteName = site && ({ find: 'something in the snow', ember: 'an ember' } as Partial<Record<string, string>>)[site.kind];
+    const siteName =
+      site &&
+      ({ find: 'something in the snow', ember: 'an ember', shard: 'a bright shard', forge: "Ilmarinen's forge", ukko: "Ukko's stone", oldforge: 'the old forge', carving: 'a carving' } as Partial<Record<string, string>>)[site.kind];
     label(site ? `${here}, ${siteName ?? site.kind}${site.searched ? ' (searched)' : ''}` : here, PAL.white);
     y += 2;
     const acts = actions(j);
@@ -661,8 +751,16 @@ export class BoardScene extends Scene {
 
     // The torch.
     const cd = j.torchCooldown;
-    if (ui.button('wave', rect(x + 8, y + 2, SIDE_W - 16, 18), cd > 0 ? `Wave torch (${cd.toFixed(1)}s)` : 'Wave torch [F]', { disabled: !canWave(this.j), tooltip: `Drive off wolves and put out wisps within ${JOURNEY.torchReach} tiles, until morning. Costs ${JOURNEY.torchCost} warmth (not your last), and stops what you're doing.` }))
+    const half = Math.floor((SIDE_W - 20) / 2);
+    if (ui.button('wave', rect(x + 8, y + 2, half, 18), cd > 0 ? `Torch (${cd.toFixed(1)}s)` : 'Torch [F]', { disabled: !canWave(this.j), tooltip: `Wave the torch: beasts (wolves, the bear) within ${JOURNEY.torchReach} tiles flee until morning. Spirits ignore the flame. Costs ${JOURNEY.torchCost} warmth (not your last), and stops what you're doing.` }))
       this.wave();
+    // Offer (Q): what the nearest threat wants (the human's rule: spirits each want something else).
+    const o = offerTarget(j);
+    const NAMES: Record<ThreatKind, string> = { wolf: 'The wolf', wisp: 'The wisp', nakki: 'The näkki', eagle: 'The eagle', bear: 'The bear' };
+    const offerTip = o
+      ? `${NAMES[o.threat.kind]} wants ${o.item}.${o.has ? ` Give it 1 ${o.item} from your pack.` : ` You carry no ${o.item}.`}`
+      : 'Give the nearest threat what it wants, from your pack: food to a wolf, iron to the näkki, honey to the bear. Nothing near wants anything.';
+    if (ui.button('offer', rect(x + 12 + half, y + 2, half, 18), 'Offer [Q]', { disabled: !canOffer(j), tooltip: offerTip })) this.offerGift();
     y += 23;
 
     // Ending the day.
@@ -794,8 +892,9 @@ export class BoardScene extends Scene {
     const sw = Math.min(MAP_W + CELL, this.board.width - sx);
     const sh = Math.min(MAP_H + CELL, this.board.height - sy);
     if (sw > 0 && sh > 0) g.image(this.board, sx, sy, sw, sh, sx, sy);
-    drawVillageBuildings(g, this.campaign.buildings, m.village.x * CELL, m.village.y * CELL, this.time);
-    for (const s of m.sites) if (j.fog.isKnown(s.pos.x, s.pos.y)) drawSite(g, assets, s.kind, s.pos.x * CELL, s.pos.y * CELL, s.searched, this.time);
+    // Väinölä's buildings stand only in Act I; later acts' home is a camp (its kota is baked with the land).
+    if (m.land === 'forest') drawVillageBuildings(g, this.campaign.buildings, m.village.x * CELL, m.village.y * CELL, this.time);
+    for (const s of m.sites) if (j.fog.isKnown(s.pos.x, s.pos.y)) drawLandSite(g, assets, s.kind, s.pos.x * CELL, s.pos.y * CELL, s.searched, this.time);
     const fire = bonfireSpot(j);
     drawBonfire(g, Math.round(fire.x * CELL), Math.round(fire.y * CELL + 6), this.time, j.bonfireLit);
 
@@ -820,6 +919,18 @@ export class BoardScene extends Scene {
       g.fillRect(p.x * CELL + 15, p.y * CELL + 15, 2, 2, PAL.fire);
     }
     if (this.hover && j.fog.isKnown(this.hover.x, this.hover.y)) g.strokeRect(this.hover.x * CELL, this.hover.y * CELL, CELL, CELL, passable(j, this.hover.x, this.hover.y) ? PAL.white : PAL.dim);
+
+    // The näkki under the ice, its ripples before a grab, and Otso (only when in sight).
+    const seen = (x: number, y: number) => j.fog.get(Math.floor(x), Math.floor(y)) === FogState.Visible;
+    for (const t of j.threats) {
+      if (t.kind === 'nakki' && t.state === 'rise') {
+        const rx = Math.floor(t.tx);
+        const ry = Math.floor(t.ty);
+        const shores = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: rx + dx!, y: ry + dy! })).filter((p) => passable(j, p.x, p.y));
+        drawRipples(g, rx, ry, shores, t.timer, THREATS.nakki.rise, this.time);
+      } else if (t.kind === 'nakki' && t.state === 'roam' && seen(t.x, t.y)) drawNakki(g, Math.round(t.x * CELL), Math.round(t.y * CELL), this.time);
+      else if (t.kind === 'bear' && seen(t.x, t.y)) drawBear(g, assets, t, Math.round(t.x * CELL), Math.round(t.y * CELL + 8), t.state === 'chase' ? j.at.x < t.x : t.home.x <= t.x, this.time);
+    }
 
     // Wolves (only when in sight).
     const wolfImg = assets.image('wolves');
@@ -903,11 +1014,12 @@ export class BoardScene extends Scene {
       g.fillRect(tx - 2, ty - 1, 5, 2, PAL.amber);
       g.fillRect(tx - 1, ty + 1, 3, 2, PAL.amber);
     }
+    const MARK: Partial<Record<string, string>> = { barrow: PAL.copper, forge: PAL.copper, ukko: PAL.ice, shard: PAL.white, oldforge: PAL.copper };
     for (const s of m.sites) {
-      if (this.prologue || (s.kind !== 'cairn' && s.kind !== 'barrow') || s.searched) continue;
+      if (this.prologue || !MARKED_SITES.includes(s.kind) || s.searched) continue;
       const cx = s.pos.x * CELL + 15;
       const cy = s.pos.y * CELL + 8 + Math.round(Math.sin(this.time * 3) * 2);
-      const c = s.kind === 'barrow' ? PAL.copper : PAL.gold;
+      const c = MARK[s.kind] ?? PAL.gold;
       g.fillRect(cx - 1, cy - 5, 3, 11, c);
       g.fillRect(cx - 5, cy - 1, 11, 3, c);
       g.fillRect(cx - 2, cy - 2, 5, 5, c);
@@ -917,9 +1029,25 @@ export class BoardScene extends Scene {
       if (t.kind !== 'wisp' || t.state === 'out' || !j.fog.isKnown(Math.floor(t.x), Math.floor(t.y))) continue;
       const wx = Math.round(t.x * CELL);
       const wy = Math.round(t.y * CELL + Math.sin(this.time * 4 + t.home.y) * 3);
-      g.withAlpha(0.35, () => g.fillRect(wx - 4, wy - 4, 9, 9, PAL.ice));
-      g.fillRect(wx - 2, wy - 2, 5, 5, PAL.ice);
-      g.fillRect(wx - 1, wy - 1, 3, 3, PAL.white);
+      // A wisp that has lost you (you stood still) dims as it drifts home.
+      g.withAlpha(t.state === 'flee' ? 0.45 : 1, () => {
+        g.withAlpha(0.35, () => g.fillRect(wx - 4, wy - 4, 9, 9, PAL.ice));
+        g.fillRect(wx - 2, wy - 2, 5, 5, PAL.ice);
+        g.fillRect(wx - 1, wy - 1, 3, 3, PAL.white);
+      });
+    }
+    for (const t of j.threats) {
+      // A sleeping bear's breath shows over the dark where the land is known (the tell of its den).
+      if (t.kind === 'bear' && t.state === 'sleep' && j.fog.isKnown(Math.floor(t.x), Math.floor(t.y))) {
+        const p = (this.time * 0.5 + t.home.x * 0.1) % 1;
+        g.withAlpha(0.5 * (1 - p), () => g.fillRect(Math.round(t.x * CELL) + 12 + Math.round(p * 4), Math.round(t.y * CELL) - Math.round(p * 10), 3, 2, PAL.snowLight));
+      }
+      // The eagle's shadow and its coming path, seen over the dark when it is near or over known land.
+      if (t.kind !== 'eagle' || t.state === 'out') continue;
+      const near = Math.hypot(t.x - j.at.x, t.y - j.at.y) < 10;
+      if (!near && !j.fog.isKnown(Math.floor(t.x), Math.floor(t.y))) continue;
+      if (t.state === 'roam') drawEaglePath(g, t, this.time);
+      drawEagleShadow(g, Math.round(t.x * CELL), Math.round(t.y * CELL), t.tx - t.x, t.ty - t.y, this.time, t.state === 'flee' ? 0.5 : 1);
     }
     g.popOffset();
 

@@ -2,10 +2,10 @@ import type { Engine } from '../../engine/engine';
 import type { Gfx } from '../../engine/gfx';
 import { pointInRect, rect, type Rect } from '../../engine/math';
 import { drawIcon, type IconKey } from '../art';
-import { CARDS, RECIPES, RESOURCES, resourcesShown, VERSES, type Resource } from '../data/cards';
+import { CARDS, ELEMENTS, recipeElement, RECIPES, RESOURCES, resourcesShown, verseCard, VERSES, type Resource, type Tag } from '../data/cards';
 import { BUILDINGS, GROWTH } from '../data/progress';
 import { PAL } from '../palette';
-import { nextLevel, type Campaign, type Cost } from '../systems/campaign';
+import { gearSlots, nextLevel, type Campaign, type Cost } from '../systems/campaign';
 import type { Journey } from '../systems/journey';
 
 /** What each resource is, for tooltips and the legend (the v0.6 playtest read the honey icon as "sap"). */
@@ -16,6 +16,10 @@ export const RESOURCE_TIPS: Record<Resource, string> = {
   honey: 'Honey: wild honey from groves and bee trees. The best food for Hiillos (3 XP) and makes Honey Mead.',
   copper: "Copper: ore from the fell sides of Pohjola. Copper cards and the village's greatest buildings.",
 };
+
+/** The right column's tab: the verses, or the workshop's cards of one element ('none': of no element). */
+type PlansTab = 'verses' | Tag | 'none';
+let plansTab: PlansTab = 'verses';
 
 /**
  * The plans: what the village can build next, what the workshop can make and which words pair into verses. Opened on
@@ -81,11 +85,26 @@ export function updatePlans(engine: Engine, c: Campaign, j: Journey, area: Rect)
   const hy = y + 13;
   ui.draw((g) => hearth.forEach((l, i) => g.text(l, left + 4, hy + i * 11, { color: PAL.dim, shadow: PAL.void })));
 
-  // Right: the workshop and the verses.
+  // Right: the verses, or the workshop's cards an element at a time (v0.9: with Act III's they no longer fit one list).
   y = legendY + 20;
-  heading(right, y, `Workshop (up to ${GROWTH.gearSlots} cards a duel)`);
-  y += 15;
-  for (const rec of RECIPES) {
+  const act = Math.ceil(Math.min(j.moon, 9) / 3);
+  const recipes = RECIPES.filter((rec) => (rec.act ?? 1) <= act);
+  const elementOf = (rec: (typeof RECIPES)[number]): PlansTab => recipeElement(rec) ?? 'none';
+  const tabs: PlansTab[] = ['verses', ...[...ELEMENTS, 'none' as const].filter((el) => recipes.some((rec) => elementOf(rec) === el))];
+  if (!tabs.includes(plansTab)) plansTab = 'verses';
+  const perRow = 5;
+  const tw = Math.floor(colW / perRow);
+  tabs.forEach((tab, i) => {
+    const label = tab === 'verses' ? 'Verses' : tab === 'none' ? 'Other' : tab[0]!.toUpperCase() + tab.slice(1);
+    const tip = tab === 'verses' ? 'Which words pair into verses.' : `The workshop's ${tab === 'none' ? 'cards of no element' : `${tab} cards`}, and what they cost.`;
+    if (ui.button(`plans:tab:${tab}`, rect(right + (i % perRow) * tw, y + Math.floor(i / perRow) * 17, tw - 1, 15), label, { selected: plansTab === tab, tooltip: tip })) plansTab = tab;
+  });
+  y += Math.ceil(tabs.length / perRow) * 17 + 6;
+  if (plansTab !== 'verses') {
+    heading(right, y, `Workshop (up to ${gearSlots(c)} cards a duel)`);
+    y += 15;
+  }
+  for (const rec of plansTab === 'verses' ? [] : recipes.filter((x) => elementOf(x) === plansTab)) {
     const card = CARDS[rec.card]!;
     const locked = (rec.smithy ?? 1) > c.buildings.smithy;
     const yy = y;
@@ -96,7 +115,7 @@ export function updatePlans(engine: Engine, c: Campaign, j: Journey, area: Rect)
     if (pointInRect(input.mouseX, input.mouseY, rect(right, yy - 2, colW, 13))) ui.tooltip(card.text, `plans:${rec.card}`, 0.2);
     y += 13;
   }
-  y += 6;
+  if (plansTab !== 'verses') return;
   heading(right, y, 'Verses: two words make one');
   y += 15;
   const known = new Set(j.words);
@@ -104,10 +123,12 @@ export function updatePlans(engine: Engine, c: Campaign, j: Journey, area: Rect)
   for (const v of seen) {
     const done = v.words.every((w) => known.has(w));
     const words = v.words.map((w) => (known.has(w) ? w : '?')).join(' + ');
-    const text = done ? `${words}: ${CARDS[v.card]!.name}` : words;
+    // A legendary word makes its verse stronger (data/cards.ts LEGENDARY_UPGRADES).
+    const card = CARDS[verseCard(v.card, j.words)]!;
+    const text = done ? `${words}: ${card.name}` : words;
     const yy = y;
     ui.draw((g) => g.text(text, right, yy, { color: done ? PAL.gold : PAL.dim, shadow: PAL.void }));
-    if (done && pointInRect(input.mouseX, input.mouseY, rect(right, yy - 2, colW, 13))) ui.tooltip(`${CARDS[v.card]!.text} Hiillos sings it in every duel from now on.`, `plans:${v.card}`, 0.2);
+    if (done && pointInRect(input.mouseX, input.mouseY, rect(right, yy - 2, colW, 13))) ui.tooltip(`${card.text} Hiillos sings it in every duel from now on.`, `plans:${v.card}`, 0.2);
     y += 12;
   }
   const hidden = VERSES.length - seen.length;

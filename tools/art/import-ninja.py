@@ -65,6 +65,20 @@ FILES = [
     # Source for the generated elk (kept so the derivation can be re-run from the repo).
     'Actor/Animal/Horse/SpriteSheetBrownSide.png',
     'Actor/Animal/Horse/FacesetBrown.png',
+    # v0.9 (the character-art block): sources for Act III's challengers, Louhi and Ilmarinen, which
+    # tools/art/generate.py recolours and recombines into public/assets/generated/.
+    'Actor/Character/Villager2/SpriteSheet.png',
+    'Actor/Character/Villager2/Faceset.png',
+    'Actor/Character/Samurai/SpriteSheet.png',
+    'Actor/Character/Samurai/Faceset.png',
+    'Actor/Character/Sultan/SpriteSheet.png',
+    'Actor/Character/Sultan/Faceset.png',
+    'Actor/Character/SorcererBlack/SpriteSheet.png',
+    'Actor/Character/SorcererBlack/Faceset.png',
+    'Actor/Character/Monk/Faceset.png',
+    'Actor/Monster/Bear/Faceset.png',
+    'Items/WeaponCharacter/Sword2/Sprite.png',
+    'Items/WeaponCharacter/BigSword/Sprite.png',
     # Resource and HUD icons.
     'Items/Resource/Log.png',
     'Items/Resource/BarIron.png',
@@ -114,6 +128,21 @@ FILES = [
     'Ui/Skill Icon/Items & Weapon/Hook.png',
     'Ui/Skill Icon/Job & Action/Harvest.png',
     'Ui/Skill Icon/Spell/OrbWater.png',
+    # v0.9 (the duel agent's block): card art for Act III's copper and storm cards, verses and the True Origin.
+    'Ui/Skill Icon/Job & Action/Mine.png',
+    'Ui/Skill Icon/Items & Weapon/Ring.png',
+    'Ui/Skill Icon/Items & Weapon/Helmet.png',
+    'Ui/Skill Icon/Spell/AttackUpgrade.png',
+    'Ui/Skill Icon/Items & Weapon/Arrow.png',
+    'Ui/Skill Icon/Spell/OrbPlant.png',
+    'Ui/Skill Icon/Spell/BookDarkness.png',
+    'Ui/Skill Icon/Spell/BookThunder.png',
+    'Ui/Skill Icon/Meteo/Rain.png',
+    'Ui/Skill Icon/Spell/BookLight.png',
+    'Ui/Skill Icon/Spell/LuckUpgrade.png',
+    'Ui/Skill Icon/Job & Action/Plant.png',
+    'Ui/Skill Icon/Spell/WaterCanon.png',
+    'Ui/Skill Icon/Meteo/Moon.png',
     # Music (the generated kantele music is in src/game/music.ts).
     'Audio/Musics/13 - Mystical.ogg',
     'Audio/Musics/17 - Fight.ogg',
@@ -121,6 +150,13 @@ FILES = [
     'Audio/Musics/39 - Boat.ogg',
     'Audio/Musics/34  - Fight.ogg',
     'Audio/Musics/29 - Lament.ogg',
+    # v0.9 (the lead's block): the fells, the travels, Louhi and the ending.
+    'Audio/Musics/19 - Ascension.ogg',
+    'Audio/Musics/30 - Ruins.ogg',
+    'Audio/Musics/24 - Final Area.ogg',
+    'Audio/Musics/10 - Dark Castle.ogg',
+    'Audio/Musics/8 - End Theme.ogg',
+    'Audio/Musics/23 - Road.ogg',
     # Sound effects.
     'Audio/Sounds/Menu/Accept.wav',
     'Audio/Sounds/Menu/Cancel.wav',

@@ -268,11 +268,27 @@ Planned with the human on 2026-12-06: **v0.8 is Act II only** (Act III moves to 
 - [x] **Vipunen's quest:** his barrow is found on Act II's first map, he can't be woken by hand; the smithy makes an
       iron staff (resources), and there are 2 maps left to bring it to him ("Maps being random doesn't matter, it's
       mythical").
-- [ ] **Travel to a new camp each act** (the human: "Lets do travel to a new camp to begin with, but I wouldn't close
-      out a world map either"): different lands per act, with their own threats, so the maps stop repeating.
+- [x] **Travel to a new camp each act** (the human: "Lets do travel to a new camp to begin with, but I wouldn't close
+      out a world map either"): different lands per act, with their own threats, so the maps stop repeating. In v0.9.
 - [x] The Pike's Mother needs art that looks like a pike (drawn in tools/art/generate.py, an AI draft).
-- [ ] Workshop cards for earth, light and water (the elements exist, but nothing craftable uses them).
-- [ ] Finish the audio (step 6): files imported, not wired (see memory/notes).
+- [x] Workshop cards for every element, three or more each, with tabs (a1a58a0).
+- [x] Finish the audio: streamed music, all the new sounds (f63f123).
+
+## v0.9: Act III and the finale (the full-run playtest build)
+Designed in docs/design/act3.md from the human's answers (2026-12-07); the threats in docs/design/threats.md. Built by
+the lead with four agents (lands and threats, duel content, art, texts), each owning its files.
+- [x] Lands: the forest (Act I), Tuonela's black river (Act II), the Fells of Pohjola (Act III), with travel tales between
+- [x] Frost moved to Act III (frost cards bite Hiillos until the word Frost is known); copper ore, the fifth resource
+- [x] Act III's six challengers, each with its own rule; Louhi's two-phase duel (she sends the beaten, then the eagle)
+- [x] Act III's sites: Ilmarinen's forge (Copper), Ukko's stone (Storm), three Sampo shards, the old forge
+- [x] Legendary words at rare rock carvings, each upgrading one verse, kept in the lore book
+- [x] Tier 3 buildings (copper); Act III music; eight new challenger sprites and Ilmarinen's face
+- [x] The finale: Ilmarinen's confession, the Last Night (village and workshop, no journey), the shore, Louhi, the
+      endings of steel and of song (Hiillos's fate D, the Sun Shared)
+- [x] Old Hilja's Tally: what the lore book holds makes new campaigns a little stronger (with an opt-out)
+- [x] The lore book in tabs; the plans panel in tabs (it overflowed in v0.8)
+- [ ] Threats with their own counters: wisps lost by standing still, Offer (Q), the näkki, the bear
+- [ ] The human's full-run playtest
 
 ## Roadmap to v0.9 (decided 2026-12-06)
 **Goal (the human's):** v0.9 is a **full playable session with most of the core features**. Every build adds new

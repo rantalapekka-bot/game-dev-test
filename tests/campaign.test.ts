@@ -20,8 +20,7 @@ import {
   vitality,
 } from '../src/game/systems/campaign';
 import { effectAmount, endRound, foeAttackAmount, playCard, startDuel } from '../src/game/systems/duel';
-import { EAST_FINDS, FINDS, HIILLOS_VERSES } from '../src/game/data/story';
-import { MAP_SIZE } from '../src/game/world/mapgen';
+import { HIILLOS_VERSES } from '../src/game/data/story';
 import { doAction, JOURNEY, newJourney, type Journey } from '../src/game/systems/journey';
 
 /** Stand on the moon's ember site and take its verse. */
@@ -83,14 +82,15 @@ describe('campaign', () => {
     c.moon = 2;
     takeEmber(newJourney(c.seed, undefined, moonSetup(c)).journey);
     expect(heroMods(c).firstBreath).toBe(1);
-    // One a moon, in order: Act I's three, then Act II's.
-    for (let moon = 3; moon <= 6; moon++) {
+    // One a moon, in order: Act I's three, then Act II's, then Act III's.
+    for (let moon = 3; moon <= 9; moon++) {
       c.moon = moon;
       takeEmber(newJourney(c.seed, undefined, moonSetup(c)).journey);
     }
     expect(c.origin).toEqual(HIILLOS_VERSES.map((v) => v.id));
-    expect(HIILLOS_VERSES.slice(3).every((v) => v.act === 2)).toBe(true);
-    c.moon = 7;
+    expect(HIILLOS_VERSES.slice(3, 6).every((v) => v.act === 2)).toBe(true);
+    expect(HIILLOS_VERSES.slice(6).every((v) => v.act === 3)).toBe(true);
+    c.moon = 10;
     const after = newJourney(c.seed, undefined, moonSetup(c)).journey;
     expect(after.map.sites.some((s) => s.kind === 'ember')).toBe(false); // none left to find for now
   });
@@ -113,36 +113,15 @@ describe('campaign', () => {
     }
   });
 
-  it('out east, where the dark stood at first, the finds tell of the way to Tuonela', () => {
-    const c = newCampaign('east-finds');
-    for (let i = 0; i < 3; i++) finishMoon(c, 'won');
-    const { journey: j } = newJourney(c.seed, undefined, moonSetup(c));
-    const east = j.map.sites.filter((s) => s.kind === 'find' && s.pos.x >= MAP_SIZE.open);
-    const west = j.map.sites.filter((s) => s.kind === 'find' && s.pos.x < MAP_SIZE.open);
-    expect(east.length).toBeGreaterThan(0);
-    const said = (sites: typeof east) =>
-      sites.flatMap((f) => {
-        j.pos = { ...f.pos };
-        j.pack = { wood: 0, food: 0, iron: 0, honey: 0, copper: 0 };
-        return doAction(j, 'search').map((m) => m.text);
-      });
-    const from = (texts: string[], pool: readonly { text: string }[]) => texts.filter((t) => pool.some((f) => t.startsWith(f.text))).length;
-    const e = said(east);
-    const w = said(west);
-    expect(from(e, EAST_FINDS)).toBeGreaterThan(0);
-    expect(from(e, FINDS)).toBe(0);
-    expect(from(w, EAST_FINDS)).toBe(0);
-  });
-
   it('draws three challengers from each act\'s pool of six, in a seeded order, and honours a chosen first one', () => {
     const a = newCampaign('order');
-    expect(a.challengers).toHaveLength(6);
-    expect(new Set(a.challengers).size).toBe(6);
-    a.challengers.forEach((id, i) => expect(challengerById(id).act).toBe(i < 3 ? 1 : 2));
+    expect(a.challengers).toHaveLength(9);
+    expect(new Set(a.challengers).size).toBe(9);
+    a.challengers.forEach((id, i) => expect(challengerById(id).act).toBe(Math.floor(i / 3) + 1));
     expect(newCampaign('order').challengers).toEqual(a.challengers);
     // Different campaigns meet different challengers.
     const seen = new Set(Array.from({ length: 20 }, (_, i) => newCampaign(`pool${i}`).challengers).flat());
-    expect(seen.size).toBe(CHALLENGERS.length);
+    expect(seen.size).toBe(CHALLENGERS.filter((x) => !x.finale).length); // Louhi is never drawn: she waits at the shore
     const b = newCampaign('order', 'hiisi-elk');
     expect(challengerOf(b).id).toBe('hiisi-elk');
     b.moon = 2;
@@ -246,7 +225,7 @@ describe('duel with talents', () => {
     expect(amount('strike')).toBe(8);
     expect(amount('iron-spear')).toBe(13);
     expect(amount('iron-shield')).toBe(17);
-    expect(amount('frost-spear')).toBe(Math.round((13 + 3) * 1.3));
+    expect(amount('frost-spear')).toBe(Math.round((16 + 3) * 1.3));
     expect(amount('origin')).toBe((9 + 3) * 2);
     expect(amount('trail-bread')).toBe(8);
   });

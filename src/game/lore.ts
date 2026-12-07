@@ -21,13 +21,17 @@ export interface Lore {
    * saved before this had only a count, `seen`.
    */
   read: string[];
+  /** Legendary words found (data/cards.ts LEGENDARY_WORDS): their legends are in the book. */
+  legends: string[];
+  /** Ordinary words ever learned, for Old Hilja's Tally (one may be remembered at the start of a campaign). */
+  words: string[];
 }
 
-export const emptyLore = (): Lore => ({ origins: {}, embers: [], tale: [], beaten: [], read: [] });
+export const emptyLore = (): Lore => ({ origins: {}, embers: [], tale: [], beaten: [], read: [], legends: [], words: [] });
 
 /** Every entry in the book, as keys: a told chapter of the tale, a verse of Hiillos's, a line of a challenger's origin. */
-export function entries(l: Pick<Lore, 'origins' | 'embers' | 'tale' | 'beaten'>): string[] {
-  return [...l.tale.map((t) => `tale:${t}`), ...l.beaten.map((b) => `beaten:${b}`), ...l.embers.map((e) => `ember:${e}`), ...Object.entries(l.origins).flatMap(([id, lines]) => lines.map((i) => `origin:${id}:${i}`))];
+export function entries(l: Pick<Lore, 'origins' | 'embers' | 'tale' | 'beaten'> & Partial<Pick<Lore, 'legends'>>): string[] {
+  return [...l.tale.map((t) => `tale:${t}`), ...(l.legends ?? []).map((w) => `legend:${w}`), ...l.beaten.map((b) => `beaten:${b}`), ...l.embers.map((e) => `ember:${e}`), ...Object.entries(l.origins).flatMap(([id, lines]) => lines.map((i) => `origin:${id}:${i}`))];
 }
 
 export function loreSlot(storage?: KeyValueStorage | null): SaveSlot<Lore> {
@@ -42,6 +46,8 @@ export function loadLore(slot = loreSlot()): Lore {
   if (Array.isArray(l?.embers)) lore.embers = l.embers.filter((e) => typeof e === 'string');
   if (Array.isArray(l?.tale)) lore.tale = l.tale.filter((e) => typeof e === 'string');
   if (Array.isArray(l?.beaten)) lore.beaten = l.beaten.filter((e) => typeof e === 'string');
+  if (Array.isArray(l?.legends)) lore.legends = l.legends.filter((e) => typeof e === 'string');
+  if (Array.isArray(l?.words)) lore.words = l.words.filter((e) => typeof e === 'string');
   if (Array.isArray(l?.read)) lore.read = l.read.filter((e) => typeof e === 'string');
   // An older book kept only how much had been read: if that was all of it, all of it is read.
   else if (typeof (l as { seen?: unknown } | null)?.seen === 'number' && (l as { seen: number }).seen >= filled(lore)) lore.read = entries(lore);
@@ -114,6 +120,29 @@ export function markRead(keys: readonly string[], slot = loreSlot()): void {
   lore.read.push(...fresh);
   slot.save(lore);
 }
+
+/** Write a legendary word into the shared book (its legend is then kept there), and save it if that is new. */
+export function recordLegend(word: string, slot = loreSlot()): boolean {
+  if (lore.legends.includes(word)) return false;
+  lore.legends.push(word);
+  slot.save(lore);
+  return true;
+}
+
+/** Remember the ordinary words a campaign has learned, for Old Hilja's Tally. */
+export function recordWords(words: readonly string[], slot = loreSlot()): void {
+  const fresh = words.filter((w) => !lore.words.includes(w));
+  if (!fresh.length) return;
+  lore.words.push(...fresh);
+  slot.save(lore);
+}
+
+/**
+ * Old Hilja's Tally (docs/design/act3.md §7, design B, the human's choice): everything ever found counts once, an
+ * origin line, a verse of Hiillos's, a challenger beaten or a legendary word. The tale's chapters don't count: they come
+ * on their own.
+ */
+export const tally = (l: Lore): number => Object.values(l.origins).reduce((n, lines) => n + lines.length, 0) + l.embers.length + l.beaten.length + l.legends.length;
 
 /** Note what was seen, and save the book if anything was new. */
 export function recordLore(seen: Parameters<typeof noteLore>[1], slot = loreSlot()): boolean {

@@ -1,15 +1,21 @@
 import type { HeroMods } from '../systems/duel';
 import type { Stock } from '../systems/journey';
+import { CONFESSION_PAGES, endingOfSong, endingOfSteel, OLD_FORGE, THE_SHORE, TRAVEL_TO_FELLS, TRAVEL_TO_RIVER } from './saga';
 
 /**
  * Who speaks a story box: a portrait and a name. The v0.7 playtest asked who knows the challengers are coming. The
  * human chose: Väinämöinen foretells them in the prologue (he knows because Väinölä stole the Sampo, which Act II
  * reveals), and a village elder reads each moon's omen in the bonfire and reacts to how the last moon went.
  */
-export type Speaker = 'vainamoinen' | 'elder' | 'child' | 'hunter' | 'fisher';
+export type Speaker = 'vainamoinen' | 'ilmarinen' | 'elder' | 'child' | 'hunter' | 'fisher';
 
-export const SPEAKERS: Record<Speaker, { name: string; face: 'vainamoinenFace' | 'elderFace' | 'childFace' | 'cavemanFace' | 'oldManFace'; label?: string }> = {
+/** The face is a key in assets.ts IMAGES (`ilmarinenFace` is v0.9's, added with Act III's art). */
+type Face = 'vainamoinenFace' | 'ilmarinenFace' | 'elderFace' | 'childFace' | 'cavemanFace' | 'oldManFace';
+
+export const SPEAKERS: Record<Speaker, { name: string; face: Face; label?: string }> = {
   vainamoinen: { name: 'Väinämöinen', face: 'vainamoinenFace' },
+  // Act III: the smith at his forge on the fells, and his confession at the act's end (data/saga.ts).
+  ilmarinen: { name: 'Ilmarinen', face: 'ilmarinenFace' },
   // The elder's name is the AI's draft.
   elder: { name: 'Old Hilja', face: 'elderFace' },
   // Väinölä's villagers (data/talk.ts), named by what they do: the AI's draft.
@@ -76,6 +82,15 @@ export const CHALLENGER_OMENS: Record<string, string> = {
   kalma: 'The smoke smells of the grave. Kalma is walking out of the burial ground.',
   swan: 'There is a song in the fire, slow and black. The Swan of Tuonela has come up the river of the dead.',
   tytti: "I see a boat in the embers, and a small woman at the oar. Tuoni's daughter has come to ferry someone across.",
+  // Act III, the Fells of Pohjola (docs/design/act3.md §4), and Louhi at the shore. The AI's drafts.
+  kullervo: 'The fire spits and will not burn straight, and I see a sword in it, with a broken knife beside it. Kullervo is walking south over the fells. Nobody sent him.',
+  // Hunters did not say the bear's name aloud (runo 46): he is the honey-paw, the forest's apple.
+  otso: 'The fire smells of honey and wet fur, and something huge turns over in its sleep among the coals. The honey-paw is awake, the one we do not name aloud: Otso is coming down from the fells.',
+  hornet: "A spark flies out of the fire and buzzes like a living thing, and it stings my hand. Hiisi's hornet is coming, the one that poisoned the first iron.",
+  markahattu: 'The fire hisses and steams as if a wet hat were thrown on it, and I cannot see what comes after. Märkähattu, the blind herdsman, is coming. He keeps his grudges a long time.',
+  'pohjola-master': 'The flames stand up straight like a row of spears, and every one turns my stick aside. The Master of Pohjola himself is coming to the stone.',
+  kivutar: 'The coals glow like a copper cauldron, and the smoke makes my old bones ache. Kivutar, the maiden of pains, is coming down from Kipuvuori.',
+  louhi: 'The fire burns low and grey, and a shadow with wings spreads over it from edge to edge. There is no one left for her to send. Louhi is coming herself.',
 };
 
 /** How the elder greets a new moon, after the last duel. */
@@ -188,6 +203,30 @@ export const HIILLOS_VERSES: readonly OriginVerse[] = [
     bonus: 'Hiillos almost remembers his name: the Song of Origin deals 2 more per fragment.',
     mods: { originBonus: 2 },
   },
+  // Act III's (the AI's drafts): the sun locked in the copper mountain (runo 47), Hiillos's mother the Sun (plot.md:
+  // born of her last ember), and her still calling him home. The ninth leads into the endings' "he remembers his name".
+  // The bonuses only use mods heroMods() already adds up (vitality, strikeBonus, originBonus).
+  {
+    id: 'mountain',
+    act: 3,
+    lines: ['Far north stands a copper mountain,', 'nine locks on it, nine bolts on it;', 'in the stone the sun lies sleeping,', 'and the moon lies there beside her.'],
+    bonus: 'Hiillos remembers the mountain: +5 vitality for good.',
+    vitality: 5,
+  },
+  {
+    id: 'mother',
+    act: 3,
+    lines: ['Every dawn beyond the forest', 'rose a mother, gold and quiet,', 'and her child ran on before her', 'down the fells to wake the birches.'],
+    bonus: "Hiillos remembers his mother's light: +1 damage on every Strike.",
+    mods: { strikeBonus: 1 },
+  },
+  {
+    id: 'calling',
+    act: 3,
+    lines: ['Still the mother calls the ember', 'through the rock and through the winter,', 'calls him by the name she gave him;', 'and the ember, hearing, answers.'],
+    bonus: 'Hiillos hears his name called, and answers: the Song of Origin deals 2 more per fragment.',
+    mods: { originBonus: 2 },
+  },
 ];
 
 /** What Väinämöinen tells at the end of Act I, in the visit and in the lore book's tale. */
@@ -240,6 +279,9 @@ export const VIPUNEN_BELLY: readonly StoryPage[] = [
 const SAMPO_VISION =
   '"I see a boat," Old Hilja says slowly. "Three men rowing south, fast, with something bright in the stern: a mill with a lid of many colours. A storm, and a great bird over the sea, and the bright thing breaking."';
 const SAMPO_TURN = '"Those were our men in that boat," she says at last. "Väinämöinen was at the oar." Nobody at the fire says anything for a long time.';
+/** Act II's visit leads north (v0.9): the bright mill was made in Pohjola (runo 10), so the rest of the answer is there. */
+const SAMPO_NORTH =
+  'In the morning Old Hilja is still sitting by the fire. "The bright mill was made in the north," she says, "and broken by the south. If you want the rest of it, go and ask the north." Hiillos is already looking that way, towards the fells, as if something there had called him.';
 
 /** Hiillos falls, and the campaign ends (the human's call: a lost duel ends the run). The AI's draft. */
 export function fireGoesOut(challenger: string, moon: number): string[] {
@@ -266,6 +308,7 @@ export function fireSpeaks(wins: number, heardVipunen: boolean): string[] {
     SAMPO_VISION,
     vipunen,
     SAMPO_TURN,
+    SAMPO_NORTH,
   ];
 }
 
@@ -283,6 +326,7 @@ export const TALE: readonly TaleChapter[] = [
       },
     ],
   },
+  { id: 'travel-river', title: 'To the Black River', pages: TRAVEL_TO_RIVER },
   { id: 'belly', title: "Vipunen's Belly", pages: VIPUNEN_BELLY },
   {
     id: 'sampo',
@@ -296,6 +340,14 @@ export const TALE: readonly TaleChapter[] = [
       },
     ],
   },
+  // v0.9: Act III and the finale (data/saga.ts). The endings are kept without the ninth ember's line, which belongs to
+  // the campaign that found it.
+  { id: 'travel-fells', title: 'North to the Fells', pages: TRAVEL_TO_FELLS },
+  { id: 'old-forge', title: "Louhi's Vow", pages: [OLD_FORGE] },
+  { id: 'confession', title: "Ilmarinen's Confession", pages: CONFESSION_PAGES },
+  { id: 'shore', title: 'The Sampo Shore', pages: THE_SHORE },
+  { id: 'ending-steel', title: 'The Ending of Steel', pages: endingOfSteel(0).map((text) => ({ text })) },
+  { id: 'ending-song', title: 'The Ending of Song', pages: endingOfSong(0).map((text) => ({ text })) },
 ];
 
 /**
@@ -393,5 +445,56 @@ export const CHALLENGER_ORIGINS: Record<string, [string, string, string]> = {
     "Tuoni's daughter is small and low, and she washes the clothes of the dead at the river.",
     'Väinämöinen once came for words, and she rowed him across, and her father would not let him go.',
     'Väinämöinen swam out as a snake through her own iron net. Sing her that, and she lets you pass.',
+  ],
+  // Act III (docs/design/act3.md §4), the AI's drafts. Runos 31-33: Kullervo, born a slave in Untamola, survives the
+  // lake, the fire and the oak; the smith's wife bakes a stone into his bread, and he sings her cattle into wolves and
+  // bears. The human's reframe: his own choices make him the enemy. The sister episode (runo 35) is left out.
+  kullervo: [
+    "Kullervo was born a slave in Untamo's house. The lake would not drown him, nor the fire burn him, and he swore revenge on all of it.",
+    "The smith's wife baked a stone into his bread, and his father's knife broke on it. He could have wept. He chose to sing her cattle into wolves.",
+    'At every fork since, he has taken the road with blood on it. Sing him the forks: the sword is still his to put down.',
+  ],
+  // Runo 46: the bear was born in the sky, by the moon, on the shoulders of Otava (the Great Bear), let down to the
+  // forest on silver straps in a golden cradle, and given his teeth on his oath never to do wrong. Louhi sent him
+  // against Kalevala's herds.
+  otso: [
+    'Otso was born in the sky, near the moon, on the shoulders of Otava, the Great Bear of the stars.',
+    'He was let down to the forest on silver straps, in a golden cradle, and given teeth only if he swore never to do wrong.',
+    'Louhi woke him from his winter sleep and sent him to the herds. Sing the honey-paw his oath, and he remembers it.',
+  ],
+  // Runo 9, the Origin of Iron: iron was born of the milk of three maidens and hid in the bogs; when Ilmarinen tempered
+  // the first steel, Hiisi's hornet dropped the serpent's venom and the ant's poison into the water, and iron grew evil.
+  hornet: [
+    'Iron was born of the milk of three maidens, and hid in the bogs from its brother, the fire.',
+    "When Ilmarinen tempered the first steel, Hiisi's hornet flew in with the serpent's venom and the black ant's poison, and dropped them in the water.",
+    'So iron learned to bite its own kin. The hornet is that poison, flying still. Sing it the milk, and it forgets the venom.',
+  ],
+  // Runo 14: Lemminkäinen sang away all of Pohjola's men but the blind herdsman, whom he scorned; Märkähattu waited at
+  // Tuonela's river and shot him through with a water-snake.
+  markahattu: [
+    'Märkähattu was a cowherd of Pohjola, old and blind, with a hat that never dried.',
+    'When Lemminkäinen sang all Pohjola\'s men away, he left the blind herdsman unsung, and called him worthless.',
+    "So the wet-hat waited at Tuoni's river with a water-snake for an arrow. He is a slight remembered: sing him, and he has nothing left to hate.",
+  ],
+  // Runo 27: Lemminkäinen came uninvited to the wedding feast at Pohjola; the Master sang up a lake and a wolf, then
+  // they measured swords, the Master's longer by a nail, and Lemminkäinen struck first.
+  'pohjola-master': [
+    "The Master of Pohjola is Louhi's husband, lord of a hall where no guest sits unasked.",
+    'When Lemminkäinen came uninvited to the wedding feast, the Master sang up a lake and a wolf, and then they measured swords.',
+    "His was longer by a nail, and still he fell in his own hall. He has kept the north's door ever since. Sing him the feast, and his guard drops.",
+  ],
+  // Runo 45: the healing charm against Louhi's plagues asks Kivutar, the maiden of pains, to boil them in her copper
+  // cauldron on Kipuvuori, the hill of pain.
+  kivutar: [
+    'Kivutar is the maiden of pains. She lives on Kipuvuori, the hill of pain, and boils the pains of the world in a copper cauldron.',
+    "When Louhi's plagues came south, Väinämöinen begged her to gather them up and carry them home, and she did.",
+    'She only carries pain where she is told to. Sing her the way back to her hill, and she takes it home.',
+  ],
+  // Louhi, "the gap-toothed hag of the North" (runos 7, 10, 42-43, 47, 49). The Origin of the Long Night is told in its
+  // own three fragments (Vipunen, Ilmarinen, the old forge); these lines are her own origin, for the lore book.
+  louhi: [
+    'Louhi, the gap-toothed Mistress of Pohjola, had a daughter the whole south wanted, and asked a price nobody could pay: the Sampo.',
+    'Ilmarinen paid it. She locked the bright mill in the copper mountain, and for a while Pohjola never went hungry.',
+    'Väinölä took it back by night, and it broke in the sea. She is a mother paid fairly and then robbed. Sing her the debt.',
   ],
 };
