@@ -61,7 +61,12 @@ After the forest (Act I) and the bog and river (Act II), Act III is **open and b
   warmth if the pack is empty). Scrub and valleys hide you. This foreshadows Louhi's eagle (runo 43), and it uses the
   threat code in `explore.ts`.
 - **Story sites:**
-  - one **Sampo shard** site a moon (it reuses the ember-site code, 3 in all)
+  - one site a moon with **a piece of the Sampo's lid** (it reuses the ember-site code, 3 in all). **DECIDED**
+    (Pekka, 2026-12-07): the pieces on the fells are of the lid of many colours (*kirjokansi*) that Louhi carried home
+    to Pohjola from the sea battle (runo 43). The rest of the mill sank, and Väinämöinen sowed what washed ashore.
+    *AI DRAFT:* the lid would not grind without the mill, so Louhi broke it in her grief over the fells, and kept the
+    last piece in her own nest. In the game it is "a piece of the Sampo's lid" ("lid piece" where space is short);
+    the code still says `shard`.
   - **Ilmarinen's forge** (the Copper quest, §3)
   - **Ukko's offering stone** (the Storm word, §3)
   - the **old forge where the Sampo was made** (runo 10: the third fragment of the Long Night, §5)
@@ -264,7 +269,8 @@ AI lean: leave it out. Its tone is far darker than the rest of the game.
 **The endings** follow plot.md:
 - **Ending of steel:** win the duel. As in runo 49, Ilmarinen's chain frightens Louhi into letting the sun and moon go,
   but Pohjola remembers.
-- **Ending of song:** needs the Long Night origin at 3/3 and all 3 shards. The card **The True Origin** can be sung
+- **Ending of song:** needs the Long Night origin at 3/3 and all 3 pieces of the Sampo's lid (§2). The apprentice lays
+  them before Louhi, whose share of the mill they were. The card **The True Origin** can be sung
   once she is the eagle, and it ends the duel. The apprentice sings Väinölä's theft, and the price is agreed, not taken.
 
 **Recommendation for plot.md's OPEN question:** Hiillos's completed origin (9 ember verses) should **not** be required
@@ -314,7 +320,11 @@ on the fells, and of the kaamos (the polar night), which is all that is left of 
 - **The ending of song → C.** It is Pekka's guardian and harvest idea, it uses the sown shards, and it pays off Hiillos
   mastering frost.
 - **Hiillos's complete origin** (9 embers) adds one line to either ending: he remembers his mother, the Sun, and his
-  name.
+  name. **DECIDED** (Pekka, 2026-12-07): the name is **Päivän poika**, the Sun's son (the phrase is in runo 48). He
+  tells it to the apprentice once, in that line, and the game says it nowhere else.
+- **Act III's ember bonuses** (Pekka, 2026-12-07: new kinds rather than repeats; AI DRAFT numbers, `HeroMods` in
+  `duel.ts`): *the mountain*, up to 5 of Hiillos's block lasts into his next round; *the mother*, the first verse he
+  sings in each duel costs no breath; *the calling*, once a duel, when he falls to half vitality, he heals 6.
 - Keep D as the alternative for song if Pekka prefers a bittersweet tone there too.
 - *Variant:* in the song ending, Hiillos asks the apprentice whether to stay (C) or go (A). It costs two buttons, and
   the player's stand-in makes the last choice.

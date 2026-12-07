@@ -79,6 +79,14 @@ FILES = [
     'Actor/Monster/Bear/Faceset.png',
     'Items/WeaponCharacter/Sword2/Sprite.png',
     'Items/WeaponCharacter/BigSword/Sprite.png',
+    # v0.10 (the combat-art block): the apprentice's axe swing (Attack.png is used as it is), and the sources that
+    # tools/art/generate.py turns into the axe in hand, the slash, the arrow, the bone archer and Pohjola's sorcerer.
+    'Actor/Character/Eskimo/SeparateAnim/Attack.png',
+    'Items/WeaponCharacter/AxeTool/SpriteInHand.png',
+    'Items/WeaponCharacter/Bow/Sprite.png',
+    'Actor/Character/NinjaMageBlack/SpriteSheet.png',
+    'FX/Slash/SpriteSheetArc.png',
+    'FX/Projectile/Arrow.png',
     # Resource and HUD icons.
     'Items/Resource/Log.png',
     'Items/Resource/BarIron.png',
@@ -176,6 +184,11 @@ FILES = [
     'Audio/Sounds/Creature/Wings.wav',
     'Audio/Sounds/Elemental/Water2.wav',
     'Audio/Sounds/Magic & Skill/Strange.wav',
+    # v0.10 (the combat-art block): the apprentice's axe swing, a hit on a foe, being hit, and the para's dart.
+    'Audio/Sounds/Whoosh & Slash/Whoosh.wav',
+    'Audio/Sounds/Whoosh & Slash/Whoosh2.wav',
+    'Audio/Sounds/Hit & Impact/Hit9.wav',
+    'Audio/Sounds/Hit & Impact/Impact3.wav',
 ]
 
 

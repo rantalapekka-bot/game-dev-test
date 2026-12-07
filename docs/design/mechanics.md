@@ -309,7 +309,7 @@ That's a strong visual reward in a game about bringing back the light.
 - **Win (v0.9):** after the 9th moon, Ilmarinen's confession, then the Last Night (the village and the workshop, no
   journey), then Louhi at the Sampo shore. Beating her gives the ending of steel. Playing the True Origin in her second
   phase gives the ending of song; it's in the deck only with the whole Origin of the Long Night (the word Deep, the
-  confession, the old forge) and all three Sampo shards. See act3.md §5.
+  confession, the old forge) and all three pieces of the Sampo's lid. See act3.md §5.
 - **Lose:** a lost duel ends the campaign (hope was skipped, the human's call while planning v0.8).
 - **Between campaigns:** the lore book keeps what was found. **Old Hilja's Tally** (v0.9, design B, with an opt-out in the
   settings) counts everything in it once. At 8, 18, 30, 45 and 65 she remembers one more thing for every new campaign:

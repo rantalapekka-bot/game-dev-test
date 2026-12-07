@@ -46,6 +46,9 @@ input.bind('endDay', 'KeyE');
 input.bind('interact', 'KeyE', 'Space');
 input.bind('rest', 'KeyR');
 input.bind('wave', 'KeyF');
+// The apprentice's axe and shield (combat.md). Space is also 'interact': the board swings instead when both are pressed.
+input.bind('attack', 'Space', 'KeyJ');
+input.bind('shield', 'ShiftLeft', 'ShiftRight', 'KeyK');
 input.bind('plans', 'KeyP');
 input.bind('mute', 'KeyM');
 input.bind('left', 'ArrowLeft', 'KeyA');

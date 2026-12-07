@@ -1,7 +1,7 @@
 import type { Assets } from '../engine/assets';
 import type { Gfx } from '../engine/gfx';
 import { Rng } from '../engine/rng';
-import { bakeBoard, CELL, drawSite } from './art';
+import { bakeBoard, CELL, drawEyrie, drawSite } from './art';
 import { PAL } from './palette';
 import type { Threat } from './systems/explore';
 import { Terrain, type BoardMap, type SiteKind } from './world/mapgen';
@@ -118,8 +118,9 @@ export function bakeLand(map: BoardMap, assets: Assets): HTMLCanvasElement {
   return canvas;
 }
 
-/** A site, with Act III's own pieces; the rest as art.ts draws them. */
+/** A site, with Act III's own pieces (and the eagle's eyrie); the rest as art.ts draws them. */
 export function drawLandSite(g: Gfx, assets: Assets, kind: SiteKind, x: number, y: number, searched: boolean, time = 0): void {
+  if (kind === 'eyrie') return drawEyrie(g, assets, x, y, searched);
   const i = LAND_SITES[kind];
   if (i === undefined) return drawSite(g, assets, kind, x, y, searched, time);
   g.image(assets.image('lands'), i * CELL, 0, CELL, CELL, x, y, { alpha: searched ? 0.45 : 1 });

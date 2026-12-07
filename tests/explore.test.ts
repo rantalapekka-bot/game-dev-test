@@ -73,7 +73,7 @@ describe('explore', () => {
     standOn(j, Terrain.Snow);
     const den = { x: j.at.x + 0.2, y: j.at.y };
     j.threats.push({ kind: 'wolf', x: den.x, y: den.y, home: den, state: 'chase', timer: 0, tx: den.x, ty: den.y });
-    run(j, 0.1);
+    run(j, 1); // it crouches, then lunges
     expect(j.maxWarmth).toBe(JOURNEY.warmth - THREATS.wolf.bite);
     j.threats = [];
     j.at = { x: j.map.village.x + 0.5, y: j.map.village.y + 0.5 };
@@ -193,7 +193,7 @@ describe('explore', () => {
     expect(j.busy).toBeNull();
   });
 
-  it('a wolf in sight gives chase and bites, then runs off for the day', () => {
+  it('a wolf in sight gives chase, crouches, lunges and bites, then backs off', () => {
     const j = quiet('wolf');
     standOn(j, Terrain.Snow);
     j.fog.reveal(j.pos.x, j.pos.y, 3);
@@ -201,11 +201,13 @@ describe('explore', () => {
     const home = { x: j.at.x + 2, y: j.at.y };
     j.threats.push({ kind: 'wolf', x: home.x, y: home.y, home, state: 'roam', timer: 9, tx: home.x, ty: home.y });
     const before = j.warmth;
-    const events = run(j, 3);
+    const events: ExploreEvent[] = [];
+    for (let i = 0; i < 180 && !events.some((e) => e.type === 'bite'); i++) events.push(...tick(j, still, STEP));
     expect(events.some((e) => e.type === 'chased')).toBe(true);
+    expect(events.some((e) => e.type === 'tell' && e.kind === 'wolf')).toBe(true);
     expect(events.some((e) => e.type === 'bite')).toBe(true);
     expect(j.warmth).toBeLessThan(before - THREATS.wolf.bite + 1);
-    expect(['flee', 'out']).toContain(j.threats[0]!.state);
+    expect(j.threats[0]!.state).toBe('flee'); // backing off, to come again (since combat.md: no longer gone for the day)
   });
 
   it('a chasing wolf finds its way around a lake', () => {
@@ -313,9 +315,10 @@ const threat = (kind: Threat['kind'], x: number, y: number, state: Threat['state
 describe('threats of each land', () => {
   it('each land has its own threats: wolves and wisps, then the näkki by the river, then the eagle and the bear', () => {
     const kinds = (j: Journey) => new Set(j.threats.map((t) => t.kind));
-    expect([...kinds(journeyAt('lands', 1, true))].sort()).toEqual(['wisp', 'wolf']);
+    expect([...kinds(journeyAt('lands', 1, true))].sort()).toEqual(['para', 'wisp', 'wolf']);
     expect(kinds(journeyAt('lands', 4, true)).has('nakki')).toBe(true);
-    expect([...kinds(journeyAt('lands', 7, true))].sort()).toEqual(['bear', 'eagle']);
+    expect([...kinds(journeyAt('lands', 7, true))].sort()).toEqual(['bear', 'eagle', 'sorcerer']);
+    expect([...kinds(journeyAt('lands', 4, true))].sort()).toEqual(['archer', 'nakki', 'para', 'wisp', 'wolf']);
     // The näkki lives under a lake, by a shore.
     const r = journeyAt('lands', 4, true);
     for (const t of r.threats.filter((x) => x.kind === 'nakki')) expect(r.map.terrain.get(Math.floor(t.x), Math.floor(t.y))).toBe(Terrain.Lake);
@@ -453,7 +456,7 @@ describe('threats of each land', () => {
     expect(b.state).toBe('roam');
   });
 
-  it("honey for the bear brings Otso's blessing; food for a wolf sends it off", () => {
+  it("honey for the bear brings Otso's blessing; wolves take no offering (combat.md)", () => {
     const j = journeyAt('bear-gift', 7);
     clearing(j, Terrain.Snow);
     const b = threat('bear', j.at.x + 2, j.at.y, 'sleep');
@@ -468,8 +471,9 @@ describe('threats of each land', () => {
     const wolf = threat('wolf', k.at.x + 1, k.at.y, 'chase');
     k.threats.push(wolf);
     k.pack.food = 1;
-    expect(offer(k)).toEqual([{ type: 'offer', kind: 'wolf', item: 'food' }]);
-    expect(wolf.state).toBe('flee');
+    expect(offerTarget(k)).toBeNull();
+    expect(offer(k)).toEqual([]);
+    expect(k.pack.food).toBe(1);
   });
 
   it('a new morning ends the blessings, and puts the eagle back up high and the bear to sleep', () => {
@@ -480,6 +484,6 @@ describe('threats of each land', () => {
     endDay(j, 'home');
     expect(j.blessed).toBe(false);
     expect(j.lakeBlessed.size).toBe(0);
-    for (const t of j.threats) expect(t.state).toBe(t.kind === 'bear' ? 'sleep' : 'out');
+    for (const t of j.threats) expect(t.state).toBe(t.kind === 'bear' ? 'sleep' : t.kind === 'eagle' ? 'out' : 'roam');
   });
 });

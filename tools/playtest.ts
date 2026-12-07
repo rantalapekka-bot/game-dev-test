@@ -290,6 +290,31 @@ try {
   await shot(page, '10-board-cold-debug');
   await page.keyboard.press('F3');
 
+  console.log('Board: combat (v0.10): the axe, the shield and a thief');
+  // A wolf right beside the apprentice, to the east: a full-gauge swing must hurt it.
+  await journey(
+    "const w = j.threats.find((t) => t.kind === 'wolf'); w.x = j.at.x + 0.8; w.y = j.at.y; w.state = 'chase'; w.timer = 5; j.fight.fx = 1; j.fight.fy = 0; j.fight.gauge = 1; j.warmth = j.maxWarmth",
+  );
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(80);
+  await shot(page, '10b-board-axe-swing');
+  const wolfHp = await journey<number | undefined>("return j.threats.find((t) => t.kind === 'wolf').hp");
+  if (wolfHp === undefined || wolfHp >= 3) problems.push(`[combat] a full swing at a wolf beside the apprentice did not hurt it (hp ${wolfHp})`);
+  // The shield, raised against a lunge.
+  await journey("const w = j.threats.find((t) => t.kind === 'wolf'); w.x = j.at.x + 1.2; w.y = j.at.y; w.state = 'crouch'; w.timer = 0.3; w.stun = 0");
+  await page.keyboard.down('ShiftLeft');
+  await page.waitForTimeout(700);
+  await shot(page, '10c-board-shield-parry');
+  await page.keyboard.up('ShiftLeft');
+  // A para with an item from the pack, fleeing: strike it and the item comes back.
+  await journey(
+    "j.pack.wood = 2; const p = j.threats.find((t) => t.kind === 'para'); if (p) { p.x = j.at.x + 0.7; p.y = j.at.y; p.state = 'dart'; p.timer = 0.2; }",
+  );
+  await page.waitForTimeout(600);
+  await shot(page, '10d-board-para');
+  await journey("j.threats.forEach((t) => { t.state = 'out'; t.timer = 999; })"); // calm, for the shots that follow
+  await page.waitForTimeout(200);
+
   console.log('Board: the plans panel (P)');
   await journey('j.words.push("Fire", "Bind", "Frost")');
   await page.keyboard.press('KeyP');

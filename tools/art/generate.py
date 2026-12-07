@@ -15,6 +15,8 @@ Writes public/assets/generated/:
   kullervo, otso, hornet, markahattu, pohjola-master, kivutar, louhi, louhi-eagle (.png and -face.png)
                   Act III's challengers and Louhi's two forms, derived from pack characters or drawn from scratch
   ilmarinen-face.png  Ilmarinen's portrait, derived from the pack's Monk
+  axe-in-hand, slash, arrow, para, bone-archer, sorcerer, binding-orb, eyrie (.png)
+                  v0.10's combat: the apprentice's axe and swing, the new foes, their missiles and the eagle's eyrie
 and PROVENANCE.md, which says what each file is made from. Everything is deterministic (fixed seeds), so running
 the script again gives identical files. Inputs are read from public/assets/ninja-adventure/ (see import-ninja.py).
 """
@@ -852,6 +854,254 @@ ACT3 = [  # (file stem, sheet, portrait): Act III's challengers and Louhi, for F
 ]
 
 
+# ---------------------------------------------------------------- v0.10 (the combat-art block): the apprentice's fights
+# docs/design/combat.md. Board sprites are drawn at 1x on the board (the apprentice is the pack's 16x16), face left and
+# run their frames along one row. COMBAT_SPRITES and APPRENTICE_ATTACK in src/game/art.ts describe these sheets.
+# The four facings in the order of art.ts's Dir (and the pack's sheets): down, up, left, right.
+
+def axe_in_hand() -> Image.Image:
+    """The pack's wood axe as held (AxeTool/SpriteInHand, which points down), turned to the four facings: 4 frames of
+    9x9, down, up, left, right. Turned by whole quarter turns, so no pixel changes."""
+    src = pack('Items/WeaponCharacter/AxeTool/SpriteInHand.png')
+    turns = [src, src.transpose(Image.ROTATE_180), src.transpose(Image.ROTATE_270), src.transpose(Image.ROTATE_90)]
+    out = Image.new('RGBA', (9 * 4, 9), (0, 0, 0, 0))
+    for i, t in enumerate(turns):
+        out.paste(t, (i * 9, 0))
+    return out
+
+
+def slash_sheet() -> Image.Image:
+    """The pack's arc slash (FX/Slash/SpriteSheetArc, 6 frames of 38x34, swung downwards) padded to 38x38 and turned to
+    the four facings: a row per facing (down, up, left, right), 6 frames each."""
+    src = pack('FX/Slash/SpriteSheetArc.png')
+    out = Image.new('RGBA', (38 * 6, 38 * 4), (0, 0, 0, 0))
+    for f in range(6):
+        sq = Image.new('RGBA', (38, 38), (0, 0, 0, 0))
+        sq.paste(src.crop((f * 38, 0, f * 38 + 38, 34)), (0, 4))   # the arc's open side up, towards the swinger
+        for row, t in enumerate([sq, sq.transpose(Image.FLIP_TOP_BOTTOM), sq.transpose(Image.ROTATE_270), sq.transpose(Image.ROTATE_90)]):
+            out.paste(t, (f * 38, row * 38))
+    return out
+
+
+def arrow_sheet() -> Image.Image:
+    """The bone archer's arrow in eight directions, 13x13 each: east, south-east, south, south-west, west, north-west,
+    north, north-east (clockwise on screen). The four straight ones are the pack's FX/Projectile/Arrow (pointing east)
+    turned by quarter turns; the diagonals are drawn here in its colours."""
+    src = pack('FX/Projectile/Arrow.png')                    # 13x5, the head to the east
+    east = Image.new('RGBA', (13, 13), (0, 0, 0, 0))
+    east.paste(src, (0, 4))
+    se = Canvas(13, 13)                                       # the diagonal, drawn: fletching, shaft, head
+    for i in range(3, 9):
+        se.put(i, i, '#a3754e')
+    se.put(2, 2, '#e0394c'); se.put(3, 2, '#e0394c'); se.put(2, 3, '#e0394c'); se.put(1, 2, '#8f3e56'); se.put(2, 1, '#8f3e56')
+    se.put(9, 9, '#f2eaf1'); se.put(10, 10, '#f2eaf1'); se.put(10, 9, '#abc2bc'); se.put(9, 10, '#abc2bc')
+    se.outline()
+    se = se.im
+    dirs = [east, se, east.transpose(Image.ROTATE_270), se.transpose(Image.FLIP_LEFT_RIGHT),
+            east.transpose(Image.FLIP_LEFT_RIGHT), se.transpose(Image.ROTATE_180), east.transpose(Image.ROTATE_90),
+            se.transpose(Image.FLIP_TOP_BOTTOM)]
+    out = Image.new('RGBA', (13 * 8, 13), (0, 0, 0, 0))
+    for i, d in enumerate(dirs):
+        out.paste(d, (i * 13, 0))
+    return out
+
+
+# The para (combat.md §3): in folk belief a witch's helper made of stolen wool wound into a ball, with sticks for legs,
+# that carries off milk and butter for its owner. Drawn here: a ball of red-brown yarn, its strands wound round, two
+# glinting eyes, twig legs and arms, and a loose end of thread trailing behind. 14x12, 4 frames of a quick scurry.
+YARN = ('#7b473c', '#965340', '#cf736d')   # shade, wool, strands
+
+
+def para_frame(t: int) -> Canvas:
+    c = Canvas(14, 12)
+    bob = t % 2
+    legs = [((5, 8), (3, 11)), ((8, 8), (9, 11))] if t % 2 == 0 else [((5, 8), (5, 11)), ((8, 8), (7, 11))]
+    for a, b in legs:                                         # twig legs, behind the ball
+        c.line([a, b], '#a3754e')
+    c.line([(4, 5 - bob), (1, 3 - bob + (t // 2))], '#a3754e')   # a twig arm reaching forward
+    c.line([(11, 5 - bob), (13, 6 - bob)], '#a3754e')          # and one behind
+    ball = Canvas(14, 12)
+    ball.ellipse(7, 5.5 - bob, 4.6, 4.4, YARN[1])
+    for x, y in ((9, 8), (10, 7), (10, 8), (11, 6), (11, 5), (8, 9), (9, 9)):   # shade underneath, behind
+        if ball.filled(x, y - bob):
+            ball.put(x, y - bob, YARN[0])
+    for k in (-1, 2, 5):                                      # three strands wound across the ball
+        for i in range(10):
+            x, y = 3 + i, k - bob + (i * 2) // 3
+            if ball.filled(x, y) and ball.filled(x + 1, y) and ball.filled(x, y + 1):
+                ball.put(x, y, YARN[2])
+    c.paste(ball, 0, 0)
+    c.rect(3, 4 - bob, 4, 2, '#141b1b')                      # a dark face in the wool, with two eyes glinting
+    c.put(3, 4 - bob, '#ffe18d'); c.put(5, 4 - bob, '#ffe18d')
+    tail = [(11, 7 - bob), (12, 8), (13, 8 - (t % 2))]       # the loose end of thread, flicking
+    for x, y in tail:
+        c.put(x, y, YARN[2])
+    c.outline()
+    return c
+
+
+def para_sheet() -> Image.Image:
+    return strip([para_frame(t) for t in range(4)])
+
+
+# The bone archer (combat.md §3): a shade of Tuonela with a bow. The pack's Skeleton (Kalma's sprite) turned from white
+# bone to a cold, dusky blue, a ragged dark hood over the skull, and the pack's bow held upright. 22x20: frames 0-3
+# walk, frame 4 draws the bow with an arrow nocked (the tell before the shot).
+SHADE = {'#f2eaf1': '#b8dce5', '#abc2bc': '#79b8ce', '#8d977f': '#4a5270'}
+HOOD = ('#2c2a3b', '#3b3643')
+
+
+def hood(c: Canvas, x: int, y: int) -> None:
+    """A ragged hood over the left-facing skull whose 16x16 cell is at (x, y): over the crown and down the back."""
+    for row, (x0, x1) in enumerate([(4, 12), (3, 13), (3, 14), (5, 14), (8, 14), (10, 14), (11, 14), (12, 14)]):
+        for i in range(x0, x1 + 1):
+            if c.filled(x + i, y + 2 + row):
+                c.put(x + i, y + 2 + row, HOOD[0] if (i + row) % 5 else HOOD[1])
+    for i in range(4, 13):                                    # the hood's lit edge
+        if c.filled(x + i, y + 3):
+            c.put(x + i, y + 3, HOOD[1])
+    for i, j in ((13, 10), (14, 11), (13, 12)):                # rags hanging down the back
+        c.put(x + i, y + j, HOOD[0])
+
+
+def archer_frame(row: int, drawn: bool) -> Canvas:
+    src = remap(pack(CHAR + 'Skeleton/SpriteSheet.png'), SHADE)
+    c = Canvas(22, 20)
+    c.paste_image(cell(src, 2, row), 6, 3)
+    hood(c, 6, 3)
+    c.put(8, 11, '#71ddee')                                   # a cold glint in the eye socket
+    bow = pack('Items/WeaponCharacter/Bow/Sprite.png').transpose(Image.ROTATE_270)   # upright, its belly forward
+    if drawn:
+        # The string pulled back to the chest and an arrow laid on it, pointing at the target.
+        bow = bow.crop((0, 0, 6, 15))
+        c.paste_image(bow, 1, 4)
+        c.line([(6, 5), (10, 11), (6, 17)], '#ffe18d')
+        arrow = pack('FX/Projectile/Arrow.png').transpose(Image.FLIP_LEFT_RIGHT)
+        c.paste_image(arrow, 0, 9)
+    else:
+        c.paste_image(bow, 1, 4)
+    c.outline()
+    return c
+
+
+def archer_sheet() -> Image.Image:
+    return strip([archer_frame(r, False) for r in range(4)] + [archer_frame(4, True)])
+
+
+# Pohjola's sorcerer (combat.md §3): the pack's NinjaMageBlack, a hooded mage with a pointed hat, his grey robe turned
+# a dark violet, the brim the verdigris of Pohjola and his eyes copper fire, with the pack's stick as a copper-shod staff
+# crowned by the binding spell's violet light. 20x24: frames 0-3 walk, frames 4-5 chant (the tell: the staff raised,
+# its light swelling, sparks round it).
+SORCERER = {'#4e484a': '#3b3643', '#5f7160': '#2d697b', '#e0394c': '#ffad5d', '#e3f1f5': '#d3a2c0', '#f2ad7d': '#d3a2c0',
+            '#cf736d': '#a5608b'}
+STAFF = {'#a3754e': '#d78b4a', '#abc2bc': '#7b473c', '#f2eaf1': '#965746'}   # dark wood, shod in copper
+SPELL = ('#3d4d8e', '#7466c8', '#a9a6ee', '#ffffff')         # rim, body, glow, core: the binding light
+
+
+def spell_light(c: Canvas, cx: int, cy: int, r: int) -> None:
+    c.ellipse(cx + 0.5, cy + 0.5, r + 0.6, r + 0.6, SPELL[0])
+    c.ellipse(cx + 0.5, cy + 0.5, r, r, SPELL[1])
+    c.ellipse(cx, cy, max(1.0, r - 1.2), max(1.0, r - 1.2), SPELL[2])
+    c.put(cx, cy, SPELL[3])
+
+
+def sorcerer_frame(row: int, chant: int) -> Canvas:
+    src = remap(pack(CHAR + 'NinjaMageBlack/SpriteSheet.png'), SORCERER)
+    staff = remap(pack('Items/WeaponCharacter/Stick/Sprite.png'), STAFF)
+    c = Canvas(20, 24)
+    c.paste_image(cell(src, 2, row), 4, 8)
+    lift = 2 if chant else 0
+    c.paste_image(staff, 1, 7 - lift)
+    c.put(8, 19 - lift, '#d3a2c0')                            # his pale hand on the staff
+    c.put(3, 19 - lift, '#d3a2c0')
+    c.outline()
+    if chant:
+        spell_light(c, 2, 5 - lift, 2 if chant == 1 else 3)
+        for x, y in (((0, 1), (6, 3), (5, 9)) if chant == 1 else ((5, 0), (0, 8), (7, 6))):   # sparks of the spell
+            c.put(x, y, SPELL[2])
+    else:
+        spell_light(c, 2, 6, 1)
+    return c
+
+
+def sorcerer_sheet() -> Image.Image:
+    return strip([sorcerer_frame(r, 0) for r in range(4)] + [sorcerer_frame(4, 1), sorcerer_frame(4, 2)])
+
+
+def binding_orb() -> Image.Image:
+    """The sorcerer's binding spell in flight: a slow violet-blue orb with two motes circling it. 14x14, 4 frames."""
+    import math
+    frames = []
+    for t in range(4):
+        c = Canvas(14, 14)
+        r = 4 + (t % 2) * 0.6                                  # it swells and settles as it flies
+        c.ellipse(7, 7, r + 1.4, r + 1.4, SPELL[0])
+        c.ellipse(7, 7, r + 0.4, r + 0.4, SPELL[1])
+        c.ellipse(6.4, 6.4, r - 1.6, r - 1.6, SPELL[2])
+        c.rect(5, 5, 2, 2, SPELL[3])
+        for k in range(3):                                     # a swirl through the light
+            a = (t / 4 + k / 3) * 6.283
+            c.put(round(7 + math.cos(a) * 3), round(7 + math.sin(a) * 3), '#a5608b')
+        for k in range(2):                                     # two motes circling outside
+            a = (t / 4 + k / 2) * 6.283 + 0.6
+            c.put(round(6.5 + math.cos(a) * 6), round(6.5 + math.sin(a) * 6), SPELL[2])
+        frames.append(c)
+    return strip(frames)
+
+
+def eyrie() -> Canvas:
+    """Louhi's eagle's eyrie (combat.md §3), a board site: a crag of fell stone with a great nest of sticks on top,
+    where the eagle takes a worn gear piece. 32x32, like the other sites."""
+    c = Canvas(CELL, CELL)
+    c.ellipse(16, 25, 14, 6, 'stone1')                       # the crag: a heap of fell stone, steep on top
+    c.ellipse(14, 18, 8, 8, 'stone1')
+    c.ellipse(21, 21, 7, 6, 'stone2')
+    c.ellipse(11, 18, 4, 6, 'stone2')                         # lit faces
+    c.ellipse(7, 25, 4, 3, 'stone2')
+    c.ellipse(19, 29, 11, 2, 'stoneDark')                     # shade at the foot
+    for x, y in ((16, 16), (17, 17), (17, 18), (16, 22), (17, 23), (12, 26), (13, 27), (24, 25), (25, 26)):   # cracks
+        c.put(x, y, 'stoneDark')
+    c.ellipse(7, 21, 3, 1.3, 'snow')                          # snow on the ledges
+    c.ellipse(23, 16.5, 3.5, 1.4, 'white')
+    nest = Canvas(CELL, CELL)
+    nest.ellipse(16, 10, 11, 4.2, 'wood0')                    # the nest: a broad bowl of sticks
+    nest.ellipse(16, 8.6, 7.5, 2, '#2c2a3b')                  # its hollow
+    r = random.Random(43)
+    for _ in range(18):                                       # sticks laid round the rim, some poking out
+        x = r.randint(5, 26)
+        y = r.choice((7, 9, 10, 11, 12)) if not 11 < x < 21 else r.choice((10, 11, 12))
+        dx = r.choice((-4, -3, 3, 4))
+        nest.line([(x, y), (x + dx, y + r.choice((-1, 0, 1)))], r.choice(('wood2', 'straw', 'wood1')))
+    nest.put(22, 7, 'white'); nest.put(23, 6, 'white'); nest.put(24, 5, 'snowShade')   # a feather caught in the sticks
+    nest.ellipse(9, 7.6, 2.5, 1, 'snow')                      # snow on the rim
+    c.paste(nest, 0, 0)
+    c.outline()
+    return c
+
+
+COMBAT = [  # (file name, what makes it): for COMBAT_SPRITES and APPRENTICE_ATTACK in src/game/art.ts
+    ('axe-in-hand.png', axe_in_hand),
+    ('slash.png', slash_sheet),
+    ('arrow.png', arrow_sheet),
+    ('para.png', para_sheet),
+    ('bone-archer.png', archer_sheet),
+    ('sorcerer.png', sorcerer_sheet),
+    ('binding-orb.png', binding_orb),
+    ('eyrie.png', lambda: eyrie().im),
+]
+
+COMBAT_PROVENANCE = """\
+| axe-in-hand.png | The apprentice's axe as held in a swing, 4 frames of 9x9 (down, up, left, right) | `ninja-adventure/Items/WeaponCharacter/AxeTool/SpriteInHand.png` (CC0), turned by quarter turns (no pixel changed) |
+| slash.png | The axe's arc, a row per facing (down, up, left, right), 6 frames of 38x38 | `ninja-adventure/FX/Slash/SpriteSheetArc.png` (CC0), padded and turned by quarter turns (no pixel changed) |
+| arrow.png | The bone archer's arrow in 8 directions, 13x13 each | The straight four from `ninja-adventure/FX/Projectile/Arrow.png` (CC0), turned; the diagonals drawn by the script in its colours |
+| para.png | The para (a yarn-ball thief spirit), 4 frames facing left | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| bone-archer.png | The bone archer, a shade of Tuonela: 4 walk frames and 1 drawing the bow, facing left | Derived from `ninja-adventure/Actor/Character/Skeleton/SpriteSheet.png` (CC0): recoloured, a hood drawn on; `ninja-adventure/Items/WeaponCharacter/Bow/Sprite.png` and `FX/Projectile/Arrow.png` (CC0) added |
+| sorcerer.png | Pohjola's sorcerer: 4 walk frames and 2 chanting, facing left | Derived from `ninja-adventure/Actor/Character/NinjaMageBlack/SpriteSheet.png` (CC0): recoloured; `ninja-adventure/Items/WeaponCharacter/Stick/Sprite.png` (CC0) recoloured as his staff; the spell's light drawn by the script |
+| binding-orb.png | The sorcerer's binding spell in flight, 4 frames | Drawn from scratch by the script |
+| eyrie.png | Louhi's eagle's eyrie, a 32x32 board site | Drawn from scratch by the script, using colours from the pack's Palette.png |
+"""
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     pieces = [('bog-a', bog(1)), ('bog-b', bog(2)), ('field-a', field(3, False)), ('field-b', field(4, True)),
@@ -873,7 +1123,9 @@ def main() -> None:
         sheet_fn().save(OUT / f'{stem}.png')
         face_fn().save(OUT / f'{stem}-face.png')
     ilmarinen_face().save(OUT / 'ilmarinen-face.png')
-    order = ', '.join(f'{i}: {n}' for i, (n, _) in enumerate(pieces))
+    for name, make in COMBAT:
+        make().save(OUT / name)
+    order =', '.join(f'{i}: {n}' for i, (n, _) in enumerate(pieces))
     (OUT / 'PROVENANCE.md').write_text(f"""# Generated art
 
 Made by `tools/art/generate.py` in this repository, in the style and palette of the Ninja Adventure pack (CC0).
@@ -901,7 +1153,7 @@ Re-run the script to rebuild these files; it is deterministic.
 | louhi-face.png | Louhi's portrait | Derived from `ninja-adventure/Actor/Character/OldWoman/Faceset.png` (CC0): recoloured, eyes opened, a gap-toothed grin drawn in |
 | louhi-eagle.png, louhi-eagle-face.png | Louhi as the giant eagle, 2 frames side view, and its portrait | Drawn from scratch by the script, using colours from the pack's Palette.png |
 | ilmarinen-face.png | Ilmarinen's portrait | Derived from `ninja-adventure/Actor/Character/Monk/Faceset.png` (CC0): hood and robe recoloured as leather, hair and beard greyed, soot added |
-""", encoding='utf-8')
+{COMBAT_PROVENANCE}""", encoding='utf-8')
     print('Wrote', ', '.join(p.name for p in sorted(OUT.iterdir())))
 
 

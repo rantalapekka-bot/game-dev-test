@@ -42,13 +42,13 @@ and unfreezes more of the board. Each act draws its challengers from a pool, so 
 *Region: the northern fells, the borderlands of Pohjola, the copper mountain.*
 - **Beat 7:** **Kullervo**, cursed and terribly strong, is sent against you. If you've learned *his* origin,
   you can sing it to him and he lays down his sword. In that case the contest becomes a test of words instead of steel.
-- **Beat 8:** Louhi sends **Otso, the bear**. Shards of the Sampo can be found in the northern bogs and shores.
+- **Beat 8:** Louhi sends **Otso, the bear**. Pieces of the Sampo's lid (the *kirjokansi* Louhi carried home in runo 43) can be found on the Fells of Pohjola.
 - **Beat 9:** The final contest at the copper mountain against **Louhi in her giant eagle form**.
 
 ### Endings, depending on what you learned
 - **The ending of steel:** defeat Louhi and break the mountain open. The sun and moon return, but Pohjola will
   remember, and the cycle of revenge goes on.
-- **The ending of song:** if you've completed *the Origin of the Long Night* and gathered the Sampo's shards, the
+- **The ending of song:** if you've completed *the Origin of the Long Night* and gathered the three pieces of the Sampo's lid, the
   apprentice sings the true origin, including Väinölä's theft. Louhi is bound by the truth and not by force.
   The sun returns with a price that is agreed rather than taken.
 - **Defeat:** the hearth of Väinölä goes out. *(When this happens is defined in mechanics.md: running out of hope.)*

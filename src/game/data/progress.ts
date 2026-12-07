@@ -51,7 +51,8 @@ export const BUILDINGS: BuildingDef[] = [
     levels: [
       { cost: { wood: 3 }, text: 'Skis: walk 30% faster on open snow and fields.' },
       { cost: { wood: 4, iron: 2 }, text: 'A sledge: carry 3 more.' },
-      { cost: { copper: 2, wood: 3, food: 2 }, text: 'A reindeer for the sledge: carry 3 more again.' },
+      // The human's idea (combat.md §5): fell skis in place of "carry 3 more again".
+      { cost: { copper: 2, wood: 3, food: 2 }, text: 'Fell skis: the fell sides cost half their extra cold.' },
     ],
   },
   {

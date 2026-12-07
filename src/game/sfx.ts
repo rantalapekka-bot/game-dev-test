@@ -112,6 +112,25 @@ export class Sfx {
     else if ((foe === 'pike-mother' || foe === 'iku-turso') && attacks) this.play('water', 0.6);
     else if (attacks) this.play('slash', 0.6);
   }
+  // v0.10 (the combat-art block): the apprentice's fights (docs/design/combat.md). The shield's block is block() above.
+  /** The axe swung: a heavy whoosh, pitched a little differently each time. */
+  swing(): void {
+    this.turn++;
+    this.play('axeSwing', 1, 0.9 + 0.06 * (this.turn % 3));
+  }
+  /** The axe striking a foe: a chop, fuller for a full-gauge swing. */
+  hitFoe(full = true): void {
+    this.play('chop', full ? 0.8 : 0.5, full ? 0.9 : 1.1);
+  }
+  /** The apprentice hit: a dull thud. */
+  hurt(): void {
+    this.play('thud', 0.8);
+  }
+  /** A para snatching something from the pack: a quick dart, and a falling run on the kantele. */
+  steal(): void {
+    this.play('dart', 0.55, 1.3);
+    kanteleFlourish(this.audio, [7, 4, 2], 0.06);
+  }
   win(): void {
     this.play('success', 0.8);
   }

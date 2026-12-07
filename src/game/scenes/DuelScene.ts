@@ -410,7 +410,8 @@ export class DuelScene extends Scene {
       g.fillCircle(r.x + 10, r.y + 10, 7, PAL.void);
       g.fillCircle(r.x + 10, r.y + 10, 6, playable ? PAL.dusk : PAL.night3);
       const cost = cardCost(this.state, c);
-      g.text(`${cost}`, r.x + 10, r.y + 5, { color: cost > c.cost ? PAL.red : PAL.white, align: 'center' });
+      // Red when it costs more (mocked), green when less (the ember verse of the dawn makes the first verse free).
+      g.text(`${cost}`, r.x + 10, r.y + 5, { color: cost > c.cost ? PAL.red : cost < c.cost ? PAL.green : PAL.white, align: 'center' });
       const nameH = g.text(c.name, r.x + r.w / 2, r.y + 59, { color: SOURCE_COLOR[c.source], align: 'center', maxWidth: r.w - 8, shadow: PAL.void });
       let y = r.y + 61 + nameH;
       for (const l of this.cardLines(c, id)) {

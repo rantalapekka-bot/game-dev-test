@@ -36,6 +36,7 @@ export const CREDITS: readonly CreditSection[] = [
     lines: [
       "Hiisi's elk (from the pack's horse), Old Hilja's hut (from the pack's house), the Swan of Tuonela, the Pike's Mother, the singing stone and the map pieces: drawn in code",
       "Kullervo, Märkähattu, the Master of Pohjola, Kivutar, Louhi and Ilmarinen (from the pack's characters), Otso's portrait (from the pack's bear), Otso, Hiisi's hornet, Kivutar's cauldron and Louhi's eagle: drawn in code",
+      "The para, the bone archer (from the pack's skeleton), Pohjola's sorcerer (from the pack's mage), the binding spell and the eagle's eyrie: drawn in code",
       "The kantele music, wind, chimes and the wolf's howl: synthesised in the browser",
       'The pixel font: made by hand',
     ],

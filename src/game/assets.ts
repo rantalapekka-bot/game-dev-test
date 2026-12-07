@@ -148,6 +148,18 @@ export const IMAGES = {
   lands: `${G}lands/lands.png`,
   landWater: `${G}lands/water.png`,
   kota: `${G}lands/kota.png`,
+  // v0.10 (the combat-art block): the apprentice's fights (docs/design/combat.md). Attack.png is the pack's own; the
+  // rest are made by tools/art/generate.py. COMBAT_SPRITES, APPRENTICE_ATTACK and AXE_IN_HAND in art.ts lay them out.
+  // (The arrow is `arrowShot`: `arrow` above is the duel's card art.)
+  apprenticeAttack: `${N}Actor/Character/Eskimo/SeparateAnim/Attack.png`,
+  axeInHand: `${G}axe-in-hand.png`,
+  slash: `${G}slash.png`,
+  para: `${G}para.png`,
+  boneArcher: `${G}bone-archer.png`,
+  sorcerer: `${G}sorcerer.png`,
+  arrowShot: `${G}arrow.png`,
+  bindingOrb: `${G}binding-orb.png`,
+  eyrie: `${G}eyrie.png`,
 } as const;
 export type ImageKey = keyof typeof IMAGES;
 
@@ -196,6 +208,11 @@ export const SOUNDS = {
   wings: `${S}Creature/Wings.wav`,
   water: `${S}Elemental/Water2.wav`,
   strange: `${S}Magic & Skill/Strange.wav`,
+  // v0.10 (the combat-art block): the apprentice's fights (sfx.ts swing, hitFoe, hurt and steal).
+  axeSwing: `${S}Whoosh & Slash/Whoosh.wav`,
+  dart: `${S}Whoosh & Slash/Whoosh2.wav`,
+  chop: `${S}Hit & Impact/Hit9.wav`,
+  thud: `${S}Hit & Impact/Impact3.wav`,
   cardPlace1: `${KC}card-place-1.ogg`,
   cardPlace2: `${KC}card-place-2.ogg`,
   cardPlace3: `${KC}card-place-3.ogg`,

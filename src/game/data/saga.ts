@@ -11,8 +11,11 @@ import type { StoryPage } from './story';
  * - runo 33: Ilmarinen's wife, Louhi's daughter, is killed by the beasts Kullervo sang out of her cattle.
  * - runos 38-39: Ilmarinen tells Väinämöinen the Sampo grinds on in Pohjola, and they set out to take it.
  * - runo 42: they sing Pohjola to sleep, dig the Sampo out of the mountain and row it south.
- * - runo 43: Louhi follows as a giant eagle. The Sampo breaks in the sea, and its shards wash ashore; Louhi carries off
- *   a piece of the lid, and vows frost, the bear, plagues and the hiding of the sun and moon.
+ * - runo 43: Louhi follows as a giant eagle. The Sampo breaks in the sea. Louhi carries home to Pohjola its lid of many
+ *   colours (kirjokansi), and that is why Pohjola is poor; the rest sinks, and Väinämöinen sows the pieces that wash
+ *   ashore. She vows frost, the bear, plagues and the hiding of the sun and moon.
+ * - runo 48: the Sun's son (Päivän poika) cuts open the fish that swallowed the fire. The human named Hiillos for him
+ *   (2026-12-07): it is the name he remembers with all nine ember verses.
  * - runo 47: Louhi catches the sun and the moon and hides them in the mountain. Ukko strikes fire with his sword.
  * - runo 49: Ilmarinen forges a collar and chains for Louhi, and she, frightened, lets the sun and moon go.
  * The human's call (act3.md, decision 9): both endings end in Hiillos's fate D, the Sun Shared.
@@ -102,27 +105,31 @@ export const UKKO_STONE: { noHoney: StoryPage; done: StoryPage } = {
 };
 
 /**
- * The three shards of the Sampo, one found each moon of Act III (in order). The Sampo broke in the sea battle, and Louhi
- * carried off what she could of its lid (runo 43): the eagle dropped these on the fells, flying home. It ground a binful
- * for eating, a binful for selling and a binful for keeping (runo 10), and its shards make the fields grow (runo 43).
+ * The three pieces of the Sampo's lid, one found each moon of Act III (in order). The human's call (2026-12-07): the
+ * pieces on the fells are of the lid of many colours (kirjokansi) that Louhi carried home to Pohjola from the sea battle
+ * (runo 43); the rest of the mill sank, and Väinämöinen sowed what washed ashore. How the lid came to lie in pieces on
+ * the fells is the AI's draft: it would not grind without the mill, and Louhi broke it in her grief and kept the last
+ * piece in her own nest. The mill ground a binful for eating, a binful for selling and a binful for keeping (runo 10),
+ * and its pieces make things grow (runo 43). In-game noun: "a piece of the Sampo's lid", or "lid piece" where short.
+ * Code names (`SAMPO_SHARDS`, quests `shard-1..3`) are unchanged.
  */
 export const SAMPO_SHARDS: readonly [StoryPage, StoryPage, StoryPage] = [
   {
-    title: 'A shard of the Sampo',
-    text: 'Something glints in the snow at the foot of a crag, where nothing should glint: a splinter of many colours, warm as new milk. It fell from a great height, and it fell hard.',
+    title: "A piece of the Sampo's lid",
+    text: 'Something glints in the snow at the foot of a crag, where nothing should glint: a curved piece of copper worked in many colours, warm as new milk. It was a lid once, and someone threw this piece down hard.',
     quote: 'It hums under your hand like a mill turning far away: a binful for eating, a binful for selling, a binful for keeping.',
-    note: 'A shard of the Sampo, the bright mill. The eagle dropped it here, flying home.',
+    note: "A piece of the Sampo's lid. When the bright mill broke in the sea, Louhi carried its lid home to Pohjola. Without the mill, it would not grind.",
   },
   {
-    title: 'A shard of the Sampo',
-    text: 'A shard of the lid is frozen into a waterfall, its colours caught in the ice like a fish. You chip it free with a stone. Around the hole it leaves, the ice melts into a little pool, and green shoots stand up in it, in midwinter.',
-    note: 'A second shard of the Sampo.',
+    title: "A piece of the Sampo's lid",
+    text: 'A piece of the lid is frozen into a waterfall, its colours caught in the ice like a fish. You chip it free with a stone. Around the hole it leaves, the ice melts into a little pool, and green shoots stand up in it, in midwinter.',
+    note: 'A second piece of the lid. Someone broke it apart and left it all over the fells.',
   },
   {
-    title: 'A shard of the Sampo',
-    text: "On a ledge of the fell is an eagle's nest as wide as a sauna roof, built of whole birches. It is empty. In the middle of it, where the eggs should be, lies the last shard, and it is still warm.",
+    title: "A piece of the Sampo's lid",
+    text: "On a ledge of the fell is an eagle's nest as wide as a sauna roof, built of whole birches. It is empty. In the middle of it, where the eggs should be, lies the last piece of the lid, and it is still warm.",
     quote: 'Under it the nest is lined with grain.',
-    note: 'The third shard: you hold all that is left of the bright mill. With the whole Origin of the Long Night, it could be sung true.',
+    note: "The third piece: you hold the whole lid, all of the bright mill that Pohjola kept. With the whole Origin of the Long Night, it could be sung true.",
   },
 ];
 
@@ -142,12 +149,12 @@ export const OLD_FORGE: StoryPage = {
 const CONFESSION_FORGED =
   '"Vipunen told you half of it," he says at last. "The other half is mine. I forged the Sampo. I forged it in Pohjola, as the price of the Mistress\'s daughter, and she paid me fair: I took my bride home. Then my wife died, and the mill was still grinding in the copper mountain, and I told myself that a bride-price comes back when the bride is gone."';
 const CONFESSION_ROWED =
-  '"So we went north, the three of us. Väinämöinen sang Pohjola to sleep, we dug the mill out of the mountain, and I rowed it south with my own arms. It broke in the sea, and she took the sun for it. We stole first. Väinämöinen knew it from the first night. So did I."';
+  '"So we went north, the three of us. Väinämöinen sang Pohjola to sleep, we dug the mill out of the mountain, and I rowed it south with my own arms. It broke in the sea. She flew home with the lid in her claws, the rest went to the bottom, and she took the sun for it. We stole first. Väinämöinen knew it from the first night. So did I."';
 
 /**
  * Act III ends: Ilmarinen's confession, the second fragment of the Origin of the Long Night (paragraphs, as visits are).
- * Varied by the act's wins and by the shards found: with fewer than three, the song can no longer be sung at the shore
- * (the Last Night has no journey), and he says so gently.
+ * Varied by the act's wins and by the pieces of the Sampo's lid found (`shards`): with fewer than three, the song can
+ * no longer be sung at the shore (the Last Night has no journey), and he says so gently. He made the lid (runo 10).
  */
 export function ilmarinenConfession(wins: number, shards: number): string[] {
   const tally = [
@@ -159,10 +166,10 @@ export function ilmarinenConfession(wins: number, shards: number): string[] {
   const n = Math.max(0, Math.min(3, shards));
   const found =
     n === 3
-      ? 'He sees the three shards in your bundle and goes still. "All that is left of it," he says. "Then you can sing it true, if you have the whole song. Not the way we tell it in the long nights. The way it was."'
+      ? 'He sees the three pieces of the lid in your bundle and goes still. "I made that lid," he says. "Her share of the mill, whole again. Then you can sing it true, if you have the whole song. Not the way we tell it in the long nights. The way it was."'
       : n > 0
-        ? `He sees the shard${n === 1 ? '' : 's'} in your bundle. "${n === 1 ? 'One' : 'Two'} of three," he says. "The rest are under the snow, and the shore is tomorrow. Then she will be answered the old way." He touches the chain on his shoulder. "I made this for that."`
-        : '"The shards are still up there under the snow," he says, "and the shore is tomorrow. Then she will be answered the old way." He touches the chain on his shoulder. "I made this for that. I hoped it would not be needed."';
+        ? `He sees the ${n === 1 ? 'piece' : 'pieces'} of the lid in your bundle. "${n === 1 ? 'One' : 'Two'} of three," he says. "The rest are under the snow, and the shore is tomorrow. Then she will be answered the old way." He touches the chain on his shoulder. "I made this for that."`
+        : '"The lid I made her is still up there in pieces, under the snow," he says, "and the shore is tomorrow. Then she will be answered the old way." He touches the chain on his shoulder. "I made this for that. I hoped it would not be needed."';
   return [
     `Nine moons have passed in the dark. ${tally} That night Ilmarinen comes down from the fells to Väinölä's fire, with soot on his hands and a copper chain over his shoulder. He sits where Väinämöinen sat, and for a long time he only looks at Hiillos.`,
     CONFESSION_FORGED,
@@ -204,7 +211,7 @@ export const LAST_NIGHT: StoryPage = {
 export const THE_SHORE: readonly StoryPage[] = [
   {
     title: 'The Sampo shore',
-    text: 'The sea is frozen as far as you can see, and the ice is full of wreckage: oars, a split rudder, the ribs of a boat standing up out of the white. Here and there the ice glows faintly, many-coloured, where a splinter of the bright mill is frozen in.',
+    text: 'The sea is frozen as far as you can see, and the ice is full of wreckage: oars, a split rudder, the ribs of a boat standing up out of the white. Here and there the ice glows faintly, where a splinter of the bright mill is frozen in: what the sea did not keep, and Väinämöinen did not sow.',
   },
   {
     title: 'The Sampo shore',
@@ -213,7 +220,7 @@ export const THE_SHORE: readonly StoryPage[] = [
   },
   {
     title: 'The Sampo shore',
-    text: 'The wind drops. A shadow crosses the ice, and an old grey woman comes down out of the sky onto the broken lid of the mill, gap-toothed, with a voice like a winter gate. Louhi, the Mistress of Pohjola.',
+    text: 'The wind drops. A shadow crosses the ice, and an old grey woman comes down out of the sky onto the wreck of the mill, gap-toothed, with a voice like a winter gate. Louhi, the Mistress of Pohjola.',
     quote: '"So Väinölä sends its ember to pay its debts," she says. "Come, then. I have brought everyone you beat."',
     note: 'The last duel. Louhi sends the ones Hiillos has beaten, and then she becomes the eagle.',
   },
@@ -226,11 +233,15 @@ export const THE_SHORE: readonly StoryPage[] = [
 const SUN_SHARED =
   'So it has been ever since. Each summer Hiillos walks north, and over the fells of Pohjola the sun does not set: that is the midnight sun. Each winter he walks home to Väinölä, and the north goes dark for a while: that is the kaamos. It is not the Long Night. That one ended at the shore.';
 
-/** With all 9 of his origin's verses found, Hiillos remembers his mother, the Sun, and his name (act3.md §6). */
+/**
+ * With all 9 of his origin's verses found, Hiillos remembers his mother, the Sun, and his name (act3.md §6). The human
+ * named it (2026-12-07): Päivän poika, the Sun's son, from runo 48. It is said here once, and nowhere else in the game:
+ * before this the verses only say he had a name.
+ */
 function remembers(embers: number): string[] {
   return embers >= 9
     ? [
-        "On his first night under the northern summer, Hiillos remembers it all: his mother, the Sun, who took him back into her light every evening, and his own name, the one she called him home by. He tells it to you once, by the fire, and to nobody else. In Väinölä they still call him Hiillos.",
+        'On his first night under the northern summer, Hiillos remembers it all: his mother, the Sun, who took him back into her light every evening, and the name she called him home by. He tells it to you once, quietly, by the fire, and to nobody else: Päivän poika, the Sun\'s son. In Väinölä they still call him Hiillos.',
       ]
     : [];
 }
@@ -253,13 +264,13 @@ export function endingOfSteel(embers: number): string[] {
 
 /**
  * The ending of song (paragraphs): the True Origin sung to the eagle, Väinölä's theft and all, and the price agreed,
- * not taken (plot.md). The shards go back to Pohjola, whose they were.
+ * not taken (plot.md). The pieces of the lid go back to Pohjola, which carried the lid home (runo 43).
  */
 export function endingOfSong(embers: number): string[] {
   return [
     "When Louhi rises as the eagle, you stop fighting and start to sing: not a war-song, but an origin, the true one. Ilmarinen's bride-price. The mill dug out of the mountain by night. Väinämöinen at the oar. The mill breaking. The vow on the cold anvil. You leave nothing out, least of all the parts about Väinölä.",
     'The eagle\'s wings fold. Louhi stands on the ice, an old woman, and listens to the end. "So," she says. "Somebody in the south can count."',
-    'You lay the three shards on the ice before her: all that is left of the bright mill. Then Hiillos steps forward and says what he will give for the rest.',
+    'You lay the three pieces of the lid on the ice before her: her share of the bright mill, the share she carried home and broke. Then Hiillos steps forward and says what he will give for the rest.',
     '"Half of every year," he says. "Your summers, all day and all night, for as long as there is a north." Louhi looks at him for a long time, the sun\'s own ember standing on her ice, and nods. The price is in the song now, and a sung price holds.',
     'She lets the sun and the moon out of the copper mountain herself, one at a time, the way you let out a breath you have held too long. The light runs over the fells and down the rivers, all the way home to Väinölä.',
     SUN_SHARED,

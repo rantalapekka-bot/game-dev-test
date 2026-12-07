@@ -237,6 +237,91 @@ export const FOE_SPRITES: Record<string, { image: ImageKey; face: ImageKey; fram
   'louhi-eagle': { image: 'louhiEagle', face: 'louhiEagleFace', frameW: 64, frameH: 46, frames: 2, fps: 3, scale: 3, flip: false },
 };
 
+// ---------------------------------------------------------------- v0.10 (the combat-art block): the apprentice's fights
+
+/**
+ * A sprite in the apprentice's fights (docs/design/combat.md), drawn at 1x on the board like the apprentice (16x16)
+ * and the bear. Frames of `w` x `h` run along the sheet's first row; the first `frames` loop at `fps`. (ax, ay) is the
+ * pixel of a frame that goes on the thing's position: the feet for those that walk, the middle for missiles. Foes face
+ * left: flip them (`flipX`) to face right, as the board does with the bear. `tell` is the pose before the foe acts,
+ * `tell.frames` more frames from `tell.from`, played at the same fps.
+ */
+export interface CombatSprite {
+  image: ImageKey;
+  w: number;
+  h: number;
+  frames: number;
+  fps: number;
+  ax: number;
+  ay: number;
+  tell?: { from: number; frames: number };
+}
+
+/**
+ * - `para`: the yarn-ball thief, 14x12, a 4-frame scurry. Smaller than the apprentice.
+ * - `boneArcher`: 22x20, frames 0-3 walk; frame 4 (the tell) draws the bow, an arrow nocked and aimed left.
+ * - `sorcerer`: 20x24, frames 0-3 walk; frames 4-5 (the tell) chant, the staff raised and its violet light swelling.
+ * - `slash`: the axe's arc, 6 frames of 38x38 (0.25 s); **one row per facing, row = Dir** (down, up, left, right).
+ *   Put the frame's centre SLASH_AHEAD pixels ahead of the apprentice's centre, towards the facing.
+ * - `arrow`: 13x13, not animated; **its 8 columns are directions** (arrowColumn picks one), centred on the arrow.
+ * - `bindingOrb`: the sorcerer's slow spell, 14x14, 4 frames.
+ * The arrow, the orb and the sorcerer's chant glow: draw them over the night, as the board does the wisps.
+ */
+export const COMBAT_SPRITES: Record<string, CombatSprite> = {
+  para: { image: 'para', w: 14, h: 12, frames: 4, fps: 10, ax: 7, ay: 11 },
+  boneArcher: { image: 'boneArcher', w: 22, h: 20, frames: 4, fps: 6, ax: 14, ay: 19, tell: { from: 4, frames: 1 } },
+  sorcerer: { image: 'sorcerer', w: 20, h: 24, frames: 4, fps: 6, ax: 12, ay: 23, tell: { from: 4, frames: 2 } },
+  slash: { image: 'slash', w: 38, h: 38, frames: 6, fps: 24, ax: 19, ay: 19 },
+  arrow: { image: 'arrowShot', w: 13, h: 13, frames: 1, fps: 0, ax: 6, ay: 6 },
+  bindingOrb: { image: 'bindingOrb', w: 14, h: 14, frames: 4, fps: 8, ax: 7, ay: 7 },
+};
+
+/** How far ahead of the apprentice's centre, towards the facing, the slash frame's centre goes (pixels). */
+export const SLASH_AHEAD = 11;
+
+/** The column of the arrow sheet for a flight along (dx, dy) on screen: 0 east, then clockwise in eighths (2 south, 4 west, 6 north). */
+export function arrowColumn(dx: number, dy: number): number {
+  return (((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8);
+}
+
+/**
+ * The apprentice's swing: the pack's Eskimo Attack.png, one 16x16 pose per facing, **column = Dir** (0 down, 1 up,
+ * 2 left, 3 right), in a single row. It's the same pose as row 4 of the walk sheet, drawn where drawCharacter draws.
+ */
+export const APPRENTICE_ATTACK: { image: ImageKey; w: number; h: number; frames: number } = { image: 'apprenticeAttack', w: 16, h: 16, frames: 4 };
+
+/**
+ * The wood axe in the apprentice's hand during a swing: the pack's AxeTool in-hand sprite turned to each facing,
+ * 9x9, **column = Dir**. `at[dir]` is where its top-left goes, from the apprentice frame's top-left. Facing up, it's
+ * drawn behind the apprentice (raised over the hood); otherwise in front.
+ */
+export const AXE_IN_HAND: { image: ImageKey; w: number; h: number; at: readonly { x: number; y: number }[] } = {
+  image: 'axeInHand',
+  w: 9,
+  h: 9,
+  at: [
+    { x: -1, y: 12 },
+    { x: 2, y: -6 },
+    { x: -8, y: 4 },
+    { x: 15, y: 8 },
+  ],
+};
+
+/** Louhi's eagle's eyrie, a 32x32 board site (generated/eyrie.png) with its top-left at (x, y); faded once searched. */
+export function drawEyrie(g: Gfx, assets: Assets, x: number, y: number, searched: boolean): void {
+  g.image(assets.image('eyrie'), 0, 0, CELL, CELL, x, y, { alpha: searched ? 0.45 : 1 });
+}
+
+/** The apprentice mid-swing, axe in hand, with the frame's top-left at (x, y) (as drawCharacter takes it). */
+export function drawApprenticeAttack(g: Gfx, assets: Assets, x: number, y: number, dir: Dir, alpha = 1): void {
+  const axe = AXE_IN_HAND;
+  const at = axe.at[dir]!;
+  const drawAxe = () => g.image(assets.image(axe.image), dir * axe.w, 0, axe.w, axe.h, x + at.x, y + at.y, { alpha });
+  if (dir === Dir.Up) drawAxe();
+  g.image(assets.image(APPRENTICE_ATTACK.image), dir * 16, 0, 16, 16, x, y, { alpha });
+  if (dir !== Dir.Up) drawAxe();
+}
+
 // ---------------------------------------------------------------- icons
 
 export type IconKey = Resource | 'moon';

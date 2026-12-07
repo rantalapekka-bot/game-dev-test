@@ -25,3 +25,11 @@ Re-run the script to rebuild these files; it is deterministic.
 | louhi-face.png | Louhi's portrait | Derived from `ninja-adventure/Actor/Character/OldWoman/Faceset.png` (CC0): recoloured, eyes opened, a gap-toothed grin drawn in |
 | louhi-eagle.png, louhi-eagle-face.png | Louhi as the giant eagle, 2 frames side view, and its portrait | Drawn from scratch by the script, using colours from the pack's Palette.png |
 | ilmarinen-face.png | Ilmarinen's portrait | Derived from `ninja-adventure/Actor/Character/Monk/Faceset.png` (CC0): hood and robe recoloured as leather, hair and beard greyed, soot added |
+| axe-in-hand.png | The apprentice's axe as held in a swing, 4 frames of 9x9 (down, up, left, right) | `ninja-adventure/Items/WeaponCharacter/AxeTool/SpriteInHand.png` (CC0), turned by quarter turns (no pixel changed) |
+| slash.png | The axe's arc, a row per facing (down, up, left, right), 6 frames of 38x38 | `ninja-adventure/FX/Slash/SpriteSheetArc.png` (CC0), padded and turned by quarter turns (no pixel changed) |
+| arrow.png | The bone archer's arrow in 8 directions, 13x13 each | The straight four from `ninja-adventure/FX/Projectile/Arrow.png` (CC0), turned; the diagonals drawn by the script in its colours |
+| para.png | The para (a yarn-ball thief spirit), 4 frames facing left | Drawn from scratch by the script, using colours from the pack's Palette.png |
+| bone-archer.png | The bone archer, a shade of Tuonela: 4 walk frames and 1 drawing the bow, facing left | Derived from `ninja-adventure/Actor/Character/Skeleton/SpriteSheet.png` (CC0): recoloured, a hood drawn on; `ninja-adventure/Items/WeaponCharacter/Bow/Sprite.png` and `FX/Projectile/Arrow.png` (CC0) added |
+| sorcerer.png | Pohjola's sorcerer: 4 walk frames and 2 chanting, facing left | Derived from `ninja-adventure/Actor/Character/NinjaMageBlack/SpriteSheet.png` (CC0): recoloured; `ninja-adventure/Items/WeaponCharacter/Stick/Sprite.png` (CC0) recoloured as his staff; the spell's light drawn by the script |
+| binding-orb.png | The sorcerer's binding spell in flight, 4 frames | Drawn from scratch by the script |
+| eyrie.png | Louhi's eagle's eyrie, a 32x32 board site | Drawn from scratch by the script, using colours from the pack's Palette.png |

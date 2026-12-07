@@ -20,9 +20,9 @@ import {
 import { CAIRNS, CARVING_CHANCE, generateBoard, homeName, landOf, MAP_SIZE, MARKED_SITES, openWidth, Terrain, type BoardMap, type Land, type Site } from '../world/mapgen';
 import { ILMARINEN_FORGE, LEGENDS, OLD_FORGE, SAMPO_SHARDS, UKKO_STONE } from '../data/saga';
 import { QUESTS, shardsFound } from './campaign';
-import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, EAST_FINDS, elderGreeting, FINDS, HIILLOS_VERSES, VIPUNEN_ASLEEP, VIPUNEN_BELLY, type Speaker } from '../data/story';
-import { GEAR_SLOTS, gearById } from '../data/gear';
-import { awayFromCamp, blessedShore, resetThreat, spawnThreats, type Threat } from './explore';
+import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, EAST_FINDS, elderGreeting, FELL_FINDS, FINDS, HIILLOS_VERSES, VIPUNEN_ASLEEP, VIPUNEN_BELLY, type FindDef, type Speaker } from '../data/story';
+import { GEAR_SLOTS, gearById, type GearId } from '../data/gear';
+import { awayFromCamp, blessedShore, newFight, resetThreat, spawnThreats, type Fight, type Shot, type Threat } from './explore';
 import { takeGear, unfoundGear, type OwnedGear, type WornGear } from './gear';
 
 /**
@@ -87,6 +87,15 @@ export const DRAIN: Record<Terrain, number> = {
   [Terrain.Village]: 0,
   [Terrain.Darkness]: 3,
 };
+
+/**
+ * Warmth lost per second on this ground. With fell skis (the ski-maker's third level, the human's idea), the fell sides
+ * cost only half their extra cold over open snow.
+ */
+export function drainAt(j: Journey, t: Terrain): number {
+  if (t === Terrain.Hill && j.fellSkis) return DRAIN[Terrain.Hill] - (DRAIN[Terrain.Hill] - DRAIN[Terrain.Snow]) / 2;
+  return DRAIN[t];
+}
 
 /** Walking speed in tiles per second. Zero can't be entered. */
 export const SPEED: Record<Terrain, number> = {
@@ -157,6 +166,10 @@ export interface MoonSetup {
   actWins?: number;
   /** Legendary words found in any campaign (the lore book): a rock carving prefers one never found before. */
   legendsFound?: string[];
+  /** The smithy's level: the apprentice's axe (combat.md: hand axe 1, iron axe 2, copper-bitted axe 3). */
+  smithy?: number;
+  /** Fell skis (the ski-maker's third level): the fell sides cost half their extra cold. */
+  fellSkis?: boolean;
 }
 
 export interface Journey {
@@ -220,6 +233,21 @@ export interface Journey {
   blessed: boolean;
   /** Lake tiles (index) whose näkki took iron today: fishing beside them gives a fish more. */
   lakeBlessed: Set<number>;
+  /** The apprentice's fighting state: facing, the swing gauge, the shield, being hit (systems/explore.ts). */
+  fight: Fight;
+  /** Arrows and binding spells in flight. */
+  shots: Shot[];
+  /** The axe's damage at a full gauge: the smithy's level (1 to 3). */
+  axe: number;
+  /** Fell skis: the fell sides cost half their extra cold. */
+  fellSkis: boolean;
+  /**
+   * Words a sorcerer of Pohjola has bound (taken out of `words`), and which sorcerer (its index in `threats`). Beating
+   * that sorcerer frees them; the rest come back once the moon's duel is over (restoreAfterDuel).
+   */
+  bound: { word: string; by: number }[];
+  /** Gear Louhi's eagle carried to its eyrie (an 'eyrie' site): searching there takes it back. */
+  eyrie: { pos: GridPos; id: GearId; level: number }[];
 }
 
 export function newJourney(seed: string, challengerId?: string, setup?: MoonSetup): { journey: Journey; messages: JourneyMsg[] } {
@@ -286,6 +314,12 @@ export function newJourney(seed: string, challengerId?: string, setup?: MoonSetu
     still: 0,
     blessed: false,
     lakeBlessed: new Set(),
+    fight: newFight(),
+    shots: [],
+    axe: Math.max(1, Math.min(3, setup?.smithy ?? 1)),
+    fellSkis: setup?.fellSkis ?? false,
+    bound: [],
+    eyrie: [],
   };
   // The lookout cairn: level 1 shows the land around home, level 3 (copper) twice as far.
   const lookout = setup?.lookout ?? 0;
@@ -335,7 +369,7 @@ function omenNote(map: BoardMap, opened: boolean): string {
     has('barrow') ? "Vipunen's barrow shows through the dark, far out." : '',
     has('forge') ? "Ilmarinen's forge smokes on a fell: he needs copper ore." : '',
     has('ukko') ? "Ukko's offering stone stands on a height: the thunder god takes honey." : '',
-    has('shard') ? 'A shard of the Sampo glints somewhere on the fells.' : '',
+    has('shard') ? "A piece of the Sampo's lid glints somewhere on the fells." : '',
     has('oldforge') ? 'The old forge where the Sampo was made shows through the dark.' : '',
   ]
     .filter(Boolean)
@@ -382,7 +416,8 @@ export function bankPack(j: Journey): JourneyMsg[] {
   return [{ text: `You bring your pack home to ${homeName(j.map.land)}. It is safe there.`, tone: 'good' }];
 }
 
-function addToPack(j: Journey, r: Resource, n: number): number {
+/** Put up to n of a resource into the pack, as much as fits; returns how many went in. */
+export function addToPack(j: Journey, r: Resource, n: number): number {
   const got = Math.max(0, Math.min(n, j.packSize - stockTotal(j.pack)));
   j.pack[r] += got;
   return got;
@@ -451,8 +486,9 @@ export function actions(j: Journey): ActionInfo[] {
       ukko: j.pack.honey >= QUEST_COSTS.ukkoHoney ? `Offer ${QUEST_COSTS.ukkoHoney} honey to Ukko, the god of thunder.` : 'Ukko, the god of thunder, takes honey. You carry none.',
       oldforge: 'A forge older than any song, cold for a lifetime. Search the ashes.',
       carving: 'An ancient carving in the rock, older than the runestones. Read it.',
+      eyrie: "Louhi's eagle nests here. Search the eyrie for what it took.",
     }[site.kind];
-    const label = { forge: 'Visit the forge', ukko: 'Make an offering', carving: 'Read the carving' } as Partial<Record<Site['kind'], string>>;
+    const label = { forge: 'Visit the forge', ukko: 'Make an offering', carving: 'Read the carving', eyrie: 'Search the eyrie' } as Partial<Record<Site['kind'], string>>;
     list.push({ id: 'search', label: label[site.kind] ?? 'Search', time: ACTION_TIME.search, enabled: true, tip: what });
   }
   if (terrainAt(j, j.pos) === Terrain.Hill) list.push({ id: 'scout', label: 'Scout', time: ACTION_TIME.scout, enabled: true, tip: 'Look out far over the land.' });
@@ -512,6 +548,7 @@ const SITE_NAME: Record<Site['kind'], [string, string]> = {
   ukko: ["Ukko's offering stone", 'offering stones'],
   oldforge: ['the old forge', 'old forges'],
   carving: ['a carved rock', 'carved rocks'],
+  eyrie: ["the eagle's eyrie", 'eyries'],
 };
 
 /** Look out from a hilltop: the land around shows, the message says what's new, and the nearest cairn is pointed out. */
@@ -607,9 +644,7 @@ function search(j: Journey, site: Site): JourneyMsg[] {
     case 'find': {
       const gear = findGear(j);
       if (gear) return gear;
-      // By Tuonela's black river, and east of where Act I's dark stood at first, the land of the dead is close (story.ts).
-      const east = j.map.land === 'river' || (j.map.land === 'forest' && site.pos.x >= MAP_SIZE.open);
-      const f = j.rng.pick(east ? EAST_FINDS : FINDS);
+      const f = j.rng.pick(findsOf(j.map.land, site.pos));
       const got = Object.entries(f.gives ?? {}).map(([r, n]) => `${addToPack(j, r as Resource, n)} ${r}`);
       if (f.warmth) j.warmth = Math.max(j.warmth, Math.min(j.maxWarmth, j.warmth + f.warmth));
       const full = f.gives && got.every((g) => g.startsWith('0 ')) ? ' Your pack is full, so you leave it.' : '';
@@ -650,7 +685,7 @@ function search(j: Journey, site: Site): JourneyMsg[] {
       // One shard of the Sampo each moon on the fells, found in order (campaign.ts QUESTS).
       const n = Math.min(3, shardsFound(j.quests) + 1);
       if (!j.quests.includes(QUESTS.shard(n))) j.quests.push(QUESTS.shard(n));
-      return [{ ...SAMPO_SHARDS[n - 1]!, tone: 'story', logLine: `You found a shard of the Sampo (${n}/3).` }];
+      return [{ ...SAMPO_SHARDS[n - 1]!, tone: 'story', logLine: `You found a piece of the Sampo's lid (${n}/3).` }];
     }
     case 'forge': {
       // Ilmarinen's quest (act3.md §3d): bring him copper ore for Louhi's chain, and he gives the word Copper. The forge
@@ -681,9 +716,58 @@ function search(j: Journey, site: Site): JourneyMsg[] {
     }
     case 'carving':
       return readCarving(j);
+    case 'eyrie':
+      return searchEyrie(j, site);
     default:
       return [];
   }
+}
+
+/**
+ * What lies in the snow in each land: Act I's forest finds, the land of the dead's by Tuonela's black river and east of
+ * where Act I's dark stood at first (story.ts), and the fells' own.
+ */
+export function findsOf(land: Land, pos: GridPos): readonly FindDef[] {
+  if (land === 'fells') return FELL_FINDS;
+  if (land === 'river' || pos.x >= MAP_SIZE.open) return EAST_FINDS;
+  return FINDS;
+}
+
+/** The eyrie: what Louhi's eagle carried here goes back to Hiillos (worn again if nothing of its kind is). */
+function searchEyrie(j: Journey, site: Site): JourneyMsg[] {
+  const here = j.eyrie.filter((e) => e.pos.x === site.pos.x && e.pos.y === site.pos.y);
+  j.eyrie = j.eyrie.filter((e) => !here.includes(e));
+  if (!here.length || !j.gear || !j.worn) return [{ text: 'The eyrie is empty: bones, feathers and frost.', tone: 'info' }];
+  const names: string[] = [];
+  for (const e of here) {
+    j.gear[e.id] = e.level;
+    const slot = gearById(e.id).slot;
+    if (!j.worn[slot]) j.worn[slot] = e.id;
+    names.push(gearById(e.id).name);
+  }
+  const list = listing(names);
+  return [{ text: `Among the bones and feathers of the eyrie lies ${list}. You take it back for Hiillos.`, tone: 'good', logLine: `Taken back from the eyrie: ${list}.` }];
+}
+
+/**
+ * After the moon's duel: the words a sorcerer bound come back, and gear left in the eagle's eyrie returns to Hiillos.
+ * (combat.md: a bound word is lost "until you defeat the sorcerer, or until the moon ends", so it costs the verse for
+ * this moon's duel.) The scene that finishes the moon calls this once the duel is over. Returns what came back.
+ */
+export function restoreAfterDuel(j: Journey): { words: string[]; gear: GearId[] } {
+  const words = j.bound.map((b) => b.word).filter((w) => !j.words.includes(w));
+  j.words.push(...words);
+  j.bound = [];
+  const gear: GearId[] = [];
+  if (j.gear && j.worn)
+    for (const e of j.eyrie) {
+      j.gear[e.id] = e.level;
+      const slot = gearById(e.id).slot;
+      if (!j.worn[slot]) j.worn[slot] = e.id;
+      gear.push(e.id);
+    }
+  j.eyrie = [];
+  return { words, gear };
 }
 
 /** XP-giving old songs a carving holds once every legendary word is known (AI draft: two songs' worth). */
@@ -720,7 +804,8 @@ function readCarving(j: Journey): JourneyMsg[] {
 function findGear(j: Journey): JourneyMsg[] | null {
   if (!j.gear || !j.worn || j.gearFound) return null;
   const first = Object.keys(j.gear).length === 0;
-  const left = unfoundGear(j.gear);
+  // A piece in the eagle's eyrie isn't lost, only carried off: it can't be found again in the snow.
+  const left = unfoundGear(j.gear).filter((g) => !j.eyrie.some((e) => e.id === g.id));
   if (!left.length || !(first || j.rng.chance(JOURNEY.gearChance))) return null;
   const g = j.rng.pick(left);
   takeGear(j.gear, j.worn, g.id);
@@ -827,6 +912,8 @@ function nextDay(j: Journey): JourneyMsg[] {
   j.still = 0;
   j.blessed = false;
   j.lakeBlessed.clear();
+  j.fight = newFight();
+  j.shots = [];
   for (const t of j.threats) {
     resetThreat(j, t);
     awayFromCamp(j, t);

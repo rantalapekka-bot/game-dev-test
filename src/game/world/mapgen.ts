@@ -52,7 +52,8 @@ export const homeName = (land: Land): string => (land === 'forest' ? 'Väinölä
  * Act III's sites, on the fells only (docs/design/act3.md §2): a shard of the Sampo each moon, Ilmarinen's forge
  * (the word Copper, for 4 copper ore), Ukko's offering stone (the word Storm, for 1 honey), the old forge where the
  * Sampo was made (the third fragment of the Long Night, moons 8 and 9), and now and then an ancient rock carving that
- * holds a legendary word.
+ * holds a legendary word. Louhi's eagle's eyrie appears during a moon, where it carried a piece of Hiillos's gear
+ * (systems/explore.ts); it shows through the dark.
  */
 export type SiteKind =
   | 'runestone'
@@ -67,11 +68,12 @@ export type SiteKind =
   | 'forge'
   | 'ukko'
   | 'oldforge'
-  | 'carving';
+  | 'carving'
+  | 'eyrie';
 export const WARMTH_SITES: readonly SiteKind[] = ['fire', 'sauna'];
 
 /** Sites that show through the dark once the omen has told of them (BoardScene marks them, journey.ts landmarks). */
-export const MARKED_SITES: readonly SiteKind[] = ['cairn', 'barrow', 'shard', 'forge', 'ukko', 'oldforge'];
+export const MARKED_SITES: readonly SiteKind[] = ['cairn', 'barrow', 'shard', 'forge', 'ukko', 'oldforge', 'eyrie'];
 
 /** A rock carving with a legendary word lies on a fells map this often (AI draft: about one a run for a player who
  * explores all three fells maps, the human's "in average 1 per run if you scout the entire maps"). */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEGENDARY_WORDS } from '../src/game/data/cards';
 import { endingOfSong, endingOfSteel, ilmarinenConfession, LEGENDS, SAMPO_SHARDS, THE_SHORE, TRAVEL_TO_FELLS, TRAVEL_TO_RIVER } from '../src/game/data/saga';
-import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, fireSpeaks, HIILLOS_VERSES, TALE } from '../src/game/data/story';
+import { CHALLENGER_OMENS, CHALLENGER_ORIGINS, EAST_FINDS, FELL_FINDS, FINDS, fireSpeaks, HIILLOS_VERSES, TALE } from '../src/game/data/story';
 import { CHALLENGER_TALK } from '../src/game/data/talk';
 
 /** v0.9's texts (data/saga.ts): Act III, the finale and the legendary words. */
@@ -27,11 +27,18 @@ describe('the saga of Act III', () => {
     for (const v of three) expect((v.vitality ? 1 : 0) + Object.keys(v.mods ?? {}).length).toBe(1);
   });
 
-  it('varies the confession by the shards found', () => {
+  it('varies the confession by the pieces of the lid found', () => {
     expect(ilmarinenConfession(3, 3).join(' ')).toContain('sing it true');
     expect(ilmarinenConfession(1, 2).join(' ')).toContain('Two of three');
-    expect(ilmarinenConfession(0, 1).join(' ')).toContain('shard in');
+    expect(ilmarinenConfession(0, 1).join(' ')).toContain('piece of the lid in');
     expect(ilmarinenConfession(0, 0).join(' ')).toContain('old way');
+  });
+
+  it("calls the Sampo's pieces on the fells pieces of its lid, never shards", () => {
+    // The human's call (2026-12-07): Louhi carried the lid home to Pohjola (runo 43).
+    const texts = [...SAMPO_SHARDS.flatMap((p) => [p.title ?? '', p.text, p.quote ?? '', p.note ?? '']), ...[0, 1, 2, 3].flatMap((n) => ilmarinenConfession(1, n)), ...endingOfSong(9), ...THE_SHORE.map((p) => p.text)];
+    for (const s of texts) expect(s, s).not.toMatch(/shard/i);
+    for (const p of SAMPO_SHARDS) expect(p.title).toMatch(/lid/);
   });
 
   it('ends both ways in the Sun Shared, and only the whole origin remembers his name', () => {
@@ -40,8 +47,26 @@ describe('the saga of Act III', () => {
       expect(end(0).join(' ')).toContain('kaamos');
       expect(end(8).join(' ')).not.toContain('his mother, the Sun');
       expect(end(9).join(' ')).toContain('his mother, the Sun');
+      // The human named him: Päivän poika, the Sun's son (runo 48), said once and only with all nine embers.
+      expect(end(8).join(' ')).not.toContain('Päivän poika');
+      expect(end(9).join(' ').split('Päivän poika')).toHaveLength(2);
     }
     expect(endingOfSong(0).join(' ')).toContain('agreed');
+    // The lore book keeps the endings without the ninth ember's line, so the name stays out of it.
+    expect(TALE.flatMap((t) => t.pages).some((p) => `${p.text} ${p.quote ?? ''} ${p.note ?? ''}`.includes('Päivän poika'))).toBe(false);
+  });
+
+  it('has finds of the fells, worth about what the other lands give', () => {
+    expect(FELL_FINDS.length).toBeGreaterThanOrEqual(EAST_FINDS.length);
+    expect(new Set([...FINDS, ...EAST_FINDS, ...FELL_FINDS].map((f) => f.id)).size).toBe(FINDS.length + EAST_FINDS.length + FELL_FINDS.length);
+    for (const f of FELL_FINDS) {
+      const items = Object.values(f.gives ?? {}).reduce((a, b) => a + b, 0);
+      expect(items > 0 || (f.warmth ?? 0) > 0, f.id).toBe(true);
+      expect(items, f.id).toBeLessThanOrEqual(5);
+      // No bog on the fells, so no iron.
+      expect(f.gives?.iron ?? 0, f.id).toBe(0);
+    }
+    expect(FELL_FINDS.some((f) => (f.gives?.copper ?? 0) > 0)).toBe(true);
   });
 
   it('leads north at the end of Act II', () => {
@@ -72,6 +97,7 @@ describe('the saga of Act III', () => {
       ...Object.values(LEGENDS).flatMap((l) => [l.title, l.text, l.quote ?? '']),
       ...act3.flatMap((id) => [CHALLENGER_OMENS[id]!, ...CHALLENGER_ORIGINS[id]!, ...Object.values(CHALLENGER_TALK[id]!)]),
       ...HIILLOS_VERSES.flatMap((v) => [...v.lines, v.bonus]),
+      ...FELL_FINDS.map((f) => f.text),
     ];
     for (const s of texts) {
       expect(s).not.toMatch(/undefined|\$\{|\(\d+ (won|embers)/);

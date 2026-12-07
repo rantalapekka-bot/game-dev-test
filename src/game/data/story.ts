@@ -143,6 +143,29 @@ export const EAST_FINDS: readonly FindDef[] = [
 ];
 
 /**
+ * Finds on the Fells of Pohjola (Act III, act3.md §2): Louhi's land, the copper mountain, the bright mill's years,
+ * Lapland's sorcerers, the bear's lands and the northern lights. Worth what FINDS are, but in what the fells lack:
+ * wood is scarce up here, there is no bog iron, and copper ore is new.
+ */
+export const FELL_FINDS: readonly FindDef[] = [
+  // Runo 47: the copper mountain where Louhi hides the sun and the moon; Ilmarinen's lid of many colours was copper too
+  // (runo 10). The miners are the AI's invention.
+  { id: 'old-mine', text: 'A hollow cut into the fell side and left in a hurry: a hammer worn to a stub, and green copper ore broken out and stacked. Far to the north the copper mountain rings once in the wind, and you leave quickly too.', gives: { copper: 3 } },
+  // Pohjola's border (runos 7, 18 and 26: the long road north to Louhi's yard). The boundary stone is the AI's draft.
+  { id: 'boundary-stone', text: "A boundary stone of Pohjola, carved with an old woman's gap-toothed face. Travellers left dry birch and a copper ring at its foot, so the Mistress would let them pass. You leave the ring and take the wood, and ask her pardon.", gives: { wood: 3 } },
+  // Runo 10: the Sampo ground a binful for eating, a binful for selling and a binful for keeping, and Pohjola grew rich.
+  // Runo 43: Louhi carried home its lid of many colours. An aitta is a storehouse on one post, out of the mice's reach.
+  { id: 'aitta', text: "A storehouse on one post stands in a valley: Pohjola's, from the years when the bright mill ground for the north. On its door someone has drawn the mill's lid in charcoal, again and again. The bins are nearly empty, but not quite.", gives: { food: 3, honey: 1 } },
+  // Runo 12: Lemminkäinen sings Pohjola's sorcerers and singers out of the house; Lapland's were the strongest in the
+  // old songs (Joukahainen is "the lean lad of Lapland", runo 3). The blue fire is the AI's draft.
+  { id: 'sorcerers-ring', text: "A ring of stones on a bare top, and in it the ashes of a fire that burned blue. Lapland's sorcerers sang the wind still here, and the snow inside the ring has not blown away since. They left smoked reindeer and a bundle of dry kindling.", gives: { food: 2, wood: 2 } },
+  // Runo 46: the bear feast. The bear's skull is hung high in a pine, so that he can find his way back to the sky.
+  { id: 'bear-pine', text: "A bear's skull hangs high in an old pine, the way the hunters hang them, so the honey-paw can find his way home to the sky. Someone smeared honey on the bark for him. He has left you a little.", gives: { honey: 2 } },
+  // Folk belief, not the Kalevala: the northern lights (revontulet, "fox fires") are a fox's tail brushing the snow.
+  { id: 'fox-fires', text: 'A fox runs over the fell ahead of you, and where its tail brushes the snow, sparks fly up into the sky and hang there, green and red: the northern lights. Where it ran, the snow is warm.', warmth: 100 },
+];
+
+/**
  * One verse of Hiillos's origin, found at an ember site (one each moon). Act I hints that Hiillos fell as a spark that
  * something in the dark let slip; later acts will say more. plot.md has the answer (the sun's last ember), which the
  * game now leaves to be found.
@@ -204,28 +227,30 @@ export const HIILLOS_VERSES: readonly OriginVerse[] = [
     mods: { originBonus: 2 },
   },
   // Act III's (the AI's drafts): the sun locked in the copper mountain (runo 47), Hiillos's mother the Sun (plot.md:
-  // born of her last ember), and her still calling him home. The ninth leads into the endings' "he remembers his name".
-  // The bonuses only use mods heroMods() already adds up (vitality, strikeBonus, originBonus).
+  // born of her last ember), and her still calling him home. The ninth leads into the endings, where he remembers his
+  // name (saga.ts `remembers`). The human asked for new kinds of bonus here rather than Acts I-II's repeated
+  // +vitality, +Strike and +Song of Origin (2026-12-07). Each follows its verse: the mountain holds what it locks in,
+  // the child runs ahead of the dawn, and the ember answers when it is called. Numbers are AI drafts (duel.ts HeroMods).
   {
     id: 'mountain',
     act: 3,
     lines: ['Far north stands a copper mountain,', 'nine locks on it, nine bolts on it;', 'in the stone the sun lies sleeping,', 'and the moon lies there beside her.'],
-    bonus: 'Hiillos remembers the mountain: +5 vitality for good.',
-    vitality: 5,
+    bonus: 'Hiillos remembers the mountain that holds what it keeps: up to 5 of his block lasts into his next round.',
+    mods: { keepBlock: 5 },
   },
   {
     id: 'mother',
     act: 3,
     lines: ['Every dawn beyond the forest', 'rose a mother, gold and quiet,', 'and her child ran on before her', 'down the fells to wake the birches.'],
-    bonus: "Hiillos remembers his mother's light: +1 damage on every Strike.",
-    mods: { strikeBonus: 1 },
+    bonus: 'Hiillos remembers running ahead of the dawn: the first verse he sings in each duel costs no breath.',
+    mods: { freeVerses: 1 },
   },
   {
     id: 'calling',
     act: 3,
     lines: ['Still the mother calls the ember', 'through the rock and through the winter,', 'calls him by the name she gave him;', 'and the ember, hearing, answers.'],
-    bonus: 'Hiillos hears his name called, and answers: the Song of Origin deals 2 more per fragment.',
-    mods: { originBonus: 2 },
+    bonus: 'Hiillos hears his name called, and answers: once a duel, when he falls to half vitality, he heals 6.',
+    mods: { answerHeal: 6 },
   },
 ];
 

@@ -200,7 +200,7 @@ export class TitleScene extends Scene {
     ]);
     g.text('Songs of Origin', g.width / 2, 52, { color: PAL.gold, align: 'center', scale: 4, shadow: PAL.copper });
     g.text('A tale of the Long Night, from the lands of the Kalevala', g.width / 2, 104, { color: PAL.dim, align: 'center', shadow: PAL.void });
-    g.text('Prototype v0.9: the whole tale, Acts I to III', g.width / 2, 120, { color: PAL.ember, align: 'center', shadow: PAL.void });
+    g.text('Prototype v0.10: the whole tale, with combat', g.width / 2, 120, { color: PAL.ember, align: 'center', shadow: PAL.void });
     g.text(`Seed: ${this.seed}`, 6, g.height - 14, { color: PAL.dim, shadow: PAL.void });
     g.text('F3: debug', g.width - 6, g.height - 14, { color: PAL.dim, align: 'right', shadow: PAL.void });
   }

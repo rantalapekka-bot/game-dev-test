@@ -120,7 +120,7 @@ export function moonSetup(c: Campaign, legendsFound: readonly string[] = []): Mo
     moon: c.moon,
     home: c.home,
     words: c.words,
-    packBonus: (c.buildings.skis >= 2 ? 3 : 0) + (c.buildings.skis >= 3 ? 3 : 0),
+    packBonus: c.buildings.skis >= 2 ? 3 : 0, fellSkis: c.buildings.skis >= 3, smithy: c.buildings.smithy,
     skis: c.buildings.skis >= 1,
     lookout: c.buildings.lookout,
     origin: c.origin,
@@ -312,7 +312,7 @@ export function heard(c: Campaign, lineId: string): void {
 export const originVerses = (c: Campaign): OriginVerse[] => HIILLOS_VERSES.filter((v) => c.origin.includes(v.id));
 
 /** What the found verses add to one of the duel's numbers. */
-function verseMod(c: Campaign, key: 'firstBreath' | 'strikeBonus' | 'healBonus' | 'originBonus'): number {
+function verseMod(c: Campaign, key: 'firstBreath' | 'strikeBonus' | 'healBonus' | 'originBonus' | 'keepBlock' | 'freeVerses' | 'answerHeal'): number {
   return originVerses(c).reduce((sum, v) => sum + (v.mods?.[key] ?? 0), 0);
 }
 
@@ -377,6 +377,10 @@ export function heroMods(c: Campaign): Partial<HeroMods> {
     verseBonus: gearMod(c, 'verseBonus'),
     breathRounds: gearMod(c, 'breathRounds'),
     ward: gearMod(c, 'ward'),
+    // Act III's ember verses (story.ts HIILLOS_VERSES): new kinds of bonus, not repeats of Acts I and II.
+    keepBlock: verseMod(c, 'keepBlock'),
+    freeVerses: verseMod(c, 'freeVerses'),
+    answerHeal: verseMod(c, 'answerHeal'),
   };
 }
 

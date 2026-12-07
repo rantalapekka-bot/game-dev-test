@@ -59,9 +59,31 @@ export interface HeroMods {
   breathRounds: number;
   /** Less damage from each of the challenger's hits (the Felted Cloak). */
   ward: number;
+  /** Up to this much of Hiillos's block lasts into his next round (the ember verse of the copper mountain). */
+  keepBlock: number;
+  /** The first this-many verses sung in each duel cost no breath (the ember verse of his mother's dawn). */
+  freeVerses: number;
+  /** Once a duel, when Hiillos falls to half vitality or less, he heals this much (the ember verse of the calling). */
+  answerHeal: number;
 }
 
-export const NO_MODS: HeroMods = { firstBreath: 0, strikeBonus: 0, ironBonus: 0, fireBonus: 0, verseMult: 1, originBonus: 0, regen: 0, lull: false, healBonus: 0, verseBonus: 0, breathRounds: 0, ward: 0 };
+export const NO_MODS: HeroMods = {
+  firstBreath: 0,
+  strikeBonus: 0,
+  ironBonus: 0,
+  fireBonus: 0,
+  verseMult: 1,
+  originBonus: 0,
+  regen: 0,
+  lull: false,
+  healBonus: 0,
+  verseBonus: 0,
+  breathRounds: 0,
+  ward: 0,
+  keepBlock: 0,
+  freeVerses: 0,
+  answerHeal: 0,
+};
 
 export interface HeroState {
   hp: number;
@@ -125,6 +147,10 @@ export interface DuelState {
   /** The duel was ended by the True Origin: the ending of song (act3.md §5). */
   sung: boolean;
   frostMastered: boolean;
+  /** Verses sung so far this duel (for `freeVerses`). */
+  versesSung: number;
+  /** Hiillos has answered the call this duel (`answerHeal` is spent). */
+  answered: boolean;
 }
 
 export type Target = 'hero' | 'foe';
@@ -179,6 +205,8 @@ export function startDuel(input: DuelInput, seed: string): { state: DuelState; e
     tolled: [],
     sung: false,
     frostMastered: input.frostMastered ?? false,
+    versesSung: 0,
+    answered: false,
   };
   state.foe.intent = pickMove(state, null);
   const events: DuelEvent[] = [{ type: 'intent', move: state.foe.intent }];
@@ -215,12 +243,15 @@ function draw(state: DuelState, n: number): string[] {
 function startRound(state: DuelState): DuelEvent[] {
   state.round++;
   const h = state.hero;
-  h.block = 0;
+  // The copper mountain's ember: some of the block left over from the last round stays.
+  const kept = Math.min(h.block, state.mods.keepBlock);
+  h.block = kept;
   h.thorns = 0;
   h.played = 0;
   state.foe.parryReady = !!state.challenger.parry;
   h.breath = Math.max(0, HERO.breath - h.chill + (state.round === 1 ? state.mods.firstBreath : 0) + (state.round <= state.mods.breathRounds ? 1 : 0));
   const events: DuelEvent[] = [{ type: 'round', round: state.round }];
+  if (kept > 0) events.push({ type: 'block', target: 'hero', amount: kept }, { type: 'status', target: 'hero', text: `Held: ${kept} block` });
   if (state.round > 1 && state.mods.regen > 0 && h.hp < h.maxHp) {
     const healed = Math.min(state.mods.regen, h.maxHp - h.hp);
     h.hp += healed;
@@ -263,12 +294,32 @@ function checkEnd(state: DuelState, events: DuelEvent[]): void {
   if (state.outcome !== 'ongoing') return;
   if (state.foe.hp <= 0) state.outcome = 'won';
   else if (state.hero.hp <= 0) state.outcome = 'lost';
-  else return;
+  else {
+    answerCall(state, events);
+    return;
+  }
   events.push({ type: 'end', outcome: state.outcome });
 }
 
-/** What a card costs to play right now (verses cost more while Hiillos is mocked). */
+/**
+ * The ember verse of the calling: the first time in a duel that Hiillos is still standing at half vitality or less,
+ * he hears his name and answers, and heals `answerHeal`. Checked whenever the duel checks for its end.
+ */
+function answerCall(state: DuelState, events: DuelEvent[]): void {
+  const h = state.hero;
+  if (state.answered || state.mods.answerHeal <= 0 || h.hp <= 0 || h.hp * 2 > h.maxHp) return;
+  state.answered = true;
+  const healed = Math.min(state.mods.answerHeal, h.maxHp - h.hp);
+  h.hp += healed;
+  events.push({ type: 'status', target: 'hero', text: 'He answers the call' }, { type: 'heal', target: 'hero', amount: healed });
+}
+
+/**
+ * What a card costs to play right now: verses cost more while Hiillos is mocked, and nothing while the ember verse of
+ * the dawn still has a free verse to give.
+ */
 export function cardCost(state: DuelState, card: CardDef): number {
+  if (card.source === 'verse' && state.versesSung < state.mods.freeVerses) return 0;
   return card.cost + (state.hero.muted && card.source === 'verse' ? 1 : 0);
 }
 
@@ -416,6 +467,7 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
   state.hand.splice(handIndex, 1);
   hero.breath -= cardCost(state, card);
   hero.played++;
+  if (card.source === 'verse') state.versesSung++;
   const events: DuelEvent[] = [{ type: 'play', card: id }];
   if (toll.length) {
     for (const p of toll) hurtHero(state, p.amount, `${p.why}: -${p.amount}`, events);

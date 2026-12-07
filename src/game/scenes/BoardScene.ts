@@ -6,15 +6,33 @@ import type { GridPos } from '../../engine/grid';
 import { LightLayer, type Light } from '../../engine/light';
 import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
-import { CELL, Dir, drawBonfire, drawCharacter, drawIcon, drawVillageBuildings, type IconKey } from '../art';
+import { arrowColumn, CELL, COMBAT_SPRITES, Dir, drawApprenticeAttack, drawBonfire, drawCharacter, drawIcon, drawVillageBuildings, SLASH_AHEAD, type IconKey } from '../art';
 import { bakeLand, drawBear, drawEaglePath, drawEagleShadow, drawLandSite, drawNakki, drawRipples } from '../landArt';
 import { CARDS, LEGENDARY_WORDS, resourcesShown, VERSES, versesFromWords } from '../data/cards';
+import { gearById } from '../data/gear';
 import { PROLOGUE_END, SPEAKERS } from '../data/story';
 import { boardTrack, startWind } from '../music';
 import { journeySnap, playLog, texts } from '../playlog';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
-import { canOffer, canWave, offer, offerTarget, THREATS, tick, waveTorch, type ExploreEvent, type ThreatKind } from '../systems/explore';
+import {
+  canOffer,
+  canSwing,
+  canWave,
+  COMBAT,
+  hittable,
+  offer,
+  offerTarget,
+  setShield,
+  swing,
+  swingDamage,
+  THREATS,
+  tick,
+  waveTorch,
+  type ExploreEvent,
+  type Threat,
+  type ThreatKind,
+} from '../systems/explore';
 import {
   actions,
   bonfireSpot,
@@ -69,6 +87,29 @@ interface Message extends JourneyMsg {
   age: number;
 }
 
+/** What each foe is called in messages and tooltips. */
+const FOE_NAMES: Record<ThreatKind, string> = {
+  wolf: 'The wolf',
+  wisp: 'The wisp',
+  nakki: 'The näkki',
+  eagle: 'The eagle',
+  bear: 'The bear',
+  para: 'The para',
+  archer: 'The bone archer',
+  sorcerer: 'The sorcerer',
+};
+
+/** The sprite (art.ts COMBAT_SPRITES) of each new foe. */
+const FOE_SPRITE: Partial<Record<ThreatKind, string>> = { para: 'para', archer: 'boneArcher', sorcerer: 'sorcerer' };
+
+/** The four-way facing (for the sprites) of a direction. */
+const dirOf = (x: number, y: number): Dir => (Math.abs(x) > Math.abs(y) ? (x > 0 ? Dir.Right : Dir.Left) : y > 0 ? Dir.Down : Dir.Up);
+
+/** How long the swing's pose and slash show (seconds). */
+const SLASH_TIME = 0.25;
+/** The violet of a sorcerer's chant (not in the palette, which has no violet). */
+const CHANT = '#a77bd8';
+
 /**
  * One moon's journey, explored in real time. The rules are in systems/journey.ts and systems/explore.ts; this scene
  * reads the keys and the mouse, steps the rules, and shows the result.
@@ -117,6 +158,16 @@ export class BoardScene extends Scene {
   /** Keys held when an action began don't cancel it; only a fresh press does. */
   private holdKeys = false;
   private waveFx = 0;
+  /** The last swing: its direction and how long ago (for the pose and the slash). */
+  private slash = { dx: 0, dy: 1, age: 99 };
+  /** Damage numbers rising from struck foes (world pixels). */
+  private numbers: { x: number; y: number; text: string; color: string; age: number }[] = [];
+  /** Foes just struck flash for a moment. */
+  private flashes = new Map<Threat, number>();
+  /** A short screen shake after being hit. */
+  private shake = 0;
+  /** The Shield button raises the shield until clicked again (the keys raise it while held). */
+  private shieldLatch = false;
 
   constructor(
     private readonly campaign: Campaign,
@@ -186,7 +237,7 @@ export class BoardScene extends Scene {
       if (journey.moon === 1)
         this.say([
           {
-            text: 'Walk with WASD or the arrows, or click where to go. E acts where you stand, F waves your torch, R sleeps. The cold drains your warmth outside the village. Your pack is only safe once you rest at home, and resting ends the day.',
+            text: 'Walk with WASD or the arrows, or click where to go. E acts where you stand, R sleeps. Space (or a right click) swings your axe, Shift raises your shield, and F waves your torch. The cold drains your warmth outside the village. Your pack is only safe once you rest at home, and resting ends the day.',
             tone: 'story',
           },
           {
@@ -305,14 +356,25 @@ export class BoardScene extends Scene {
 
     this.updateSidePanel();
     this.updateMap();
-    if (input.pressed('interact')) {
+    // Space is both act and axe: when the axe is pressed too, it swings rather than starting work.
+    if (input.pressed('interact') && !input.pressed('attack')) {
       const a = actions(j).find((x) => x.enabled);
       if (a) this.begin(a.id);
     }
+    this.handle(setShield(j, input.down('shield') || this.shieldLatch));
+    if (input.pressed('attack')) this.attack();
     if (input.pressed('rest') && nightOptions(j).some((o) => o.enabled)) this.sleep(this.firstNight());
     if (input.pressed('wave')) this.wave();
     if (input.pressed('offer')) this.offerGift();
     this.waveFx = Math.max(0, this.waveFx - dt);
+    this.slash.age += dt;
+    this.shake = Math.max(0, this.shake - dt);
+    for (const n of this.numbers) n.age += dt;
+    this.numbers = this.numbers.filter((n) => n.age < 0.9);
+    for (const [t, f] of this.flashes) {
+      if (f - dt <= 0) this.flashes.delete(t);
+      else this.flashes.set(t, f - dt);
+    }
 
     // Move and step the world.
     let kx = (input.down('right') ? 1 : 0) - (input.down('left') ? 1 : 0);
@@ -327,8 +389,9 @@ export class BoardScene extends Scene {
     this.handle(tick(j, { x: kx, y: ky }, dt));
     const dx = j.at.x - before.x;
     const dy = j.at.y - before.y;
-    this.moving = Math.hypot(dx, dy) > 0.2 * dt && !j.moonOver;
-    if (this.moving && Math.hypot(dx, dy) > 0.4 * dt) this.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? Dir.Right : Dir.Left) : dy > 0 ? Dir.Down : Dir.Up;
+    this.moving = Math.hypot(dx, dy) > 0.2 * dt && !j.moonOver && j.fight.pt <= 0;
+    // The rules keep the facing: the last move, a swing's aim, or the foe a raised shield turns to.
+    this.facing = dirOf(j.fight.fx, j.fight.fy);
     if (this.moving) {
       this.stepTimer -= dt;
       if (this.stepTimer <= 0) {
@@ -426,6 +489,33 @@ export class BoardScene extends Scene {
     }
   }
 
+  /** Swing the axe: along the facing, or towards a point (tiles) for a right click. */
+  private attack(aim?: { x: number; y: number }): void {
+    this.handle(swing(this.j, aim));
+  }
+
+  /** A foe begins its tell: the first time each new foe does, a box says what it is and how to answer it. */
+  private foeTell(kind: ThreatKind): void {
+    const HINTS: Partial<Record<ThreatKind, { title: string; text: string }>> = {
+      para: {
+        title: 'A para',
+        text: "Something rustles in the snow: a para, a witch's helper of yarn and sticks, sent to steal from your pack. One blow of your axe undoes it, and it drops what it took. A raised shield bumps it away.",
+      },
+      archer: {
+        title: 'A bone archer',
+        text: 'A shade of Tuonela draws its bow: the line shows its aim. Step out of the line, or face it with your shield raised (Shift) and the arrow breaks. Close in, and two blows of the axe put it down.',
+      },
+      sorcerer: {
+        title: "Pohjola's sorcerer",
+        text: "A sorcerer of Pohjola is chanting. His slow spell binds the newest word you know: its verse leaves Hiillos's deck until you beat him, or until this moon's duel is over. Strike him while he chants to break the spell, or raise your shield (Shift).",
+      },
+    };
+    const hint = HINTS[kind];
+    if (hint && firstTime(this.campaign, kind)) this.say([{ ...hint, tone: 'story' }]);
+    if (kind === 'sorcerer') this.sfx.verse();
+    playLog.event('tell', { kind, ...journeySnap(this.j) });
+  }
+
   private updateStory(): void {
     const { ui, input } = this.engine;
     const m = this.stories[0]!;
@@ -495,16 +585,118 @@ export class BoardScene extends Scene {
           this.sfx.howl();
           // The full advice once per campaign (the fourth playtest saw it every day); after that, a line in the log.
           if (firstTime(this.campaign, 'wolf'))
-            this.say([{ text: 'A wolf has your scent! Wave your torch (F) to drive it off for the night. It costs warmth and stops what you are doing. On open snow you can also outrun them.', tone: 'story' }]);
+            this.say([
+              {
+                text: 'A wolf has your scent! It crouches before it lunges: strike with your axe (Space, or a right click), or raise your shield (Shift) and the lunge is turned aside. Wolves are beasts: your torch (F) drives them off for the night, for a little warmth.',
+                tone: 'story',
+              },
+            ]);
           else this.say([{ text: 'A wolf has your scent!', tone: 'bad' }]);
           playLog.event('chased', journeySnap(j));
           break;
         case 'bite':
-          this.hurt = 0.5;
-          this.sfx.hit();
           this.say([{ text: `A wolf bites! The cold rushes in (-${THREATS.wolf.bite} warmth, and the wound keeps you from getting fully warm until you rest).`, tone: 'bad' }]);
           playLog.event('bite', journeySnap(j));
           break;
+        case 'swing':
+          this.slash = { dx: e.dx, dy: e.dy, age: 0 };
+          this.sfx.swing();
+          // The gauge, told in the log the first time (a box would stop the fight).
+          if (firstTime(this.campaign, 'axe'))
+            this.messages.push({ text: 'Your axe: the gauge under your feet refills after each swing. A full swing hits hard and knocks the foe back; swinging early does half.', tone: 'info', age: 0 });
+          if (e.through && !e.hits) this.say([{ text: 'The axe passes through the wisp as through smoke.', tone: 'info' }]);
+          playLog.event('swing', { full: e.full, hits: e.hits, through: e.through, ...journeySnap(j) });
+          break;
+        case 'hitFoe': {
+          this.sfx.hitFoe(e.full);
+          const n = Number.isInteger(e.damage) ? `${e.damage}` : e.damage.toFixed(1);
+          this.numbers.push({ x: Math.round(e.x * CELL), y: Math.round(e.y * CELL) - 20, text: n, color: e.full ? PAL.white : PAL.dim, age: 0 });
+          const t = j.threats.find((x) => Math.abs(x.x - e.x) < 1.2 && Math.abs(x.y - e.y) < 1.2 && x.kind === e.kind);
+          if (t) this.flashes.set(t, 0.2);
+          playLog.event('hitFoe', { kind: e.kind, damage: e.damage, full: e.full, ...journeySnap(j) });
+          break;
+        }
+        case 'beaten': {
+          const said: Partial<Record<ThreatKind, string>> = {
+            wolf: 'The wolf yelps and limps off into the dark. It will not come back today.',
+            bear: 'Otso turns from your axe and lumbers home to his lair. He will sleep the day away.',
+            nakki: 'The näkki sinks for good today, nursing its arm.',
+            para: 'Your axe catches the para: it falls apart into yarn and sticks.',
+            archer: 'The bone archer falls apart, its bones scattered in the snow until morning.',
+            sorcerer: "The sorcerer's chant breaks, and he flees north into the dark.",
+          };
+          this.say([{ text: `${said[e.kind] ?? `${FOE_NAMES[e.kind]} is beaten.`}${e.drop ? ` It leaves 1 ${e.drop}.` : ''}`, tone: 'good' }]);
+          playLog.event('beaten', { kind: e.kind, drop: e.drop, ...journeySnap(j) });
+          break;
+        }
+        case 'dive':
+          this.say([{ text: `The axe bites the näkki's arm. It lets go and dives${e.fish ? ', dropping a fish on the ice' : ''}.`, tone: 'good' }]);
+          playLog.event('dive', { fish: e.fish, ...journeySnap(j) });
+          break;
+        case 'hurt':
+          this.hurt = 0.4;
+          this.shake = 0.25;
+          this.sfx.hurt();
+          if (e.kind !== 'nakki' && e.kind !== 'bear' && firstTime(this.campaign, 'shield'))
+            this.messages.push({ text: 'Hold Shift (or K) to raise your shield: arrows and spells break on it, and a lunge is turned aside.', tone: 'info', age: 0 });
+          if (e.kind === 'archer') this.say([{ text: `An arrow of bone strikes you (-${e.warmth} warmth).`, tone: 'bad' }]);
+          playLog.event('hurt', { kind: e.kind, warmth: e.warmth, ...journeySnap(j) });
+          break;
+        case 'parry':
+          this.sfx.block();
+          this.say([{ text: e.kind === 'bear' ? 'Your shield stops the maul! Otso reels back, though his weight still throws you.' : 'Your shield turns the lunge! The wolf reels back.', tone: 'good' }]);
+          playLog.event('parry', { kind: e.kind, ...journeySnap(j) });
+          break;
+        case 'block':
+          this.sfx.block();
+          if (e.kind === 'eagle') this.say([{ text: "You raise your shield, and the eagle's talons glance off it.", tone: 'good' }]);
+          playLog.event('block', { kind: e.kind, ...journeySnap(j) });
+          break;
+        case 'tell':
+          this.foeTell(e.kind);
+          break;
+        case 'shot':
+          if (e.kind === 'orb') this.sfx.verse();
+          break;
+        case 'steal':
+          this.sfx.steal();
+          this.say([{ text: `The para snatches 1 ${e.item} from your pack and runs for the dark! Catch it with your axe before it gets away.`, tone: 'bad' }]);
+          playLog.event('steal', { item: e.item, ...journeySnap(j) });
+          break;
+        case 'escape':
+          this.say([{ text: `The para is gone into the dark, with your ${e.item}.`, tone: 'bad' }]);
+          playLog.event('escape', { item: e.item, ...journeySnap(j) });
+          break;
+        case 'recover':
+          this.sfx.gather();
+          this.say([{ text: e.kept ? `The para drops your ${e.item}, and you take it back.` : `The para drops your ${e.item}, but your pack is full: it is lost in the snow.`, tone: e.kept ? 'good' : 'bad' }]);
+          playLog.event('recover', { item: e.item, kept: e.kept, ...journeySnap(j) });
+          break;
+        case 'bind':
+          this.sfx.verse();
+          this.say([{ text: `The binding spell takes the word "${e.word}" from your mind! It is gone until you beat the sorcerer, or until this moon's duel is over.`, tone: 'bad' }]);
+          playLog.event('bind', { word: e.word, ...journeySnap(j) });
+          break;
+        case 'unbind':
+          this.sfx.word();
+          this.say([{ text: `The spell breaks: you remember ${e.words.map((w) => `"${w}"`).join(' and ')} again.`, tone: 'gold' }]);
+          playLog.event('unbind', { words: e.words, ...journeySnap(j) });
+          break;
+        case 'eyrie': {
+          this.sfx.hit();
+          const name = gearById(e.gear).name;
+          if (firstTime(this.campaign, 'eyrie'))
+            this.say([
+              {
+                text: `Your pack is empty, so the eagle takes Hiillos's ${name} instead, and carries it off to its eyrie. The eyrie shows through the dark: search it to take the piece back before the moon's duel.`,
+                tone: 'story',
+                title: "Louhi's eagle",
+              },
+            ]);
+          else this.say([{ text: `The eagle carries Hiillos's ${name} off to its eyrie.`, tone: 'bad' }]);
+          playLog.event('eyrie', { gear: e.gear, at: [e.pos.x, e.pos.y], ...journeySnap(j) });
+          break;
+        }
         case 'wispTouch':
           this.hurt = 0.5;
           this.sfx.verse();
@@ -525,8 +717,6 @@ export class BoardScene extends Scene {
           playLog.event('ripple', { at: [e.pos.x, e.pos.y], ...journeySnap(j) });
           break;
         case 'grab':
-          this.hurt = 0.5;
-          this.sfx.hit();
           this.say([{ text: `The näkki's cold hand grabs you from the water (-${THREATS.nakki.grab} warmth${e.food ? ', and it takes back a fish' : ''}).`, tone: 'bad' }]);
           playLog.event('grab', { food: e.food, ...journeySnap(j) });
           break;
@@ -551,7 +741,6 @@ export class BoardScene extends Scene {
           playLog.event('bearWake', journeySnap(j));
           break;
         case 'maul':
-          this.hurt = 0.6;
           this.sfx.hit(true);
           this.say([{ text: `The bear's paw throws you out of the scrub (-${THREATS.bear.maul} warmth).`, tone: 'bad' }]);
           playLog.event('maul', journeySnap(j));
@@ -617,6 +806,8 @@ export class BoardScene extends Scene {
         playLog.event('route', { from: [j.pos.x, j.pos.y], to: [p.x, p.y], tiles: route.length });
       } else if (route) j.route = null;
     }
+    // A right click swings the axe towards the cursor.
+    if (input.mousePressed(2)) this.attack({ x: w.x / CELL, y: w.y / CELL });
   }
 
   private describeTile(p: GridPos): string {
@@ -626,7 +817,8 @@ export class BoardScene extends Scene {
       const told: Partial<Record<string, string>> = {
         cairn: 'A cairn the omen showed you. The origin lies here.',
         barrow: "Vipunen's barrow lies here, under the dark.",
-        shard: 'A shard of the Sampo glints here, under the dark.',
+        shard: "A piece of the Sampo's lid glints here, under the dark.",
+        eyrie: "Louhi's eagle's eyrie, where it carried what it took.",
         forge: "Ilmarinen's forge smokes here, under the dark.",
         ukko: "Ukko's offering stone stands here, under the dark.",
         oldforge: 'The old forge where the Sampo was made lies here.',
@@ -654,11 +846,12 @@ export class BoardScene extends Scene {
         find: 'Something lies in the snow here.',
         ember: 'An ember glowing in the snow, where no fire ever burned.',
         barrow: "Antero Vipunen's barrow: a hill with trees on it, and a mouth. He knows the oldest words.",
-        shard: 'A shard of the Sampo, the bright mill, frozen into the snow.',
+        shard: "A piece of the Sampo's bright-covered lid, frozen into the snow.",
         forge: "Ilmarinen's forge: the smith is making a chain for Louhi, and needs copper ore.",
         ukko: "Ukko's offering stone: the thunder god takes honey.",
         oldforge: 'The old forge where the Sampo was made, cold for a lifetime.',
         carving: 'An ancient rock carving, older than the runestones.',
+        eyrie: "Louhi's eagle's eyrie: bones, feathers, and what it carried off.",
       }[site.kind];
       parts.push(site.searched ? `${what} (searched)` : what);
     }
@@ -731,7 +924,7 @@ export class BoardScene extends Scene {
     const site = siteAt(j, j.pos);
     const siteName =
       site &&
-      ({ find: 'something in the snow', ember: 'an ember', shard: 'a bright shard', forge: "Ilmarinen's forge", ukko: "Ukko's stone", oldforge: 'the old forge', carving: 'a carving' } as Partial<Record<string, string>>)[site.kind];
+      ({ find: 'something in the snow', ember: 'an ember', shard: 'a lid piece', eyrie: "the eagle's eyrie", forge: "Ilmarinen's forge", ukko: "Ukko's stone", oldforge: 'the old forge', carving: 'a carving' } as Partial<Record<string, string>>)[site.kind];
     label(site ? `${here}, ${siteName ?? site.kind}${site.searched ? ' (searched)' : ''}` : here, PAL.white);
     y += 2;
     const acts = actions(j);
@@ -756,11 +949,16 @@ export class BoardScene extends Scene {
       this.wave();
     // Offer (Q): what the nearest threat wants (the human's rule: spirits each want something else).
     const o = offerTarget(j);
-    const NAMES: Record<ThreatKind, string> = { wolf: 'The wolf', wisp: 'The wisp', nakki: 'The näkki', eagle: 'The eagle', bear: 'The bear' };
     const offerTip = o
-      ? `${NAMES[o.threat.kind]} wants ${o.item}.${o.has ? ` Give it 1 ${o.item} from your pack.` : ` You carry no ${o.item}.`}`
-      : 'Give the nearest threat what it wants, from your pack: food to a wolf, iron to the näkki, honey to the bear. Nothing near wants anything.';
+      ? `${FOE_NAMES[o.threat.kind]} wants ${o.item}.${o.has ? ` Give it 1 ${o.item} from your pack.` : ` You carry no ${o.item}.`}`
+      : 'Give the nearest threat what it wants, from your pack: iron to the näkki, honey to the bear. Nothing near wants anything.';
     if (ui.button('offer', rect(x + 12 + half, y + 2, half, 18), 'Offer [Q]', { disabled: !canOffer(j), tooltip: offerTip })) this.offerGift();
+    y += 21;
+    // The axe and the shield (combat.md).
+    const axeTip = `Swing your axe (Space or J, or right click towards the cursor): ${j.axe === 1 ? 'the hand axe' : j.axe === 2 ? 'the iron axe' : 'the copper-bitted axe'} does ${j.axe} at a full gauge (the bar under your feet), half if you swing early. A full swing knocks the foe back. The smithy makes a better axe.`;
+    if (ui.button('axe', rect(x + 8, y + 2, half, 18), 'Axe [Space]', { disabled: !canSwing(j), tooltip: axeTip })) this.attack();
+    const shieldTip = 'Hold Shift or K (or click here) to raise your shield: you walk at half speed and cannot swing, but arrows and spells break on it, a lunge is turned aside, and the eagle cannot strike you.';
+    if (ui.button('shield', rect(x + 12 + half, y + 2, half, 18), j.fight.shield ? 'Shield up' : 'Shield [Shift]', { tooltip: shieldTip })) this.shieldLatch = !this.shieldLatch;
     y += 23;
 
     // Ending the day.
@@ -801,7 +999,7 @@ export class BoardScene extends Scene {
     // Words as the verses they belong to, so it's plain that two words make one (the v0.7 playtest: "what I don't
     // understand are the words").
     const wordsTop = y;
-    label(`Words ${j.words.length}: two make a verse`);
+    label(j.bound.length ? `Words ${j.words.length} (${j.bound.length} bound)` : `Words ${j.words.length}: two make a verse`);
     const known = new Set(j.words);
     const pairs = VERSES.filter((v) => v.words.some((w) => known.has(w))).sort((a, b) => Number(b.words.every((w) => known.has(w))) - Number(a.words.every((w) => known.has(w))));
     if (pairs.length === 0) {
@@ -877,6 +1075,130 @@ export class BoardScene extends Scene {
 
   // ---------------------------------------------------------------- render
 
+  /** A struck foe blinks for a moment. */
+  private foeAlpha(t: Threat): number {
+    return this.flashes.has(t) && Math.floor(this.time * 30) % 2 === 0 ? 0.35 : 1;
+  }
+
+  /** Stars circling a stunned foe's head. */
+  private drawStun(g: Gfx, t: Threat): void {
+    if (!t.stun || t.stun <= 0) return;
+    const cx = Math.round(t.x * CELL);
+    const cy = Math.round(t.y * CELL) - 22;
+    for (let i = 0; i < 3; i++) {
+      const a = this.time * 6 + (i * Math.PI * 2) / 3;
+      g.fillRect(cx + Math.round(Math.cos(a) * 7) - 1, cy + Math.round(Math.sin(a) * 2), 2, 2, PAL.gold);
+    }
+  }
+
+  /** The apprentice: walking or mid-swing, blinking while untouchable, the shield if raised, and the swing gauge. */
+  private drawApprentice(g: Gfx, ax: number, ay: number): void {
+    const { assets } = this.engine;
+    const F = this.j.fight;
+    const alpha = F.invulnerable > 0 && Math.floor(this.time * 16) % 2 === 0 ? 0.35 : 1;
+    const dir = this.facing;
+    const swinging = this.slash.age < SLASH_TIME;
+    // The raised shield: a round wooden shield on the facing side (drawn here: there is no shield art yet).
+    const shield = () => {
+      const at = [
+        { x: 3, y: 8 },
+        { x: 4, y: 5 },
+        { x: -2, y: 6 },
+        { x: 11, y: 6 },
+      ][dir]!;
+      const wide = dir === Dir.Down || dir === Dir.Up;
+      g.withAlpha(alpha, () => {
+        g.fillRect(ax + at.x, ay + at.y, wide ? 10 : 7, 8, PAL.copper);
+        g.fillRect(ax + at.x + 1, ay + at.y + 1, wide ? 8 : 5, 6, PAL.bark);
+        g.fillRect(ax + at.x + (wide ? 4 : 3), ay + at.y + 3, 2, 2, PAL.copper);
+      });
+    };
+    if (F.shield && dir === Dir.Up) shield();
+    if (swinging) drawApprenticeAttack(g, assets, ax, ay, dirOf(this.slash.dx, this.slash.dy), alpha);
+    else drawCharacter(g, assets.image('apprentice'), ax, ay, dir, { walkFrame: this.moving ? Math.floor(this.time * 8) : 0 }, { alpha });
+    if (F.shield && dir !== Dir.Up) shield();
+    // The slash, ahead of the apprentice towards the swing.
+    const sp = COMBAT_SPRITES.slash;
+    if (swinging && sp) {
+      const frame = Math.min(sp.frames - 1, Math.floor(this.slash.age * sp.fps));
+      const cx = ax + 8 + Math.round(this.slash.dx * SLASH_AHEAD);
+      const cy = ay + 8 + Math.round(this.slash.dy * SLASH_AHEAD);
+      g.image(assets.image(sp.image), frame * sp.w, dirOf(this.slash.dx, this.slash.dy) * sp.h, sp.w, sp.h, cx - sp.ax, cy - sp.ay);
+    }
+    // The swing gauge under the feet, from a swing until a moment after it's full again (white when full).
+    if (this.slash.age < COMBAT.gaugeTime + 0.4) {
+      g.fillRect(ax - 1, ay + 17, 18, 3, PAL.void);
+      g.fillRect(ax, ay + 18, Math.round(16 * F.gauge), 1, F.gauge >= 1 ? PAL.white : PAL.amber);
+    }
+  }
+
+  /** Over the night: what flies, the archers' aim lines, the sorcerers' chant, and the damage numbers. */
+  private drawCombatOverNight(g: Gfx): void {
+    const { assets } = this.engine;
+    const j = this.j;
+    for (const t of j.threats) {
+      if (t.state === 'out' || j.fog.get(Math.floor(t.x), Math.floor(t.y)) !== FogState.Visible) continue;
+      const x = Math.round(t.x * CELL);
+      const y = Math.round(t.y * CELL);
+      if (t.state === 'aim') {
+        // The aim line, dashed; red and blinking once the aim holds.
+        const locked = t.timer <= THREATS.archer.lock;
+        if (!locked || Math.floor(this.time * 12) % 2 === 0)
+          for (let k = 1; k <= 12; k++) g.fillRect(x + Math.round((t.ax ?? 0) * k * 14) - 1, y - 12 + Math.round((t.ay ?? 0) * k * 14), 3, 1, locked ? PAL.red : PAL.ember);
+      } else if (t.state === 'chant') {
+        // A violet light swelling over the staff.
+        const p = 1 - Math.max(0, t.timer) / THREATS.sorcerer.chant;
+        const r = 2 + Math.round(p * 5);
+        g.withAlpha(0.4 + 0.3 * p, () => g.fillCircle(x - 6, y - 36, r + 2, CHANT));
+        g.fillCircle(x - 6, y - 36, r, Math.floor(this.time * 10) % 2 ? CHANT : PAL.white);
+      }
+    }
+    for (const s of j.shots) {
+      if (!j.fog.isKnown(Math.floor(s.x), Math.floor(s.y))) continue;
+      const sp = COMBAT_SPRITES[s.kind === 'arrow' ? 'arrow' : 'bindingOrb'];
+      const x = Math.round(s.x * CELL);
+      const y = Math.round(s.y * CELL) - 12;
+      if (!sp) continue;
+      const col = s.kind === 'arrow' ? arrowColumn(s.vx, s.vy) : Math.floor(this.time * sp.fps) % sp.frames;
+      g.image(assets.image(sp.image), col * sp.w, 0, sp.w, sp.h, x - sp.ax, y - sp.ay);
+    }
+    for (const n of this.numbers)
+      g.withAlpha(Math.min(1, (0.9 - n.age) * 4), () => g.text(n.text, n.x, n.y - Math.round(n.age * 16), { color: n.color, align: 'center', shadow: PAL.void }));
+  }
+
+  /** The debug overlay (F3): the axe's reach and arc, the shield's cover, foes' hitboxes, and what flies. */
+  private drawCombatDebug(g: Gfx): void {
+    const j = this.j;
+    const F = j.fight;
+    const cx = j.at.x * CELL;
+    const cy = j.at.y * CELL;
+    const ray = (a: number, r: number, color: string) => g.line(Math.round(cx), Math.round(cy), Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), color);
+    const face = Math.atan2(F.fy, F.fx);
+    const reach = (COMBAT.reach + COMBAT.foeRadius) * CELL;
+    for (let k = -6; k <= 6; k++) {
+      const a = face + (k / 6) * (COMBAT.arc / 2);
+      g.pixel(Math.round(cx + Math.cos(a) * reach), Math.round(cy + Math.sin(a) * reach), canSwing(j) ? PAL.green : PAL.dim);
+    }
+    ray(face - COMBAT.arc / 2, reach, PAL.green);
+    ray(face + COMBAT.arc / 2, reach, PAL.green);
+    if (F.shield) {
+      ray(face - COMBAT.shieldArc / 2, CELL, PAL.ice);
+      ray(face + COMBAT.shieldArc / 2, CELL, PAL.ice);
+    }
+    const body = THREATS.body * CELL;
+    g.strokeRect(Math.round(cx - body), Math.round(cy - body), Math.round(body * 2), Math.round(body * 2), PAL.white);
+    const r = COMBAT.foeRadius * CELL;
+    for (const t of j.threats) {
+      if (t.state === 'out') continue;
+      const color = hittable(t) ? PAL.red : PAL.dim;
+      g.strokeRect(Math.round(t.x * CELL - r), Math.round(t.y * CELL - r), Math.round(r * 2), Math.round(r * 2), color);
+      if (hittable(t)) g.text(`${t.hp ?? COMBAT.hp[t.kind]} ${t.state}`, Math.round(t.x * CELL), Math.round(t.y * CELL + r + 1), { color, align: 'center' });
+    }
+    const sr = COMBAT.shotRadius * CELL;
+    for (const s of j.shots) g.strokeRect(Math.round(s.x * CELL - sr), Math.round(s.y * CELL - sr), Math.round(sr * 2), Math.round(sr * 2), PAL.gold);
+    g.text(`axe ${swingDamage(j)} gauge ${F.gauge.toFixed(2)} inv ${F.invulnerable.toFixed(1)}`, Math.round(cx), Math.round(cy - 34), { color: PAL.green, align: 'center' });
+  }
+
   render(g: Gfx): void {
     const { assets } = this.engine;
     const j = this.j;
@@ -884,7 +1206,9 @@ export class BoardScene extends Scene {
     const cam = this.cam;
     g.clear(PAL.void);
     const vis = cam.visibleTiles(CELL, m.width, m.height);
-    g.pushOffset(cam.renderX, cam.renderY - TOP);
+    // Being hit shakes the view for a moment.
+    const shake = this.shake > 0 ? (Math.floor(this.time * 40) % 2) * 4 - 2 : 0;
+    g.pushOffset(cam.renderX + shake, cam.renderY - TOP);
 
     // Terrain (baked once), then the things that change.
     const sx = Math.max(0, Math.floor(cam.renderX));
@@ -929,23 +1253,49 @@ export class BoardScene extends Scene {
         const shores = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: rx + dx!, y: ry + dy! })).filter((p) => passable(j, p.x, p.y));
         drawRipples(g, rx, ry, shores, t.timer, THREATS.nakki.rise, this.time);
       } else if (t.kind === 'nakki' && t.state === 'roam' && seen(t.x, t.y)) drawNakki(g, Math.round(t.x * CELL), Math.round(t.y * CELL), this.time);
-      else if (t.kind === 'bear' && seen(t.x, t.y)) drawBear(g, assets, t, Math.round(t.x * CELL), Math.round(t.y * CELL + 8), t.state === 'chase' ? j.at.x < t.x : t.home.x <= t.x, this.time);
+      else if (t.kind === 'bear' && seen(t.x, t.y))
+        g.withAlpha(this.foeAlpha(t), () => drawBear(g, assets, t, Math.round(t.x * CELL), Math.round(t.y * CELL + 8), t.state === 'chase' ? j.at.x < t.x : t.home.x <= t.x, this.time));
+      if (t.kind === 'bear' && t.state !== 'sleep' && seen(t.x, t.y)) this.drawStun(g, t);
     }
 
     // Wolves (only when in sight).
     const wolfImg = assets.image('wolves');
     for (const t of j.threats) {
       if (t.kind !== 'wolf' || t.state === 'out' || j.fog.get(Math.floor(t.x), Math.floor(t.y)) !== FogState.Visible) continue;
-      const frame = t.state === 'roam' ? Math.floor(this.time * 3) % 2 : Math.floor(this.time * 8) % 2;
-      const left = t.state === 'chase' ? j.at.x < t.x : t.tx < t.x;
-      g.image(wolfImg, frame * 14, 0, 14, 13, Math.round(t.x * CELL - 14), Math.round(t.y * CELL - 18), { scale: 2, flipX: left });
+      const frame = t.state === 'roam' ? Math.floor(this.time * 3) % 2 : t.state === 'crouch' ? 0 : Math.floor(this.time * 8) % 2;
+      const left = t.state === 'lunge' ? (t.ax ?? 0) < 0 : t.state === 'roam' ? t.tx < t.x : j.at.x < t.x;
+      // The tell: crouched low (drawn squat) before the lunge, stretched long in the lunge itself.
+      const [w, h] = t.state === 'crouch' ? [28, 18] : t.state === 'lunge' ? [34, 22] : [28, 26];
+      g.image(wolfImg, frame * 14, 0, 14, 13, Math.round(t.x * CELL - w / 2), Math.round(t.y * CELL + 8 - h), { flipX: left, w, h, alpha: this.foeAlpha(t) });
+      this.drawStun(g, t);
+    }
+
+    // The para, the bone archer and the sorcerer (only when in sight), at the wolf's size.
+    for (const t of j.threats) {
+      const key = FOE_SPRITE[t.kind];
+      const sp = key ? COMBAT_SPRITES[key] : undefined;
+      if (!sp || t.state === 'out' || !seen(t.x, t.y)) continue;
+      const tell = (t.state === 'aim' || t.state === 'chant') && sp.tell;
+      const fps = t.state === 'dart' || t.state === 'flee' ? sp.fps * 2 : sp.fps;
+      const frame = tell ? sp.tell!.from + (Math.floor(this.time * sp.fps) % sp.tell!.frames) : t.state === 'crouch' ? 0 : Math.floor(this.time * fps) % sp.frames;
+      // Sprites face left: turn them to face the apprentice, or the way they're going.
+      const right = t.state === 'roam' ? t.tx > t.x : t.state === 'flee' ? t.x > j.at.x : j.at.x > t.x;
+      // The para's tell: it rustles in the snow.
+      const jig = t.state === 'crouch' ? (Math.floor(this.time * 20) % 2) * 2 - 1 : 0;
+      const x = Math.round(t.x * CELL) - sp.ax * 2 + jig;
+      const y = Math.round(t.y * CELL) + 6 - sp.ay * 2;
+      g.image(assets.image(sp.image), frame * sp.w, 0, sp.w, sp.h, x, y, { scale: 2, flipX: right, alpha: this.foeAlpha(t) });
+      if (t.state === 'crouch')
+        for (let i = 0; i < 3; i++) g.fillRect(Math.round(t.x * CELL) - 8 + i * 7 + jig, Math.round(t.y * CELL) + 4 - ((i + Math.floor(this.time * 10)) % 3), 2, 2, PAL.snowLight);
+      // What the para carries off.
+      if (t.carry) drawIcon(g, assets, t.carry, Math.round(t.x * CELL), Math.round(t.y * CELL) - 22, 10);
+      this.drawStun(g, t);
     }
 
     // The apprentice, flashing when hurt, with a progress bar over the head while working.
     const ax = Math.round(j.at.x * CELL - 8);
     const ay = Math.round(j.at.y * CELL - 13);
-    const flash = this.hurt > 0 && Math.floor(this.time * 20) % 2 === 0;
-    drawCharacter(g, assets.image('apprentice'), ax, ay, this.facing, { walkFrame: this.moving ? Math.floor(this.time * 8) : 0 }, { alpha: flash ? 0.4 : 1 });
+    this.drawApprentice(g, ax, ay);
     if (this.waveFx > 0) {
       // The torch swept in a ring of sparks.
       const rr = Math.round((1 - this.waveFx / 0.4) * JOURNEY.torchReach * CELL);
@@ -1001,10 +1351,27 @@ export class BoardScene extends Scene {
       const c = scr(t.x * CELL, t.y * CELL);
       lights.push({ x: c.x, y: c.y, radius: 26 + Math.round(Math.sin(this.time * 5 + t.home.x) * 3), intensity: 0.6 });
     }
+    // A sorcerer's chant and a binding spell in flight give off a violet light.
+    for (const t of j.threats) {
+      if (t.state !== 'chant' || !j.fog.isKnown(Math.floor(t.x), Math.floor(t.y))) continue;
+      const c = scr(t.x * CELL, t.y * CELL - 20);
+      lights.push({ x: c.x, y: c.y, radius: 18 + Math.round((1 - t.timer / THREATS.sorcerer.chant) * 14), intensity: 0.6 });
+    }
+    // A faint light on the para, the archer and the sorcerer when in sight: dark figures, lost under the night otherwise.
+    for (const t of j.threats) {
+      if (!FOE_SPRITE[t.kind] || t.state === 'out' || j.fog.get(Math.floor(t.x), Math.floor(t.y)) !== FogState.Visible) continue;
+      const c = scr(t.x * CELL, t.y * CELL - 10);
+      lights.push({ x: c.x, y: c.y, radius: 20, intensity: 0.4 });
+    }
+    for (const sh of j.shots) {
+      if (sh.kind !== 'orb') continue;
+      const c = scr(sh.x * CELL, sh.y * CELL);
+      lights.push({ x: c.x, y: c.y, radius: 16, intensity: 0.5 });
+    }
     this.light.render(g, PAL.night, NIGHT, lights);
 
     // Over the dark: the cairns the omen showed, and the wisps' own glow.
-    g.pushOffset(cam.renderX, cam.renderY - TOP);
+    g.pushOffset(cam.renderX + shake, cam.renderY - TOP);
     if (this.target && this.hint !== 'home' && this.hint !== 'done') {
       // The prologue's forest: a bobbing amber arrow, visible through the dark.
       const tx = this.target.x * CELL + 15;
@@ -1014,7 +1381,7 @@ export class BoardScene extends Scene {
       g.fillRect(tx - 2, ty - 1, 5, 2, PAL.amber);
       g.fillRect(tx - 1, ty + 1, 3, 2, PAL.amber);
     }
-    const MARK: Partial<Record<string, string>> = { barrow: PAL.copper, forge: PAL.copper, ukko: PAL.ice, shard: PAL.white, oldforge: PAL.copper };
+    const MARK: Partial<Record<string, string>> = { barrow: PAL.copper, forge: PAL.copper, ukko: PAL.ice, shard: PAL.white, oldforge: PAL.copper, eyrie: PAL.red };
     for (const s of m.sites) {
       if (this.prologue || !MARKED_SITES.includes(s.kind) || s.searched) continue;
       const cx = s.pos.x * CELL + 15;
@@ -1049,6 +1416,8 @@ export class BoardScene extends Scene {
       if (t.state === 'roam') drawEaglePath(g, t, this.time);
       drawEagleShadow(g, Math.round(t.x * CELL), Math.round(t.y * CELL), t.tx - t.x, t.ty - t.y, this.time, t.state === 'flee' ? 0.5 : 1);
     }
+    this.drawCombatOverNight(g);
+    if (this.engine.debug.visible) this.drawCombatDebug(g);
     g.popOffset();
 
     // Scouted today: an arrow at the edge of the view points to the nearest unopened cairn when it's off screen.

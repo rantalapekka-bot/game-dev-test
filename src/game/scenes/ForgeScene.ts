@@ -4,6 +4,7 @@ import { Scene } from '../../engine/scene';
 import type { ImageKey } from '../assets';
 import { drawCardArt, drawIcon, drawNightSky, FOE_SPRITES, type IconKey } from '../art';
 import { cardById, ELEMENTS, recipeElement, RECIPES, RESOURCES, resourcesShown, type Tag } from '../data/cards';
+import { gearById } from '../data/gear';
 import { drawStockRow } from './stockRow';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
@@ -13,7 +14,7 @@ import { foeKnowledge, knowledgeText } from '../systems/duel';
 import { actEnds, actOf, campaignDeck, campaignWon, challengerOf, duelInput, fallen, finale, finishMoon, gearSlots, talentPoints, type Campaign } from '../systems/campaign';
 import { THE_SHORE } from '../data/saga';
 import { Kantele } from '../music';
-import { canCraft, craft, recipeFor, smithyAllows, type Journey } from '../systems/journey';
+import { canCraft, craft, recipeFor, restoreAfterDuel, smithyAllows, type Journey } from '../systems/journey';
 import { CAIRNS } from '../world/mapgen';
 import { BoardScene } from './BoardScene';
 import { DuelScene } from './DuelScene';
@@ -179,7 +180,14 @@ export class ForgeScene extends Scene {
       const reward = (outcome: 'won' | 'lost', sungIt = false): string[] => {
         const foe = challengerOf(c).id;
         sung = sungIt;
-        lines = finishMoon(c, outcome);
+        // What the moon's foes took for this duel comes back now: words a sorcerer bound, gear in the eagle's eyrie.
+        const back = restoreAfterDuel(j);
+        if (back.words.length || back.gear.length) playLog.event('restored', back);
+        const returned = [
+          ...back.words.map((w) => `The bound word "${w}" comes back to you.`),
+          ...back.gear.map((g) => `The eagle's eyrie gives back ${gearById(g).name}.`),
+        ];
+        lines = [...finishMoon(c, outcome), ...returned];
         recordWords(c.words); // for Old Hilja's Tally: words learned in any campaign can be remembered
         playLog.event('moon.result', { outcome, xp: c.hiillos.xp, home: { ...c.home }, sung });
         if (fallen(c)) return ['The campaign is lost. What you learned stays in the lore book.'];

@@ -280,7 +280,7 @@ the lead with four agents (lands and threats, duel content, art, texts), each ow
 - [x] Lands: the forest (Act I), Tuonela's black river (Act II), the Fells of Pohjola (Act III), with travel tales between
 - [x] Frost moved to Act III (frost cards bite Hiillos until the word Frost is known); copper ore, the fifth resource
 - [x] Act III's six challengers, each with its own rule; Louhi's two-phase duel (she sends the beaten, then the eagle)
-- [x] Act III's sites: Ilmarinen's forge (Copper), Ukko's stone (Storm), three Sampo shards, the old forge
+- [x] Act III's sites: Ilmarinen's forge (Copper), Ukko's stone (Storm), three pieces of the Sampo's lid, the old forge
 - [x] Legendary words at rare rock carvings, each upgrading one verse, kept in the lore book
 - [x] Tier 3 buildings (copper); Act III music; eight new challenger sprites and Ilmarinen's face
 - [x] The finale: Ilmarinen's confession, the Last Night (village and workshop, no journey), the shore, Louhi, the
@@ -288,6 +288,17 @@ the lead with four agents (lands and threats, duel content, art, texts), each ow
 - [x] Old Hilja's Tally: what the lore book holds makes new campaigns a little stronger (with an opt-out)
 - [x] The lore book in tabs; the plans panel in tabs (it overflowed in v0.8)
 - [ ] Threats with their own counters: wisps lost by standing still, Offer (Q), the näkki, the bear
+- [ ] The human's full-run playtest
+
+## v0.10: the apprentice's combat (built before the full-run playtest, the human's call)
+Designed in docs/design/combat.md from a brief look at classic top-down action games (the human: "Do a brief analysis
+run on how to implement the combat in something like classic zelda and secret of mana type games").
+- [x] The axe with a swing gauge, the shield (blocks what flies, parries lunges), the torch and Offer kept
+- [x] Foes with tells and their own stakes: wolves, wisps, the para (thief), the näkki, bone archers, the eagle (gear to
+      its eyrie), the bear, Pohjola's sorcerer (binds a word)
+- [x] Hiillos's name, Päivän poika, in the endings; the Sampo pieces are pieces of its lid; fell finds; new Act III
+      ember bonuses (a kept block, a free verse, a heal at half vitality)
+- [x] Fell skis: the ski-maker's copper level halves the fell sides' extra cold
 - [ ] The human's full-run playtest
 
 ## Roadmap to v0.9 (decided 2026-12-06)
@@ -301,7 +312,7 @@ about an hour in total; it was 12 days). Wait for each playtest's feedback befor
   human's call): hope as the lose condition, the darkness receding, and gear for Hiillos.
 - **v0.8, Act II** (re-scoped with the human on 2026-12-06; it was Acts II and III): see the v0.8 section above.
 - **v0.9, Act III and the ending:** Act III's challengers (a pool of 6), Louhi, and the endings of steel and song (the
-  Origin of the Long Night and the Sampo shards).
+  Origin of the Long Night and the pieces of the Sampo's lid).
 - **v1.0:** a codex and a balance pass over all 9 moons (moved from v0.9).
 
 ## Phase 3: Assets
