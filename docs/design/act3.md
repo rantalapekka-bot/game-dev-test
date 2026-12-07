@@ -55,7 +55,8 @@ After the forest (Act I) and the bog and river (Act II), Act III is **open and b
 
 **AI DRAFT: what changes on the map** (small, and reusing existing code):
 - **The tree line.** Wood grows only in the valleys, so camping (1 wood or iron and 1 food or honey) bites harder.
-  There are no bogs, so **there is no bog iron**. Copper ore veins take the place of iron nodes (see §3, resources).
+  There are no bogs, so **there is no bog iron**. Copper ore veins take the place of iron nodes (see §3, resources). *(After the human's Act III playtest of v0.10, "Is there no iron available in the act 3 map?": iron ore
+  shows in another eighth of the fell sides, never on a copper tile.)*
 - **The eagle's shadow** (the act's threat, in place of wolves and wisps). A large shadow sweeps across the open fell
   on a slow, visible path. If it catches the apprentice on open ground, it snatches the top item of the pack (or 20
   warmth if the pack is empty). Scrub and valleys hide you. This foreshadows Louhi's eagle (runo 43), and it uses the

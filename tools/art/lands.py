@@ -34,7 +34,8 @@ P = {
 }
 
 # The pieces of lands.png, in order (the game reads the same order in src/game/landArt.ts).
-PIECES = ['birchA', 'birchB', 'deadTree', 'darkPine', 'fellA', 'fellB', 'copperOre', 'shard', 'forge', 'ukko', 'oldforge', 'carving']
+PIECES = ['birchA', 'birchB', 'deadTree', 'darkPine', 'fellA', 'fellB', 'copperOre', 'shard', 'forge', 'ukko', 'oldforge', 'carving',
+          'ironOre']
 
 
 def rgba(name: str, a: int = 255) -> tuple[int, int, int, int]:
@@ -139,14 +140,37 @@ def fell(seed: int) -> Canvas:
 def copper_ore() -> Image.Image:
     """Copper ore in a fell side: the pack's spotted ore rock, its spots turned verdigris green (act3.md: "copper ore
     shows green in the fell sides"), with snow on top."""
-    src = Image.open(PACK / 'Backgrounds' / 'Tilesets' / 'TilesetNature.png').convert('RGBA').crop((112, 224, 144, 256))
 
     def green(r: int, g: int, b: int) -> tuple[int, int, int]:
         if r > g + 30 and r > b + 30:  # the warm spots
             return ramp(lum(r, g, b), ['verd0', 'verd1', 'verd2'])
         return (r, g, b)
 
-    im = recolour(src, green)
+    return ore_rock(green)
+
+
+# The pack ore rock's greenish stone, as the fells' own grey-brown stone (for the iron ore, so it reads apart from copper).
+FELL_STONE = {(95, 113, 96): 'stone1', (141, 151, 127): 'stone2'}
+
+
+def iron_ore() -> Image.Image:
+    """Iron ore in a fell side (Act III's iron, as there is no bog on the fells): the same ore rock, as the fells' grey
+    stone with rust-red stains, so it reads apart from the green copper ore, with snow on top."""
+
+    def rust(r: int, g: int, b: int) -> tuple[int, int, int]:
+        if r > g + 30 and r > b + 30:  # the warm spots
+            return ramp(lum(r, g, b), ['wood0', 'red', 'ember'])
+        if (r, g, b) in FELL_STONE:
+            return rgba(FELL_STONE[(r, g, b)])[:3]
+        return (r, g, b)
+
+    return ore_rock(rust)
+
+
+def ore_rock(fn) -> Image.Image:
+    """The pack's spotted ore rock, recoloured by fn(r, g, b), with a cap of snow."""
+    src = Image.open(PACK / 'Backgrounds' / 'Tilesets' / 'TilesetNature.png').convert('RGBA').crop((112, 224, 144, 256))
+    im = recolour(src, fn)
     snow = Canvas(CELL, CELL)
     snow.ellipse(15, 8, 7, 2.2, 'snow')
     out = Image.new('RGBA', (CELL, CELL))
@@ -312,7 +336,7 @@ def main() -> None:
     made = {
         'birchA': birch(1).im, 'birchB': birch(2).im, 'deadTree': dead_tree(), 'darkPine': dark_pine(),
         'fellA': fell(3).im, 'fellB': fell(4).im, 'copperOre': copper_ore(), 'shard': shard().im, 'forge': forge().im,
-        'ukko': ukko().im, 'oldforge': oldforge().im, 'carving': carving().im,
+        'ukko': ukko().im, 'oldforge': oldforge().im, 'carving': carving().im, 'ironOre': iron_ore(),
     }
     sheet = Image.new('RGBA', (CELL * len(PIECES), CELL))
     for i, name in enumerate(PIECES):
@@ -327,7 +351,7 @@ Ninja Adventure pack (Pixel-boy and AAA) in `public/assets/ninja-adventure/`, wh
 
 | File | What it is | Made from |
 |------|------------|-----------|
-| lands.png | 32x32 board pieces, left to right ({', '.join(PIECES)}) | birch, fell, shard, forge, ukko, oldforge and carving drawn from scratch with the pack's palette; deadTree, darkPine and copperOre derived from `Backgrounds/Tilesets/TilesetNature.png` (recoloured) |
+| lands.png | 32x32 board pieces, left to right ({', '.join(PIECES)}) | birch, fell, shard, forge, ukko, oldforge and carving drawn from scratch with the pack's palette; deadTree, darkPine, copperOre and ironOre derived from `Backgrounds/Tilesets/TilesetNature.png` (recoloured) |
 | water.png | The black river's water, a 3x3 blob of 16px tiles | `Backgrounds/Tilesets/TilesetFloor.png` (the ice blob at column 0, row 21), recoloured dark |
 | kota.png | The camp's kota (turf hut) | `Backgrounds/Tilesets/tileset_camp.png` (the tent at 64,0), recoloured as turf, snow added |
 """, encoding='utf-8')

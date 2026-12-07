@@ -68,6 +68,12 @@ export interface HeroMods {
   freeVerses: number;
   /** Once a duel, when Hiillos falls to half vitality or less, he heals this much (the ember verse of the calling). */
   answerHeal: number;
+  /** This share of the damage Hiillos's block stops is dealt back to the challenger, past its block (Iron Answer). */
+  answer: number;
+  /** Every this-many-th verse sung in a duel binds the challenger: it loses its next move (Singing Down). 0: never. */
+  bindEvery: number;
+  /** Healing past Hiillos's full vitality becomes block (Weeping Kantele). */
+  overflow: boolean;
 }
 
 export const NO_MODS: HeroMods = {
@@ -86,6 +92,9 @@ export const NO_MODS: HeroMods = {
   keepBlock: 0,
   freeVerses: 0,
   answerHeal: 0,
+  answer: 0,
+  bindEvery: 0,
+  overflow: false,
 };
 
 export interface HeroState {
@@ -255,10 +264,11 @@ function startRound(state: DuelState): DuelEvent[] {
   h.breath = Math.max(0, HERO.breath - h.chill + (state.round === 1 ? state.mods.firstBreath : 0) + (state.round <= state.mods.breathRounds ? 1 : 0));
   const events: DuelEvent[] = [{ type: 'round', round: state.round }];
   if (kept > 0) events.push({ type: 'block', target: 'hero', amount: kept }, { type: 'status', target: 'hero', text: `Held: ${kept} block` });
-  if (state.round > 1 && state.mods.regen > 0 && h.hp < h.maxHp) {
+  if (state.round > 1 && state.mods.regen > 0) {
     const healed = Math.min(state.mods.regen, h.maxHp - h.hp);
     h.hp += healed;
-    events.push({ type: 'heal', target: 'hero', amount: healed });
+    if (healed > 0) events.push({ type: 'heal', target: 'hero', amount: healed });
+    overflow(state, state.mods.regen - healed, events);
   }
   if (h.chill > 0) events.push({ type: 'status', target: 'hero', text: `Chilled: -${h.chill} breath` });
   h.chill = 0;
@@ -315,6 +325,13 @@ function answerCall(state: DuelState, events: DuelEvent[]): void {
   const healed = Math.min(state.mods.answerHeal, h.maxHp - h.hp);
   h.hp += healed;
   events.push({ type: 'status', target: 'hero', text: 'He answers the call' }, { type: 'heal', target: 'hero', amount: healed });
+}
+
+/** Weeping Kantele: healing that found Hiillos already whole becomes block. */
+function overflow(state: DuelState, spill: number, events: DuelEvent[]): void {
+  if (!state.mods.overflow || spill <= 0) return;
+  state.hero.block += spill;
+  events.push({ type: 'block', target: 'hero', amount: spill });
 }
 
 /**
@@ -533,10 +550,12 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
         break;
       }
       case 'heal': {
-        size = Math.max(size, effectAmount(state, card, e));
-        const healed = Math.min(effectAmount(state, card, e), hero.maxHp - hero.hp);
+        const amount = effectAmount(state, card, e);
+        size = Math.max(size, amount);
+        const healed = Math.min(amount, hero.maxHp - hero.hp);
         hero.hp += healed;
         events.push({ type: 'heal', target: 'hero', amount: healed });
+        overflow(state, amount - healed, events);
         break;
       }
       case 'cleanse': {
@@ -577,6 +596,11 @@ export function playCard(state: DuelState, handIndex: number): DuelEvent[] {
     events.push({ type: 'status', target: 'foe', text: `Wrath: +${ch.wrath} attack` });
   }
   if (card.source === 'verse') state.lastVerse = size;
+  // Singing Down: every so many verses, the challenger is sung into the swamp and loses its next move.
+  if (card.source === 'verse' && state.mods.bindEvery > 0 && state.versesSung % state.mods.bindEvery === 0 && foe.hp > 0 && !foe.stunned && state.outcome === 'ongoing') {
+    foe.stunned = true;
+    events.push({ type: 'status', target: 'foe', text: 'Sung down: bound!' });
+  }
   if (card.source === 'curse') events.push({ type: 'status', target: 'hero', text: 'Shook it off' });
   (card.exhaust ? state.exhausted : state.discard).push(id);
   checkEnd(state, events);
@@ -675,6 +699,12 @@ export function endRound(state: DuelState): DuelEvent[] {
           for (let i = 0; i < (e.kind === 'attack' ? (e.hits ?? 1) : 1) && hero.hp > 0 && foe.hp > 0; i++) {
             const { dealt, blocked } = hit(hero, foeAttackAmount(state, baseAttack(state, e)));
             events.push({ type: 'damage', target: 'hero', amount: dealt, blocked });
+            // Iron Answer: a share of what the block stopped is struck back, past the foe's block.
+            if (state.mods.answer > 0 && blocked > 0 && foe.hp > 0) {
+              const back = Math.min(foe.hp, Math.round(blocked * state.mods.answer));
+              foe.hp -= back;
+              events.push({ type: 'damage', target: 'foe', amount: back, blocked: 0 }, { type: 'status', target: 'foe', text: `Answered: -${back}` });
+            }
             // Copper rings back for every hit, blocked or not, past the foe's block.
             if (hero.thorns > 0) {
               const back = Math.min(foe.hp, Math.round(hero.thorns * tagMultiplier(['copper'], state.challenger).mult));
@@ -829,8 +859,14 @@ function chooseCard(state: DuelState): number {
     if (foe.parryReady && dealsDamage(c)) s = Math.max(2, 14 - cardDamage({ ...state, foe: { ...foe, parryReady: false } }, c, ch, id) * 0.4);
     const threat = shatters ? 0 : Math.max(0, incoming - hero.block);
     for (const e of c.effects) {
-      if (e.kind === 'block') s += Math.min(effectAmount(state, c, e), threat) * 1.1;
-      if (e.kind === 'heal') s += Math.min(effectAmount(state, c, e), hero.maxHp - hero.hp) * (hero.hp < hero.maxHp * 0.5 ? 1.2 : 0.4);
+      // Iron Answer: block that meets a hit also strikes back.
+      if (e.kind === 'block') s += Math.min(effectAmount(state, c, e), threat) * (1.1 + state.mods.answer);
+      if (e.kind === 'heal') {
+        const amount = effectAmount(state, c, e);
+        s += Math.min(amount, hero.maxHp - hero.hp) * (hero.hp < hero.maxHp * 0.5 ? 1.2 : 0.4);
+        // Weeping Kantele: what spills past full is block.
+        if (state.mods.overflow) s += Math.min(Math.max(0, amount - (hero.maxHp - hero.hp)), threat) * 1.1;
+      }
       if (e.kind === 'breath') s += 8;
       if (e.kind === 'draw') s += 3;
       if (e.kind === 'stun') s += incoming * 0.9;

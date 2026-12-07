@@ -12,7 +12,7 @@ import type { Journey } from '../systems/journey';
 export const RESOURCE_TIPS: Record<Resource, string> = {
   wood: 'Wood: from forests. Buildings, torches and shields.',
   food: 'Food: from bogs, fields and fishing. Feeds Hiillos (XP) and makes Trail Bread.',
-  iron: 'Iron: bog iron, from bogs. The smithy, spears and wards.',
+  iron: 'Iron: bog iron from the bogs, and iron ore from the fell sides of Pohjola. The smithy, spears and wards.',
   honey: 'Honey: wild honey from groves and bee trees. The best food for Hiillos (3 XP) and makes Honey Mead.',
   copper: "Copper: ore from the fell sides of Pohjola. Copper cards and the village's greatest buildings.",
 };

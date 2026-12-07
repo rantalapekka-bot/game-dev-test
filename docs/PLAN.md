@@ -306,6 +306,9 @@ run on how to implement the combat in something like classic zelda and secret of
       from a campfire (1 wood: 20% less cold for the day)
 - [x] The human's Act II playtest (2026-12-07): moons of Acts II and III have **7 days** (Act I keeps 9), the human's
       choice after moon 6 was done by day 4; the workshop's long card texts no longer overlap
+- [x] The human's Act III playtest and the ending of song (2026-12-07): a fourth talent tier and 9 points for 12
+      talents; one eagle, drawn as a shadow; iron ore on the fells; the words known shown in the village; the deck
+      list and the ending's pages fit
 - [ ] The human's full-run playtest
 
 ## Roadmap to v0.9 (decided 2026-12-06)

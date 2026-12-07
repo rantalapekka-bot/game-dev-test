@@ -38,7 +38,9 @@ export const THREATS = {
   byLand: {
     forest: { wolf: 3, wisp: 3, para: 1 },
     river: { wolf: 2, wisp: 3, nakki: 3, para: 2, archer: 2 },
-    fells: { eagle: 2, bear: 2, sorcerer: 2 },
+    // One eagle: the Act III playtest found two shadows at once "very tough to dodge" (and updateEagle keeps any
+    // more to one pass at a time).
+    fells: { eagle: 1, bear: 2, sorcerer: 2 },
   } as Record<Land, Partial<Record<ThreatKind, number>>>,
   /** The apprentice's body, as a radius in tiles (for collision with lakes and the dark). */
   body: 0.28,
@@ -1288,7 +1290,8 @@ function updateEagle(j: Journey, t: Threat, dt: number, { safe, events }: Ctx): 
   const E = THREATS.eagle;
   if (t.state === 'out') {
     t.timer -= dt;
-    if (t.timer <= 0 && !safe) startPass(j, t);
+    // Only one pass is ever on: another eagle waits until that one has passed and rested.
+    if (t.timer <= 0 && !safe && !j.threats.some((o) => o.kind === 'eagle' && o.state !== 'out')) startPass(j, t);
     return;
   }
   const left = glide(t, t.tx, t.ty, E.speed, dt);
@@ -1320,6 +1323,8 @@ function updateEagle(j: Journey, t: Threat, dt: number, { safe, events }: Ctx): 
   if (left <= 0.01) {
     t.state = 'out';
     t.timer = eagleRest(j);
+    // Any other eagle waits out this one's rest too, so passes never come back to back.
+    for (const o of j.threats) if (o !== t && o.kind === 'eagle' && o.state === 'out') o.timer = Math.max(o.timer, t.timer);
   }
 }
 

@@ -17,7 +17,7 @@ const SNOW_DETAIL = [1, 2, 3, 4].map((c) => ({ x: c * T, y: 19 * T }));
 /** board-gen.png's columns (tools/art/generate.py). */
 const GEN = { bogA: 0, bogB: 1, fieldA: 2, fieldB: 3, hillA: 4, hillB: 5 } as const;
 /** lands.png's columns (tools/art/lands.py PIECES). */
-const LAND = { birchA: 0, birchB: 1, deadTree: 2, darkPine: 3, fellA: 4, fellB: 5, copperOre: 6, shard: 7, forge: 8, ukko: 9, oldforge: 10, carving: 11 } as const;
+const LAND = { birchA: 0, birchB: 1, deadTree: 2, darkPine: 3, fellA: 4, fellB: 5, copperOre: 6, shard: 7, forge: 8, ukko: 9, oldforge: 10, carving: 11, ironOre: 12 } as const;
 const LAND_SITES: Partial<Record<SiteKind, number>> = { shard: LAND.shard, forge: LAND.forge, ukko: LAND.ukko, oldforge: LAND.oldforge, carving: LAND.carving };
 
 /** Bake the board for its land: Act I as art.ts always has, the river and the fells here. */
@@ -83,8 +83,8 @@ export function bakeLand(map: BoardMap, assets: Assets): HTMLCanvasElement {
         case Terrain.Hill:
           if (site) break;
           if (river) piece(gen, rng.chance(0.5) ? GEN.hillA : GEN.hillB, px, py);
-          // On the fells, copper ore shows green in the fell sides where there is any to gather.
-          else if (map.stock.get(x, y) > 0) piece(lands, LAND.copperOre, px, py);
+          // On the fells, copper ore shows green in the fell sides where there is any to gather, iron ore red with rust.
+          else if (map.stock.get(x, y) > 0) piece(lands, map.ironOre.has(y * map.width + x) ? LAND.ironOre : LAND.copperOre, px, py);
           // The bare fell sides, nudged about so the slopes don't read as a grid.
           else piece(lands, rng.chance(0.5) ? LAND.fellA : LAND.fellB, px + rng.int(-3, 3), py + rng.int(-3, 1));
           break;
@@ -142,66 +142,112 @@ export function drawLandSite(g: Gfx, assets: Assets, kind: SiteKind, x: number, 
 }
 
 /**
- * Louhi's eagle's shadow (act3.md §2): a dark, soft-edged shape with spread wings, flying along (dx, dy), centred on
- * (cx, cy) in pixels. A few pale wing-tip pixels catch the light, so it shows over the night.
+ * The eagle's silhouette seen from below, in its own pixels: u along the flight (the head at +u), v across it (the
+ * wings), `span` the half wingspan. A sea eagle soaring: a short body and hooked head, a wedge of tail, long broad wings
+ * held straight out, and the splayed primaries ("fingers") at each tip.
+ */
+function eagleShape(u: number, v: number, span: number): boolean {
+  const av = Math.abs(v);
+  if (av > span) return false;
+  // The body (a short spindle), the head and the beak.
+  if ((u / 10) ** 2 + (v / 3.4) ** 2 < 1) return true;
+  if ((u - 10) ** 2 + v ** 2 < 2.6 ** 2) return true;
+  if (u >= 11 && u < 14 && av < 1.2) return true;
+  // The tail: a wedge, widening behind the body, its end rounded.
+  if (u < -6 && u > -17 + av * 0.6 && av < 2.5 + (-6 - u) * 0.3) return true;
+  const inner = span * 0.75;
+  // The broad wing: a straight leading edge, swept a little back, and a trailing edge that bulges near the body.
+  const lead = (d: number) => 6 - d * 0.05;
+  const trail = (d: number) => -8 - 2.5 * Math.max(0, 1 - d / (inner * 0.5)) + d * 0.1;
+  if (av <= inner) return u < lead(av) && u > trail(av);
+  // Five fingers at the tip, splayed like a hand, with sky between them.
+  const k = (av - inner) / (span - inner); // 0 at the wrist, 1 at the tip
+  const mid = (lead(inner) + trail(inner)) / 2;
+  const half = ((lead(inner) - trail(inner)) / 2) * (1 + 0.7 * k);
+  const along = (mid + half - u) / (2 * half); // 0 at the leading edge, 1 at the trailing edge
+  if (along < 0 || along >= 1) return false;
+  const finger = Math.floor(along * 5);
+  const reach = [0.8, 1, 0.95, 0.8, 0.55][finger]!; // the middle fingers are the longest
+  const inGap = (along * 5) % 1 > 0.68;
+  return k <= reach && (k < 0.15 || !inGap);
+}
+
+/**
+ * Louhi's eagle's shadow (act3.md §2), flat on the snow: an eagle's silhouette with spread wings, flying along (dx, dy),
+ * centred on (cx, cy) in pixels. Only darkness, no colour and no outline, soft at the edges (each pixel's share of the
+ * shape, sampled 3x3, sets how dark it is). Its wings span the reach of its strike (THREATS.eagle.reach).
  */
 export function drawEagleShadow(g: Gfx, cx: number, cy: number, dx: number, dy: number, time: number, alpha = 1): void {
   const len = Math.hypot(dx, dy) || 1;
   const fx = dx / len;
   const fy = dy / len;
-  const flap = Math.sin(time * 3) * 0.12;
-  // Local coordinates: u along the flight, v across it (the wings).
-  const inside = (u: number, v: number, grow: number): boolean => {
-    const span = 34 * grow;
-    const av = Math.abs(v);
-    if (av > span) return false;
-    const sweep = (av / span) * 6 * (1 + flap); // wings swept back
-    const thick = (7 - (av / span) * 5) * grow;
-    if (Math.abs(u + sweep) < thick) return true;
-    return (u / (14 * grow)) ** 2 + (v / (5 * grow)) ** 2 < 1; // the body
-  };
-  const R = 40;
-  const S = 2;
-  for (const [grow, a] of [[1.15, 0.22], [1, 0.42]] as const)
-    g.withAlpha(a * alpha, () => {
-      for (let py = -R; py < R; py += S) {
-        let run = -1;
-        for (let px = -R; px <= R; px += S) {
-          const u = px * fx + py * fy;
-          const v = -px * fy + py * fx;
-          const on = px < R && inside(u, v, grow);
-          if (on && run < 0) run = px;
-          if (!on && run >= 0) {
-            g.fillRect(Math.round(cx + run), Math.round(cy + py), px - run, S, PAL.void);
-            run = -1;
-          }
-        }
+  // It soars: the wings only flex now and then, never flap.
+  const span = 30 * (1 - 0.05 * (0.5 + 0.5 * Math.sin(time * 1.7)));
+  const R = 32;
+  const DARK = [0, 0.13, 0.26, 0.4];
+  const level = (px: number, py: number): number => {
+    let n = 0;
+    for (const sy of [0.17, 0.5, 0.83])
+      for (const sx of [0.17, 0.5, 0.83]) {
+        const x = px + sx;
+        const y = py + sy;
+        if (eagleShape(x * fx + y * fy, -x * fy + y * fx, span)) n++;
       }
-    });
-  // Wing tips, and the hooked head.
-  g.withAlpha(0.8 * alpha, () => {
-    for (const side of [-1, 1]) {
-      const tu = -6 * (1 + flap);
-      const tv = side * 33;
-      g.fillRect(Math.round(cx + tu * fx - tv * fy), Math.round(cy + tu * fy + tv * fx), 2, 2, PAL.dusk);
-      g.fillRect(Math.round(cx + (tu - 3) * fx - (tv - side * 4) * fy), Math.round(cy + (tu - 3) * fy + (tv - side * 4) * fx), 2, 2, PAL.dusk);
+    return n === 0 ? 0 : n <= 3 ? 1 : n <= 6 ? 2 : 3;
+  };
+  const x0 = Math.round(cx);
+  const y0 = Math.round(cy);
+  // Runs of one darkness along each row, drawn per level so each pixel is darkened once.
+  const runs: [number, number, number, number][] = [];
+  for (let py = -R; py < R; py++) {
+    let start = -R;
+    let cur = 0;
+    for (let px = -R; px <= R; px++) {
+      const l = px < R ? level(px, py) : 0;
+      if (l === cur) continue;
+      if (cur) runs.push([cur, start, py, px - start]);
+      cur = l;
+      start = px;
     }
-    g.fillRect(Math.round(cx + 13 * fx) - 1, Math.round(cy + 13 * fy) - 1, 2, 2, PAL.dusk);
-  });
+  }
+  for (let l = 1; l <= 3; l++)
+    g.withAlpha(DARK[l]! * alpha, () => {
+      for (const [rl, px, py, w] of runs) if (rl === l) g.fillRect(x0 + px, y0 + py, w, 1, PAL.void);
+    });
 }
 
-/** The eagle's coming path: faint marks on the ground ahead of the shadow (the tell). */
+/** A pixel as one number (for a set): rows of KEY_ROW, shifted by KEY_OFF so a path running off the map's edge works. */
+const KEY_ROW = 1 << 14;
+const KEY_OFF = 4096;
+
+/**
+ * The eagle's coming path (the tell): a line of chevrons on the ground ahead of the shadow, pointing the way it flies
+ * and drifting forward, palest far ahead. Pale enough to show over the dark as well as on the snow.
+ */
 export function drawEaglePath(g: Gfx, t: Threat, time: number): void {
   const dx = t.tx - t.x;
   const dy = t.ty - t.y;
   const len = Math.hypot(dx, dy);
-  if (len < 0.5) return;
-  const steps = Math.min(8, Math.floor(len));
-  for (let i = 1; i <= steps; i++) {
-    const k = (i - ((time * 1.3) % 1)) / len;
-    const x = Math.round((t.x + dx * k) * CELL);
-    const y = Math.round((t.y + dy * k) * CELL);
-    g.withAlpha(0.5 * (1 - i / (steps + 1)), () => g.fillRect(x - 2, y - 1, 4, 2, PAL.dusk));
+  if (len < 1.5) return;
+  const fx = dx / len;
+  const fy = dy / len;
+  const steps = Math.min(10, Math.floor(len));
+  for (let i = 2; i <= steps; i++) {
+    const k = i - ((time * 1.3) % 1);
+    const x = (t.x + fx * k) * CELL;
+    const y = (t.y + fy * k) * CELL;
+    // A chevron: two arms swept back from its point.
+    // Its pixels, each once (the arms' 2x2 dots overlap), so the alpha stays even.
+    const px = new Set<number>();
+    for (let a = 0; a <= 4; a++)
+      for (const side of [-1, 1]) {
+        const ax = Math.round(x - a * 1.5 * fx - side * a * 2 * fy) - 1;
+        const ay = Math.round(y - a * 1.5 * fy + side * a * 2 * fx) - 1;
+        for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) px.add((ay + oy + KEY_OFF) * KEY_ROW + ax + ox + KEY_OFF);
+      }
+    g.withAlpha(0.75 * (1 - (i - 2) / (steps - 1)), () => {
+      for (const p of px) g.fillRect((p % KEY_ROW) - KEY_OFF, Math.floor(p / KEY_ROW) - KEY_OFF, 1, 1, PAL.dusk);
+    });
   }
 }
 

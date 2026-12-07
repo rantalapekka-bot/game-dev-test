@@ -1,6 +1,6 @@
 import { Rng } from '../../engine/rng';
 import { actPool, FELL_WORDS, HERO, OLD_WORDS, RESOURCES, WORDS, challengerById, louhiChallenger, verseCard, versesFromWords, type ChallengerDef, type Resource } from '../data/cards';
-import { BUILDINGS, GROWTH, SAUNA_HEAL, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
+import { BUILDINGS, CAPSTONE, GROWTH, SAUNA_HEAL, SMITHY_FIRE, TALENTS, buildingById, talentById, type BuildingId, type TalentId } from '../data/progress';
 import { GEAR_SLOTS, GEAR_TOP_SMITHY, gearById, type GearId, type GearLevel } from '../data/gear';
 import { HIILLOS_VERSES, type OriginVerse } from '../data/story';
 import type { TalkState } from '../data/talk';
@@ -199,7 +199,17 @@ export function levelProgress(xp: number): [number, number] | null {
   return to === undefined ? null : [xp - from, to - from];
 }
 
-export const talentPoints = (h: Hiillos): number => levelOf(h.xp) - 1 - h.talents.length;
+/** Hiillos's top level. */
+export const MAX_LEVEL = GROWTH.levels.length;
+
+/** Talent points in a whole campaign: one a level after the first (fewer than there are talents). */
+export const TALENT_POINTS = MAX_LEVEL - 1;
+
+/**
+ * Talent points to spend. Never below 0: a save from before the curve was stretched (v0.10) may know more talents than
+ * its level now gives. It keeps them, and its next levels go to paying them back.
+ */
+export const talentPoints = (h: Hiillos): number => Math.max(0, levelOf(h.xp) - 1 - h.talents.length);
 
 /** Add XP. Returns the levels gained. */
 export function gainXp(c: Campaign, xp: number): number {
@@ -421,6 +431,10 @@ export function heroMods(c: Campaign): Partial<HeroMods> {
     keepBlock: verseMod(c, 'keepBlock'),
     freeVerses: verseMod(c, 'freeVerses'),
     answerHeal: verseMod(c, 'answerHeal'),
+    // The fourth tier's capstones (data/progress.ts CAPSTONE).
+    answer: has('iron-answer') ? CAPSTONE.answer : 0,
+    bindEvery: has('singing-down') ? CAPSTONE.bindEvery : 0,
+    overflow: has('weeping-kantele'),
   };
 }
 

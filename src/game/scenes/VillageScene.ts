@@ -3,6 +3,7 @@ import { pointInRect, rect } from '../../engine/math';
 import { Scene } from '../../engine/scene';
 import { drawGearIcon, drawIcon, drawNightSky, type IconKey } from '../art';
 import { RESOURCES, resourcesShown, type Resource } from '../data/cards';
+import { wordsTooltip } from './wordsNote';
 import { GEAR, GEAR_SLOTS, GEAR_TOP_SMITHY, type GearDef } from '../data/gear';
 import { BRANCHES, BUILDINGS, GROWTH, TALENTS, buildingById, type BuildingId } from '../data/progress';
 import { SPEAKERS } from '../data/story';
@@ -163,6 +164,10 @@ export class VillageScene extends Scene {
     const max = vitality(c);
     ui.draw((g) => g.text(`Hiillos: ${now}/${max}`, 350, 8, { color: now < max ? PAL.amber : PAL.dim, align: 'right', shadow: PAL.void }));
     if (pointInRect(input.mouseX, input.mouseY, rect(260, 2, 92, 20))) ui.tooltip(woundsText(c), 'village:vitality', 0.2);
+    // The words known (the Act III playtest of v0.10: no way to see them in the village), with their list on hover.
+    const wordsLabel = `${c.words.length} ${c.words.length === 1 ? 'word' : 'words'}`;
+    ui.draw((g) => g.text(wordsLabel, 250, 8, { color: PAL.gold, align: 'right', shadow: PAL.void }));
+    if (pointInRect(input.mouseX, input.mouseY, rect(196, 2, 58, 20))) ui.tooltip(wordsTooltip(c.words), 'village:words', 0.2);
 
     if (talking || this.speech) return;
     if (this.open) {

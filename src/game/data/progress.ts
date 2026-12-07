@@ -93,17 +93,20 @@ export const SMITHY_FIRE = 2;
 export type Branch = 'body' | 'voice' | 'kantele';
 
 export type TalentId =
-  | 'tough-hide' | 'heavy-hands' | 'iron-mastery'
-  | 'deep-breath' | 'verse-power' | 'origin-singer'
-  | 'soothing-tune' | 'lull' | 'mending-hands';
+  | 'tough-hide' | 'heavy-hands' | 'iron-mastery' | 'iron-answer'
+  | 'deep-breath' | 'verse-power' | 'origin-singer' | 'singing-down'
+  | 'soothing-tune' | 'lull' | 'mending-hands' | 'weeping-kantele';
 
 export interface TalentDef {
   id: TalentId;
   name: string;
   branch: Branch;
-  /** 1 to 3: each tier needs the one above it in the same branch. */
+  /** 1 to 4: each tier needs the one above it in the same branch. */
   tier: number;
+  /** Short, for the talent grid's box (three lines at most). */
   text: string;
+  /** The longer telling, for the tooltip, when the box's text leaves something out. */
+  detail?: string;
 }
 
 export const BRANCHES: { id: Branch; name: string; text: string }[] = [
@@ -112,16 +115,54 @@ export const BRANCHES: { id: Branch; name: string; text: string }[] = [
   { id: 'kantele', name: 'Kantele', text: 'The sustain: healing, slowing the foe.' },
 ];
 
+/**
+ * The fourth tier's numbers (the human, after the full-run playtest of v0.10: "add 4th level of talent trees to make
+ * more variance, now I could select basically everything"). AI drafts, checked with `npm run balance`.
+ */
+export const CAPSTONE = {
+  /** Iron Answer: the share of the damage Hiillos's block stops that it deals back to the challenger. */
+  answer: 0.5,
+  /** Singing Down: every this-many-th verse sung in a duel binds the challenger. */
+  bindEvery: 4,
+};
+
+const NTH = ['', '', 'second', 'third', 'fourth', 'fifth'];
+
 export const TALENTS: TalentDef[] = [
   { id: 'tough-hide', name: 'Tough Hide', branch: 'body', tier: 1, text: '+10 vitality.' },
   { id: 'heavy-hands', name: 'Heavy Hands', branch: 'body', tier: 2, text: 'Ember Strike deals 1 more.' },
   { id: 'iron-mastery', name: 'Iron Mastery', branch: 'body', tier: 3, text: 'Iron cards deal and block 3 more.' },
+  // The fourth tier: one capstone a branch, a new way to play rather than a bigger number (AI drafts).
+  {
+    id: 'iron-answer',
+    name: 'Iron Answer',
+    branch: 'body',
+    tier: 4,
+    text: 'Half of what his block stops strikes back.',
+    detail: 'Every blow his block stops, in part or whole, is answered: the challenger takes half of what was stopped, past its own block.',
+  },
   { id: 'deep-breath', name: 'Deep Breath', branch: 'voice', tier: 1, text: '+1 breath on the first round.' },
   { id: 'verse-power', name: 'Verse Power', branch: 'voice', tier: 2, text: 'Verses are 50% stronger.' },
-  { id: 'origin-singer', name: 'Origin Singer', branch: 'voice', tier: 3, text: 'The Song of Origin deals 3 more per fragment.' },
+  { id: 'origin-singer', name: 'Origin Singer', branch: 'voice', tier: 3, text: 'The Song of Origin: +3 per fragment.', detail: 'The Song of Origin deals 3 more per fragment.' },
+  {
+    id: 'singing-down',
+    name: 'Singing Down',
+    branch: 'voice',
+    tier: 4,
+    text: `Every ${NTH[CAPSTONE.bindEvery]} verse binds the foe.`,
+    detail: `As Väinämöinen sang the boaster into the swamp: every ${NTH[CAPSTONE.bindEvery]} verse Hiillos sings in a duel binds the challenger, and it loses its next move.`,
+  },
   { id: 'soothing-tune', name: 'Soothing Tune', branch: 'kantele', tier: 1, text: 'Heal 2 at the start of each round.' },
   { id: 'lull', name: 'Lull', branch: 'kantele', tier: 2, text: "The challenger's first attack is halved." },
   { id: 'mending-hands', name: 'Mending Hands', branch: 'kantele', tier: 3, text: 'Healing cards heal 3 more.' },
+  {
+    id: 'weeping-kantele',
+    name: 'Weeping Kantele',
+    branch: 'kantele',
+    tier: 4,
+    text: 'Healing past his full vitality becomes block.',
+    detail: 'The kantele that made all who heard it weep: healing past his full vitality, from cards or the Soothing Tune, becomes block instead.',
+  },
 ];
 
 export function talentById(id: TalentId): TalentDef {
@@ -131,8 +172,14 @@ export function talentById(id: TalentId): TalentDef {
 }
 
 export const GROWTH = {
-  /** Total XP needed to reach each level (index 0 is level 1). One talent point per level after the first. */
-  levels: [0, 10, 25, 45, 70, 100, 135, 175, 220],
+  /**
+   * Total XP needed to reach each level (index 0 is level 1). One talent point per level after the first: 9 points for
+   * 12 talents, so a run can't take everything. The human, after the full-run playtest of v0.10: "I think I reached max
+   * level pretty early on?" (level 9 at moon 7, with 228 XP). Act I's levels are as they were; from level 7 on the steps
+   * grow, so a player like that one (105 XP at moon 4, 228 at moon 7, about 370 on the Last Night) reaches the top
+   * around the finale.
+   */
+  levels: [0, 10, 25, 45, 70, 100, 145, 200, 270, 360],
   /** XP for a duel. */
   winXp: 15,
   /** XP from feeding Hiillos at the hearth, per unit. */

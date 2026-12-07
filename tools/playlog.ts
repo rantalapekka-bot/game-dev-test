@@ -75,7 +75,7 @@ function oneLine(file: string): string {
   const moon = es.filter((e) => e.type === 'moon.end').at(-1);
   const last = es.at(-1)?.t ?? 0;
   const result = end ? `${end.outcome} vs ${end.challenger} (round ${end.round}, ${end.heroHp} hp left)` : moon ? 'moon ended, no duel' : 'unfinished';
-  return `${basename(file, '.jsonl')}  ${dur(last).padStart(7)}  build ${es.find((e) => e.type === 'build')?.build ?? s?.build ?? '?'}  seed ${s?.seed ?? '?'}  ${result}`;
+  return `${basename(file, '.jsonl')}  ${dur(last).padStart(7)}  build ${(es.find((e) => e.type === 'session.build') ?? es.find((e) => e.type === 'build' && !e.building))?.build ?? s?.build ?? '?'}  seed ${s?.seed ?? '?'}  ${result}`;
 }
 
 function report(file: string): void {
@@ -85,7 +85,7 @@ function report(file: string): void {
   const s = es.find((e) => e.type === 'session');
   const last = es.at(-1)?.t ?? 0;
   p(`Session ${basename(file, '.jsonl')}`);
-  p(`  build ${es.find((e) => e.type === 'build')?.build ?? s?.build ?? '?'}, seed ${s?.seed ?? '?'}, length ${dur(last)} (${dur(awayTime(es))} with the window in the background)`);
+  p(`  build ${(es.find((e) => e.type === 'session.build') ?? es.find((e) => e.type === 'build' && !e.building))?.build ?? s?.build ?? '?'}, seed ${s?.seed ?? '?'}, length ${dur(last)} (${dur(awayTime(es))} with the window in the background)`);
   if (s?.params && Object.keys(s.params).length) p(`  URL params: ${JSON.stringify(s.params)}`);
 
   const phase = { board: 0, village: 0, forge: 0, duel: 0 };
@@ -247,7 +247,7 @@ function report(file: string): void {
         p(`VILLAGE (moon ${e.moon}) with ${stock(e.home)}; Hiillos level ${e.level}, ${e.xp} XP`);
         break;
       case 'build':
-        p(`  built ${e.building} level ${e.level} (left: ${stock(e.left)})`);
+        if (e.building) p(`  built ${e.building} level ${e.level} (left: ${stock(e.left)})`); // (logs from f655b7d-ef5a45c also used 'build' for the server's stamp)
         break;
       case 'feast':
         p(`  fed Hiillos 1 ${e.resource}: ${e.xp} XP, level ${e.level}`);

@@ -1,5 +1,6 @@
 import { SaveSlot, type KeyValueStorage } from '../engine/save';
 import { CHALLENGERS } from './data/cards';
+import { TALENTS } from './data/progress';
 import { drawChallengers, newCampaign, type Campaign } from './systems/campaign';
 
 /**
@@ -30,6 +31,10 @@ export function loadCampaign(storage?: KeyValueStorage | null): Campaign | null 
     buildings: { ...fresh.buildings, ...data.buildings },
     worn: { ...fresh.worn, ...data.worn },
   };
+  // Talents this build doesn't know (or twice) are dropped. Never more than that: a save from before the longer XP curve
+  // (v0.10) may know more talents than its level now gives, and keeps them all (campaign.ts talentPoints).
+  const talents = Array.isArray(c.hiillos.talents) ? c.hiillos.talents : [];
+  c.hiillos = { xp: Number.isFinite(c.hiillos.xp) ? c.hiillos.xp : 0, talents: talents.filter((t, i) => TALENTS.some((x) => x.id === t) && talents.indexOf(t) === i) };
   // Saved before wounds carried over (the Act I playtest of v0.9): he starts whole.
   if (typeof c.wounds !== 'number' || !Number.isFinite(c.wounds) || c.wounds < 0) c.wounds = 0;
   // Saved before Act II existed (v0.7: only Act I's three), or naming a challenger this build doesn't know.

@@ -362,6 +362,57 @@ describe('threats of each land', () => {
     expect(k.pack.wood).toBe(3);
   });
 
+  it('one eagle pass at a time: the fells have one eagle, and a second would wait out the first and its rest', () => {
+    // The Act III playtest: "Sometimes there's multiple eagle shadows making it very tough to dodge them."
+    for (const seed of ['one-eagle', 'e2', 'e3']) expect(journeyAt(seed, 7, true).threats.filter((t) => t.kind === 'eagle')).toHaveLength(1);
+    const j = journeyAt('two-eagles', 7);
+    clearing(j, Terrain.Forest); // under the trees: they pass over without striking
+    const a = threat('eagle', 0, 0, 'out');
+    const b = threat('eagle', 0, 0, 'out');
+    j.threats.push(a, b);
+    let ended = -1;
+    let gap = Infinity;
+    let was = false;
+    for (let i = 0; i < 120 / STEP; i++) {
+      j.warmth = JOURNEY.warmth;
+      tick(j, still, STEP);
+      const on = j.threats.filter((t) => t.state !== 'out').length;
+      expect(on).toBeLessThanOrEqual(1);
+      if (was && !on) ended = i;
+      if (!was && on && ended >= 0) gap = Math.min(gap, (i - ended) * STEP);
+      was = on > 0;
+    }
+    expect(ended).toBeGreaterThan(0); // passes did come and go
+    expect(gap).toBeGreaterThanOrEqual(THREATS.eagle.rest[0] - 0.1);
+  });
+
+  it("a pass is told in time to get out of the shadow's way or raise the shield", () => {
+    const E = THREATS.eagle;
+    const j = journeyAt('eagle-warning', 7);
+    clearing(j, Terrain.Snow);
+    j.pack.wood = 1;
+    const e = threat('eagle', 0, 0, 'out');
+    j.threats.push(e);
+    let told = -1;
+    let struck = -1;
+    for (let i = 0; i < 30 / STEP && struck < 0; i++) {
+      j.warmth = JOURNEY.warmth;
+      // The worst case: a pass aimed straight at the apprentice.
+      if (e.state === 'roam' && i === 1) {
+        e.tx = j.at.x + (j.at.x - e.x);
+        e.ty = j.at.y + (j.at.y - e.y);
+      }
+      const events = tick(j, still, STEP);
+      if (told < 0 && events.some((x) => x.type === 'eagle')) told = i * STEP;
+      if (events.some((x) => x.type === 'snatch')) struck = i * STEP;
+    }
+    expect(told).toBeGreaterThanOrEqual(0);
+    expect(struck).toBeGreaterThan(told);
+    // Seconds between the warning and the strike, against walking out of its reach on a fell side.
+    expect(struck - told).toBeGreaterThan(3);
+    expect(struck - told).toBeGreaterThan((E.reach / SPEED[Terrain.Hill]) * 3);
+  });
+
   it('each pass of the eagle is announced, and runs close by the apprentice', () => {
     const j = journeyAt('eagle-pass', 7);
     clearing(j, Terrain.Snow);

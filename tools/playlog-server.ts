@@ -43,7 +43,7 @@ export function playlogServer(root: string, buildId?: () => string): Plugin {
           const dir = session.startsWith('auto') ? join(root, 'playtests', 'auto') : join(root, 'playtests');
           mkdirSync(dir, { recursive: true });
           const file = join(dir, `${session}.jsonl`);
-          if (buildId && !existsSync(file)) appendFileSync(file, `${JSON.stringify({ t: 0, type: 'build', build: buildId() })}
+          if (buildId && !existsSync(file)) appendFileSync(file, `${JSON.stringify({ t: 0, type: 'session.build', build: buildId() })}
 `);
           appendFileSync(file, Buffer.concat(chunks));
           res.statusCode = 204;

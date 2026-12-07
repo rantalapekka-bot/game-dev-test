@@ -50,6 +50,8 @@ export class VisitScene extends Scene {
   readonly name = 'Visit';
   private time = 0;
   private shown = 1;
+  /** The first paragraph on the page: a telling longer than the panel turns the page (the ending of song ran off it). */
+  private pageStart = 0;
   private paragraphs: string[];
   private sfx!: Sfx;
   /** For the automated playtest: skip the wait between paragraphs. */
@@ -97,31 +99,42 @@ export class VisitScene extends Scene {
     const r = rect(70, 14, 500, 318);
     ui.panel(r, { title: TITLES[this.ending] });
     const font = this.engine.gfx.font;
-    let y = r.y + 26;
-    for (const p of this.paragraphs.slice(0, this.shown)) {
-      const yy = y;
-      ui.draw((g) => g.text(p, r.x + 16, yy, { color: p.startsWith('"') ? PAL.gold : PAL.white, maxWidth: r.w - 32, shadow: PAL.void }));
-      y += font.metrics.blockHeight(font.wrap(p, r.w - 32).length) + 10;
-    }
-    const all = this.shown >= this.paragraphs.length;
+    const textW = r.w - 32;
+    const height = (p: string) => font.metrics.blockHeight(font.wrap(p, textW).length) + 10;
     // The note (and when a campaign ends, Old Hilja's Tally) along the bottom, left of the button: the long tellings
     // of v0.9 ran the note under the button.
+    const note = NOTES[this.ending];
+    const tallied = this.final && settings.remembrances ? tallyLine() : null;
+    const noteW = r.w - 200;
+    const noteH = font.metrics.blockHeight(font.wrap(note, noteW).length);
+    const tallyH = tallied ? font.metrics.blockHeight(font.wrap(tallied, noteW).length) + 4 : 0;
+    const noteY = r.y + r.h - 8 - noteH - tallyH;
+    /** Where the paragraphs must end: above the button, and on the last page above the note too. */
+    const limit = (last: boolean) => (last ? Math.min(r.y + r.h - 32, noteY - 4) : r.y + r.h - 32);
+    let y = r.y + 26;
+    for (const p of this.paragraphs.slice(this.pageStart, this.shown)) {
+      const yy = y;
+      ui.draw((g) => g.text(p, r.x + 16, yy, { color: p.startsWith('"') ? PAL.gold : PAL.white, maxWidth: textW, shadow: PAL.void }));
+      y += height(p);
+    }
+    const all = this.shown >= this.paragraphs.length;
     if (all) {
-      const note = NOTES[this.ending];
-      const tallied = this.final && settings.remembrances ? tallyLine() : null;
-      const w = r.w - 200;
-      const noteH = font.metrics.blockHeight(font.wrap(note, w).length);
-      const tallyH = tallied ? font.metrics.blockHeight(font.wrap(tallied, w).length) + 4 : 0;
-      const ny = r.y + r.h - 8 - noteH - tallyH;
       ui.draw((g) => {
-        g.text(note, r.x + 16, ny, { color: PAL.dim, shadow: PAL.void, maxWidth: w });
-        if (tallied) g.text(tallied, r.x + 16, ny + noteH + 4, { color: PAL.amber, shadow: PAL.void, maxWidth: w });
+        g.text(note, r.x + 16, noteY, { color: PAL.dim, shadow: PAL.void, maxWidth: noteW });
+        if (tallied) g.text(tallied, r.x + 16, noteY + noteH + 4, { color: PAL.amber, shadow: PAL.void, maxWidth: noteW });
       });
     }
+    /** Show the next paragraph, on a new page if it wouldn't fit under the ones shown. */
+    const more = () => {
+      const next = this.paragraphs[this.shown]!;
+      const last = this.shown + 1 >= this.paragraphs.length;
+      if (this.shown > this.pageStart && y + height(next) - 10 > limit(last)) this.pageStart = this.shown;
+      this.shown++;
+    };
     const label = !all ? 'Continue' : this.final ? 'To the title' : (LABELS[this.ending] ?? 'Onward');
     if (ui.button('next', rect(r.x + r.w - 176, r.y + r.h - 28, 160, 20), label, { hotkey: 'confirm' }) || input.pressed('interact') || this.autoStory) {
       this.sfx.click();
-      if (!all) this.shown++;
+      if (!all) more();
       else {
         const event = this.ending === 'fall' ? 'campaign.lost' : this.final ? 'campaign.won' : 'act.end';
         playLog.event(event, { ending: this.ending, moon: this.c.moon });

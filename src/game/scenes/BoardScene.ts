@@ -574,7 +574,9 @@ export class BoardScene extends Scene {
     switch (j.busy.id) {
       case 'gather': {
         const r = tileResource(j, j.busy.tile)?.resource;
-        return r === 'wood' ? 'chop' : r === 'iron' ? 'squelch' : r === 'copper' ? 'pick' : 'rustle';
+        // Iron is dug from the bog, but picked from the rock like copper on the fells.
+        if (r === 'iron') return terrainAt(j, j.busy.tile) === Terrain.Hill ? 'pick' : 'squelch';
+        return r === 'wood' ? 'chop' : r === 'copper' ? 'pick' : 'rustle';
       }
       case 'fish':
         return 'ice';

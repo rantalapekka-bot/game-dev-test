@@ -101,6 +101,23 @@ describe('the lands of the acts', () => {
     }
   });
 
+  it('the fells have iron ore in some fell sides, apart from the copper, and only the fells', () => {
+    // The Act III playtest: "Is there no iron available in the act 3 map?"
+    for (const seed of ['i1', 'i2', 'i3', 'i4', 'i5', 'i6']) {
+      const m = generateBoard(seed, { land: 'fells' });
+      const hillNodes = m.terrain.cells.map((_, i) => i).filter((i) => m.terrain.cells[i] === Terrain.Hill && m.stock.cells[i]! > 0);
+      const iron = hillNodes.filter((i) => m.ironOre.has(i));
+      expect(iron.length).toBeGreaterThan(5);
+      expect(hillNodes.length - iron.length).toBeGreaterThan(5); // and copper still
+      // Every iron tile is a fell side holding ore.
+      for (const i of m.ironOre) {
+        expect(m.terrain.cells[i]).toBe(Terrain.Hill);
+        expect(m.stock.cells[i]).toBeGreaterThan(0);
+      }
+      for (const land of ['forest', 'river'] as const) expect(generateBoard(seed, { land }).ironOre.size).toBe(0);
+    }
+  });
+
   it("Act III's sites are placed when asked, far from home, where they can be reached", () => {
     for (const seed of ['s1', 's2', 's3']) {
       const m = generateBoard(seed, { land: 'fells', ...all });

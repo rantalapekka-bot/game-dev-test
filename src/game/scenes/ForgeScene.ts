@@ -6,6 +6,7 @@ import { drawCardArt, drawIcon, drawNightSky, FOE_SPRITES, type IconKey } from '
 import { cardById, ELEMENTS, recipeElement, RECIPES, RESOURCES, resourcesShown, type Tag } from '../data/cards';
 import { gearById } from '../data/gear';
 import { drawStockRow } from './stockRow';
+import { frostNote, wordsTooltip } from './wordsNote';
 import { PAL } from '../palette';
 import { Sfx } from '../sfx';
 import { playLog } from '../playlog';
@@ -141,24 +142,52 @@ export class ForgeScene extends Scene {
       }
     });
 
+    // Under the frost cards: whether they bite (the Act III playtest of v0.10 couldn't tell).
+    if (this.tab === 'frost') {
+      const frostY = y + 2;
+      const known = j.words.includes('Frost');
+      ui.draw((g) => g.text(frostNote(j.words), 20, frostY, { color: known ? PAL.green : PAL.amber, shadow: PAL.void, maxWidth: 284 }));
+    }
+
     // The deck.
     const deck = campaignDeck(this.c, j.words, j.fragments);
-    ui.panel(rect(322, 26, 306, 280), { title: `Hiillos's deck: ${deck.length} cards` });
+    ui.panel(rect(322, 26, 306, 280), { title: `Hiillos's deck: ${deck.length} cards, ${j.words.length} words` });
+    if (pointInRect(input.mouseX, input.mouseY, rect(322, 26, 306, 16))) ui.tooltip(wordsTooltip(j.words), 'forge:words', 0.2);
     const counts = new Map<string, number>();
     for (const id of deck) counts.set(id, (counts.get(id) ?? 0) + 1);
+    // Two columns of cards with their art while they fit; past that (a late run's deck held 22 kinds of card and ran
+    // off the panel in the Act III playtest), one line each with a colour chip.
+    const rows = Math.ceil(counts.size / 2);
+    const space = 306 - 44 - 4;
+    const rowH = Math.min(30, Math.floor(space / Math.max(1, rows)));
+    const compact = rowH < 26;
+    const lineH = compact ? Math.min(14, rowH) : rowH;
+    const fit = (text: string, w: number) => {
+      if (font.measure(text) <= w) return text;
+      let t = text;
+      while (t.length > 1 && font.measure(`${t}..`) > w) t = t.slice(0, -1);
+      return `${t.trimEnd()}..`;
+    };
     let row = 0;
     for (const [id, n] of counts) {
       const card = cardById(id);
       const x = 330 + (row % 2) * 148;
-      const y = 44 + Math.floor(row / 2) * 30;
+      const y = 44 + Math.floor(row / 2) * lineH;
       row++;
+      const color = card.source === 'verse' ? PAL.gold : card.source === 'origin' ? PAL.copper : card.source === 'craft' ? PAL.green : PAL.white;
       ui.draw((g) => {
+        if (compact) {
+          g.fillRect(x, y + 2, 6, 6, color);
+          const tail = ` x${n} (${card.cost})`;
+          g.text(fit(card.name, 140 - 10 - font.measure(tail)), x + 10, y, { color, shadow: PAL.void });
+          g.text(tail, x + 140 - font.measure(tail), y, { color: PAL.dim, shadow: PAL.void });
+          return;
+        }
         drawCardArt(g, assets, card.icon as ImageKey, x, y);
-        const color = card.source === 'verse' ? PAL.gold : card.source === 'origin' ? PAL.copper : card.source === 'craft' ? PAL.green : PAL.white;
         g.text(`${card.name}`, x + 28, y + 2, { color, shadow: PAL.void, maxWidth: 116 });
         g.text(`x${n}  (${card.cost})`, x + 28, y + 13, { color: PAL.dim, shadow: PAL.void });
       });
-      if (pointInRect(input.mouseX, input.mouseY, rect(x, y, 144, 26))) ui.tooltip(`${card.name} (${card.cost} breath): ${card.text}`, `deck:${id}`, 0.2);
+      if (pointInRect(input.mouseX, input.mouseY, rect(x, y, 144, compact ? lineH : 26))) ui.tooltip(`${card.name} (${card.cost} breath): ${card.text}${card.tags.includes('frost') ? ` ${frostNote(j.words)}` : ''}`, `deck:${id}`, 0.2);
     }
 
     // The challenger, and going to meet it.

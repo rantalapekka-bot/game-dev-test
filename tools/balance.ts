@@ -8,9 +8,9 @@
  */
 import { actPool, ELEMENTS, HERO, louhiChallenger, recipeElement, RECIPES, STARTING_DECK, type ChallengerDef } from '../src/game/data/cards';
 import { GEAR } from '../src/game/data/gear';
-import { talentById, type TalentId } from '../src/game/data/progress';
+import { GROWTH, talentById, type TalentId } from '../src/game/data/progress';
 import { HIILLOS_VERSES } from '../src/game/data/story';
-import { heroMods, newCampaign, scaledChallenger, vitality } from '../src/game/systems/campaign';
+import { heroMods, learn, newCampaign, scaledChallenger, vitality } from '../src/game/systems/campaign';
 import { simulateDuel, type DuelInput } from '../src/game/systems/duel';
 
 const runs = Number(process.argv[2] ?? 500);
@@ -171,7 +171,7 @@ if (onlyAct === 0 || onlyAct === 2) {
   }
 }
 
-// Act III (moons 7 to 9, the Fells of Pohjola) and Louhi (moon 10). By now: six talents, all six ember verses of
+// Act III (moons 7 to 9, the Fells of Pohjola) and Louhi (moon 10). By now: seven to nine talents, all six ember verses of
 // Acts I and II, the three pieces of the build's own gear, and the smithy at 2 (8 crafted cards) or 3 (10).
 // The decks are AI drafts of what a run brings: the "Act II deck" has nothing from the fells.
 const ACT3_DECKS: Record<string, { extra: string[]; fragments: number; frost: boolean; smithy: number }> = {
@@ -199,23 +199,36 @@ const ACT3_DECKS: Record<string, { extra: string[]; fragments: number; frost: bo
     smithy: 3,
   },
 };
+/**
+ * Each build's talents in the order a run learns them, 9 of the 12 (one point a level: data/progress.ts GROWTH.levels).
+ * Each build's own capstone comes after its branch; 'spread' takes three of each and no capstone.
+ */
 const ACT3_BUILDS: { name: string; talents: TalentId[] }[] = [
-  { name: 'body', talents: ['tough-hide', 'heavy-hands', 'iron-mastery', 'deep-breath', 'verse-power', 'soothing-tune'] },
-  { name: 'voice', talents: ['deep-breath', 'verse-power', 'origin-singer', 'tough-hide', 'heavy-hands', 'soothing-tune'] },
-  { name: 'kantele', talents: ['soothing-tune', 'lull', 'mending-hands', 'tough-hide', 'deep-breath', 'verse-power'] },
+  { name: 'body', talents: ['tough-hide', 'heavy-hands', 'iron-mastery', 'iron-answer', 'deep-breath', 'verse-power', 'soothing-tune', 'lull', 'origin-singer'] },
+  { name: 'voice', talents: ['deep-breath', 'verse-power', 'origin-singer', 'singing-down', 'tough-hide', 'heavy-hands', 'soothing-tune', 'lull', 'iron-mastery'] },
+  { name: 'kantele', talents: ['soothing-tune', 'lull', 'mending-hands', 'weeping-kantele', 'tough-hide', 'deep-breath', 'verse-power', 'heavy-hands', 'origin-singer'] },
+  { name: 'spread', talents: ['tough-hide', 'heavy-hands', 'iron-mastery', 'deep-breath', 'verse-power', 'origin-singer', 'soothing-tune', 'lull', 'mending-hands'] },
 ];
 
 /**
- * A late campaign: the build's talents, an ember verse a moon so far (Acts I-II's six, then Act III's new bonuses: by
- * moon 9 all nine), and its own three pieces of gear.
+ * Talents learned by a moon's duel, for a run like the full-run playtest of v0.10 (which fed Hiillos little): 228 XP at
+ * moon 7 is level 8, 273 at moon 8 level 9, and the Last Night's 370 the top, level 10.
  */
-function lateCampaign(moon: number, talents: TalentId[], smithy: number, gearLevel: number) {
+const talentsAt = (moon: number): number => (moon >= 10 ? 9 : moon >= 8 ? 8 : 7);
+
+/**
+ * A late campaign: the build's first talents, an ember verse a moon so far (Acts I-II's six, then Act III's new bonuses:
+ * by moon 9 all nine), and its own three pieces of gear.
+ */
+function lateCampaign(moon: number, build: TalentId[], smithy: number, gearLevel: number) {
   const c = newCampaign('balance');
   c.moon = moon;
   c.buildings.smithy = smithy;
-  c.hiillos.talents = talents;
+  // Learned the game's way, so a build that breaks the tiers fails loudly.
+  c.hiillos.xp = GROWTH.levels[GROWTH.levels.length - 1]!;
+  for (const t of build.slice(0, talentsAt(moon))) if (!learn(c, t)) throw new Error(`can't learn ${t} after ${c.hiillos.talents.join(', ')}`);
   c.origin = HIILLOS_VERSES.slice(0, Math.min(HIILLOS_VERSES.length, moon)).map((v) => v.id);
-  const branch = talentById(talents[0]!).branch;
+  const branch = talentById(build[0]!).branch;
   for (const g of GEAR.filter((x) => x.branch === branch)) {
     c.gear[g.id] = gearLevel;
     c.worn[g.slot] = g.id;
@@ -228,6 +241,7 @@ function lateRows(moon: number, decks: string[], gearLevel: number, deckExtra: s
     const deck = ACT3_DECKS[deckName]!;
     for (const b of ACT3_BUILDS) {
       if (deckName !== 'balanced III' && b.name !== 'body') continue;
+      if (b.name === 'spread' && moon < 10) continue;
       const c = lateCampaign(moon, b.talents, deck.smithy, gearLevel);
       row(`${deckName}, ${b.name}`, (challenger) => ({
         challenger: scaledChallenger(challenger, moon),
@@ -245,7 +259,7 @@ if (onlyAct === 0 || onlyAct === 3) {
   pool = actPool(3);
   for (const moon of [7, 8, 9]) {
     const level = moon === 9 ? 3 : 2;
-    console.log(`\nMOON ${moon} (Act III; challengers +${growth(moon)}% vitality), 6 talents, an ember verse a moon, own gear at L${level}`);
+    console.log(`\nMOON ${moon} (Act III; challengers +${growth(moon)}% vitality), ${talentsAt(moon)} talents (its capstone among them), an ember verse a moon, own gear at L${level}`);
     console.log(header());
     lateRows(moon, Object.keys(ACT3_DECKS), level);
   }
@@ -260,7 +274,7 @@ if (onlyAct === 0 || onlyAct === 4) {
     ['wolves', 'serpent', 'hiisi-elk', 'swan', 'kalma', 'joukahainen', 'pohjola-master', 'kivutar'],
   ];
   pool = runs3.map((beaten, i) => ({ ...louhiChallenger(beaten), id: `louhi-${'ABC'[i]}` }));
-  console.log(`\nLOUHI (moon 10; +${growth(10)}% vitality), 6 talents, an ember verse a moon, own gear at L3. Columns: three runs' beaten sets`);
+  console.log(`\nLOUHI (moon 10; +${growth(10)}% vitality), ${talentsAt(10)} talents ('spread': 3 a branch, no capstone), an ember verse a moon, own gear at L3. Columns: three runs' beaten sets`);
   console.log(header());
   lateRows(10, ['balanced III', 'strong III'], 3);
   console.log('With the True Origin in the deck (the ending of song; wins include songs):');

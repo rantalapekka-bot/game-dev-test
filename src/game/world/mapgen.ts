@@ -107,6 +107,8 @@ export interface BoardMap {
   stock: Grid<number>;
   /** Tiles (index) beside a lake where the ice can be fished. */
   fishing: Set<number>;
+  /** Fell-side nodes (index) whose ore is iron, not copper (the fells have no bog, so no bog iron). */
+  ironOre: Set<number>;
   /** Which act's land this is: it decides the ground, the resources, the threats and the look. */
   land: Land;
 }
@@ -179,6 +181,8 @@ export const NODES = {
   fishing: 1 / 3,
   /** On the fells, this share of the fell sides (hills) show copper ore (AI draft). */
   copper: 1 / 8,
+  /** And this share, on other tiles, iron ore (the Act III playtest: "Is there no iron available in the act 3 map?"). */
+  iron: 1 / 8,
 };
 const NODE_TERRAIN: readonly Terrain[] = [Terrain.Forest, Terrain.Bog];
 
@@ -246,7 +250,7 @@ function ground(land: Land, x: number, m: number, e: number, v: number): Terrain
       return Terrain.Snow;
     case 'fells':
       // The Fells of Pohjola (act3.md §2, AI draft numbers): bare fell sides and open snow, birch only down in the
-      // valleys, a frozen tarn here and there, and no bog at all (so no bog iron).
+      // valleys, a frozen tarn here and there, and no bog at all (so no bog iron: its iron is ore in the fell sides).
       if (e < 0.32 && m > 0.62) return Terrain.Lake;
       if (e < 0.36 && v > 0.45) return Terrain.Forest;
       if (e > 0.6) return Terrain.Hill;
@@ -350,10 +354,18 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
   place('find', opts.finds ?? 6, 3, 5, (p) => terrain.get(p.x, p.y) !== Terrain.Forest);
 
   const nodeRng = rng.fork(`nodes:${moon}`);
+  // Its own stream, so the copper, the other nodes and the fishing holes stay where they were before the fells had iron.
+  const ironRng = rng.fork(`iron:${moon}`);
+  const ironOre = new Set<number>();
   const stock = new Grid<number>(width, height, (x, y) => {
     const t = terrain.get(x, y);
-    // On the fells, copper ore shows in the fell sides (act3.md §3d), and there is no bog iron.
-    if (land === 'fells' && t === Terrain.Hill) return nodeRng.chance(NODES.copper) ? NODES.amount : 0;
+    if (land === 'fells' && t === Terrain.Hill) {
+      // On the fells, copper ore shows in the fell sides (act3.md §3d), and iron ore in others: there is no bog iron.
+      if (nodeRng.chance(NODES.copper)) return NODES.amount;
+      if (!ironRng.chance(NODES.iron / (1 - NODES.copper))) return 0;
+      ironOre.add(y * width + x);
+      return NODES.amount;
+    }
     return NODE_TERRAIN.includes(t) && nodeRng.chance(NODES.chance) ? NODES.amount : 0;
   });
   const ring: GridPos[] = [];
@@ -370,9 +382,10 @@ export function generateBoard(seed: string, opts: MapGenOptions = {}): BoardMap 
     if (s.kind === 'sauna') {
       stock.set(s.pos.x, s.pos.y, 0);
       fishing.delete(s.pos.y * width + s.pos.x);
+      ironOre.delete(s.pos.y * width + s.pos.x);
     }
 
-  return { seed, width, height, terrain, village, sites, stock, fishing, land };
+  return { seed, width, height, terrain, village, sites, stock, fishing, ironOre, land };
 }
 
 /** Is any of the 4 neighbours a lake (for fishing)? */

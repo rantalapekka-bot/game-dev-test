@@ -6,7 +6,7 @@
  *   npm run playtest            (uses seed "playtest")
  *   npm run playtest -- myseed
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { createServer } from 'vite';
@@ -66,7 +66,7 @@ async function toPage(page: Page, gx: number, gy: number): Promise<{ x: number; 
   return { x: box.x + ((gx + 0.5) / GAME_W) * box.width, y: box.y + ((gy + 0.5) / GAME_H) * box.height };
 }
 /**
- * After a duel: if Hiillos levelled up, the talent screen comes first. Learn a talent by clicking its button, then go on.
+ * After a duel: if Hiillos levelled up, the talent screen comes first. Learn a talent by clicking its box, then go on.
  * Returns whether the screen was shown.
  */
 async function passGrow(page: Page, name: string, next: string): Promise<boolean> {
@@ -75,8 +75,9 @@ async function passGrow(page: Page, name: string, next: string): Promise<boolean
   await page.waitForTimeout(300);
   const before = await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).c.hiillos.talents.length as number);
   const ox = Math.round((640 - 306) / 2);
-  for (let i = 0; i < 9; i++) {
-    await clickGame(page, ox + 8 + (i % 3) * 98 + 46, 26 + 72 + Math.floor(i / 3) * 74 + 56);
+  // The talent grid (hiillosPanel.ts TALENT_GRID): 3 branches by 4 tiers, and the whole box is the button.
+  for (let i = 0; i < 12; i++) {
+    await clickGame(page, ox + 8 + (i % 3) * 98 + 46, 26 + 64 + Math.floor(i / 3) * 56 + 26);
     await page.waitForTimeout(60);
     if ((await page.evaluate(() => (window.__game!.engine.scenes.top as AnyScene).c.hiillos.talents.length as number)) > before) break;
   }
@@ -432,6 +433,14 @@ try {
   await page.waitForTimeout(150);
   await shot(page, '14b-workshop-water');
   await scene("s.tab = 'fire'");
+  // A late run's deck of 20+ kinds of card ran off the panel in the Act III playtest: show one that big.
+  await scene(`
+    s.savedWords = [...s.j.words]; s.savedCrafted = [...s.c.crafted];
+    s.j.words.push('Fire', 'Bind', 'Iron', 'Mend', 'Water', 'Stone', 'Wolf', 'Sleep', 'Dawn', 'Deep', 'Bear', 'Frost', 'Copper', 'Storm');
+    s.c.crafted.push('torch', 'tar-brand', 'pine-shield', 'iron-spear', 'trail-bread', 'sling-stone', 'fish-spear', 'birch-whisk', 'seine-net', 'iron-ward');`);
+  await page.waitForTimeout(150);
+  await shot(page, '14c-workshop-big-deck');
+  await scene('s.j.words.length = 0; s.j.words.push(...s.savedWords); s.c.crafted.length = 0; s.c.crafted.push(...s.savedCrafted)');
 
   console.log('Duel');
   await page.keyboard.press('Enter');
@@ -688,6 +697,28 @@ try {
   await page.keyboard.press('Enter');
   await readVisit();
   await shot(page, '30-ending-steel');
+  // The ending of song, the longest telling (it ran off its panel in the Act III playtest): every page of it.
+  await page.evaluate(() => {
+    const s = window.__game!.engine.scenes.top as AnyScene;
+    const Visit = s.constructor as new (c: unknown, ending: string) => AnyScene;
+    window.__game!.engine.scenes.push(new Visit(s.c, 'song'));
+  });
+  await page.waitForTimeout(300);
+  // Each full page is kept: the canvas is captured before every press, and saved when the press turns the page.
+  for (let i = 0, pageNo = 1; i < 20; i++) {
+    const { more, start } = await scene<{ more: boolean; start: number }>('return { more: s.shown < s.paragraphs.length, start: s.pageStart }');
+    if (!more) break;
+    const before = await page.locator('canvas').screenshot();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    if ((await scene<number>('return s.pageStart')) !== start) {
+      writeFileSync(join(outDir, `30b-ending-song-page${pageNo}.png`), before);
+      console.log(`  screenshot: screenshots/tmp/30b-ending-song-page${pageNo++}.png`);
+    }
+  }
+  await shot(page, '30c-ending-song-end');
+  await page.evaluate(() => window.__game!.engine.scenes.pop());
+  await page.waitForTimeout(200);
   await page.keyboard.press('Enter');
   await waitScene(page, 'Title');
   if ((await top(page)) !== 'Title') problems.push('[flow] expected the title after the campaign is won');
@@ -698,9 +729,9 @@ try {
   // The play log of that moon should be on disk, from the start of the journey to the end of the duel.
   const logFile = join(process.cwd(), 'playtests', 'auto', `${session}.jsonl`);
   const onDisk = existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).type as string) : [];
-  // The dev server stamps each new log with a 'build' line of its own (tools/playlog-server.ts).
-  if (onDisk[0] !== 'build') problems.push('[playlog] the server did not stamp the build');
-  const types = onDisk.filter((t) => t !== 'build');
+  // The dev server stamps each new log with a 'session.build' line of its own (tools/playlog-server.ts).
+  if (onDisk[0] !== 'session.build') problems.push('[playlog] the server did not stamp the build');
+  const types = onDisk.filter((t) => t !== 'session.build');
   for (const t of ['session', 'journey.start', 'tile', 'route', 'action', 'night', 'moon.end', 'village.start', 'feast', 'village.done', 'forge.done', 'duel.start', 'duel.step', 'duel.end', 'moon.result', 'visit', 'act.end', 'tale', 'campaign.won'])
     if (!types.includes(t)) problems.push(`[playlog] ${logFile} has no "${t}" event`);
   console.log(`Play log: ${logFile} (${types.length} events)`);

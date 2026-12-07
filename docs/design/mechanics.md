@@ -332,6 +332,17 @@ That's a strong visual reward in a game about bringing back the light.
   - **The wolf element is called Beast.** The word Wolf and the verse Wolf's Hush keep their names.
 - **After the Act II playtest of v0.10** (2026-12-07): **moons of Acts II and III have 7 days**, Act I keeps 9 (the
   human's choice; `daysIn` in systems/journey.ts). Moon 6 was done by day 4, with food and iron piling up.
+- **After the Act III playtest of v0.10** (2026-12-07; the human: "I reached max level pretty early on? Also maybe add
+  4th level of talent trees to make more variance, now I could select basically everything"):
+  - **A fourth tier** of talents, one capstone a branch (AI drafts): **Iron Answer** (Body: half of what his block
+    stops strikes back), **Singing Down** (Voice: every fourth verse binds the foe, which loses its next move),
+    **Weeping Kantele** (Kantele: healing past full vitality becomes block). Each needs the three above it.
+  - **9 talent points for 12 talents**, at level 10. `GROWTH.levels` is `[0, 10, 25, 45, 70, 100, 145, 200, 270, 360]`:
+    levels 1-6 as before, the top level around the Last Night instead of moon 7.
+  - **Iron ore on the fells**, in an eighth of the fell sides that hold no copper. **One eagle** per fells map, drawn
+    as a soft shadow seen from below, with chevrons along its coming path.
+  - **The words known** show in the village's top bar and the workshop's deck title, with what the word Frost does:
+    until it's learned, each frost card costs Hiillos 2 vitality (it was told nowhere).
 
 ## Fun checklist (to check at each playtest)
 - [ ] Does every moon have a clear goal and a meaningful risk?

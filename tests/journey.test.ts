@@ -310,6 +310,43 @@ function searchSite(j: Journey, kind: Site['kind']): { site: Site; msgs: ReturnT
 }
 
 describe('the lands and Act III', () => {
+  it('iron ore in the fell sides: gathered as iron, and counted when scouting', () => {
+    const fells = () => newJourney('fell-iron', undefined, setupAt(7)).journey;
+    const j = fells();
+    const w = j.map.width;
+    const at = (i: number) => {
+      j.pos = { x: i % w, y: Math.floor(i / w) };
+      j.at = { x: j.pos.x + 0.5, y: j.pos.y + 0.5 };
+    };
+    const iron = [...j.map.ironOre][0]!;
+    const copper = j.map.stock.cells.findIndex((n, i) => n > 0 && j.map.terrain.cells[i] === Terrain.Hill && !j.map.ironOre.has(i));
+    at(iron);
+    expect(actions(j).find((a) => a.id === 'gather')?.label).toBe('Gather iron');
+    expect(doAction(j, 'gather')[0]!.text).toBe('You gather 2 iron.');
+    expect(j.pack.iron).toBe(2);
+    at(copper);
+    doAction(j, 'gather');
+    expect(j.pack.copper).toBe(2);
+
+    // Scouting counts an iron node among the places to gather: the same land with and without one in sight.
+    const scouted = (withIron: boolean) => {
+      const k = fells();
+      const p = { x: 3, y: 3 };
+      const q = { x: 5, y: 3 };
+      k.pos = p;
+      k.at = { x: p.x + 0.5, y: p.y + 0.5 };
+      k.map.terrain.set(p.x, p.y, Terrain.Hill);
+      k.map.terrain.set(q.x, q.y, Terrain.Hill);
+      k.map.sites = k.map.sites.filter((s) => s.pos.x !== q.x || s.pos.y !== q.y);
+      k.map.stock.set(q.x, q.y, withIron ? 2 : 0);
+      k.map.ironOre.add(q.y * k.map.width + q.x);
+      expect(k.fog.isKnown(q.x, q.y)).toBe(false);
+      const text = doAction(k, 'scout')[0]!.text;
+      return Number(/(\d+) places? to gather/.exec(text)?.[1] ?? 0);
+    };
+    expect(scouted(true)).toBe(scouted(false) + 1);
+  });
+
   it('the fells hold a shard, the forge and the stone; the old forge only on moons 8 and 9', () => {
     const kinds = (moon: number, more: Partial<MoonSetup> = {}) => newJourney('fells', undefined, setupAt(moon, more)).journey.map.sites.map((s) => s.kind);
     expect(kinds(7)).toEqual(expect.arrayContaining(['shard', 'forge', 'ukko']));

@@ -379,7 +379,7 @@ export const QUEST_COSTS = { forgeCopper: 4, ukkoHoney: 1 };
 function omenNote(map: BoardMap, opened: boolean): string {
   const has = (k: Site['kind']) => map.sites.some((s) => s.kind === k);
   const where = { forest: 'out in the snow', river: 'along the black river', fells: 'up on the fells' }[map.land];
-  const bring = { forest: 'wood, iron and words', river: 'wood, iron and words', fells: 'wood, copper ore and words' }[map.land];
+  const bring = { forest: 'wood, iron and words', river: 'wood, iron and words', fells: 'wood, copper and iron ore, and words' }[map.land];
   // The dark draws back with each win in this act's land; on the bright fells, it is the aurora that lights more.
   const more = {
     forest: 'Since the last win, the dark has drawn back in the east: there is new land to walk.',
@@ -389,7 +389,7 @@ function omenNote(map: BoardMap, opened: boolean): string {
   return [
     `Its origin is told in ${CAIRNS} cairns ${where}: their stones show through the dark. Bring home ${bring}.`,
     map.land === 'river' ? 'The black river can only be waded at its fords.' : '',
-    map.land === 'fells' ? "Wood grows only down in the valleys, and copper ore shows green in the fell sides. Out on the open fell, beware the eagle's shadow: keep under the trees." : '',
+    map.land === 'fells' ? "Wood grows only down in the valleys. Copper ore shows green in the fell sides, and iron ore red with rust. Out on the open fell, beware the eagle's shadow: keep under the trees." : '',
     opened ? more : '',
     has('barrow') ? "Vipunen's barrow shows through the dark, far out." : '',
     has('forge') ? "Ilmarinen's forge smokes on a fell: he needs copper ore." : '',
@@ -463,7 +463,10 @@ export interface ActionInfo {
   tip: string;
 }
 
-/** What each kind of ground gives in each land: on the fells copper ore comes from the fell sides, and there is no bog. */
+/**
+ * What each kind of ground gives in each land: on the fells copper ore comes from the fell sides, and there is no bog.
+ * The fells' iron is ore in some of their sides (`BoardMap.ironOre`, see tileResource).
+ */
 const GATHER: Record<Land, Partial<Record<Terrain, Resource>>> = {
   forest: { [Terrain.Forest]: 'wood', [Terrain.Bog]: 'iron', [Terrain.Field]: 'food' },
   river: { [Terrain.Forest]: 'wood', [Terrain.Bog]: 'iron', [Terrain.Field]: 'food' },
@@ -472,7 +475,8 @@ const GATHER: Record<Land, Partial<Record<Terrain, Resource>>> = {
 
 /** What the tile would give if gathered (for tooltips and badges). */
 export function tileResource(j: Journey, p: GridPos): { resource: Resource; amount: number } | null {
-  const resource = GATHER[j.map.land][terrainAt(j, p)];
+  const ground = terrainAt(j, p);
+  const resource = ground === Terrain.Hill && j.map.ironOre.has(tileIndex(j, p)) ? 'iron' : GATHER[j.map.land][ground];
   const amount = j.map.stock.get(p.x, p.y);
   return resource && amount > 0 ? { resource, amount } : null;
 }
