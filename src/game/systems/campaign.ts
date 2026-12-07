@@ -7,7 +7,7 @@ import type { TalkState } from '../data/talk';
 import type { DuelInput, HeroMods, Outcome } from './duel';
 import type { OwnedGear, WornGear } from './gear';
 import { buildDeck, emptyStock, JOURNEY, newJourney, type Journey, type MoonSetup, type Stock } from './journey';
-import { REMEMBERED_VITALITY } from './remember';
+import { rememberedBreath, rememberedFoe, rememberedVitality } from './remember';
 
 /**
  * The campaign: what lasts from moon to moon. The storehouse, the words known, Väinölä's buildings and Hiillos's
@@ -20,6 +20,8 @@ import { REMEMBERED_VITALITY } from './remember';
 export interface Hiillos {
   xp: number;
   talents: TalentId[];
+  /** Talent points given beyond his levels' (Old Hilja's remembrance "An old lesson": systems/remember.ts). */
+  gift?: number;
 }
 
 export interface Campaign {
@@ -209,7 +211,7 @@ export const TALENT_POINTS = MAX_LEVEL - 1;
  * Talent points to spend. Never below 0: a save from before the curve was stretched (v0.10) may know more talents than
  * its level now gives. It keeps them, and its next levels go to paying them back.
  */
-export const talentPoints = (h: Hiillos): number => Math.max(0, levelOf(h.xp) - 1 - h.talents.length);
+export const talentPoints = (h: Hiillos): number => Math.max(0, levelOf(h.xp) - 1 + (h.gift ?? 0) - h.talents.length);
 
 /** Add XP. Returns the levels gained. */
 export function gainXp(c: Campaign, xp: number): number {
@@ -248,7 +250,7 @@ export function vitality(c: Campaign): number {
   const h = c.hiillos;
   const verses = originVerses(c).reduce((sum, v) => sum + (v.vitality ?? 0), 0);
   const gear = wornLevels(c).reduce((sum, l) => sum + (l.vitality ?? 0), 0);
-  return HERO.vitality + verses + gear + (h.talents.includes('tough-hide') ? 10 : 0) + (c.buildings.sauna >= 1 ? GROWTH.saunaVitality : 0) + (c.buildings.sauna >= 3 ? GROWTH.saunaVitality : 0) + (c.remembered >= 1 ? REMEMBERED_VITALITY : 0);
+  return HERO.vitality + verses + gear + (h.talents.includes('tough-hide') ? 10 : 0) + (c.buildings.sauna >= 1 ? GROWTH.saunaVitality : 0) + (c.buildings.sauna >= 3 ? GROWTH.saunaVitality : 0) + rememberedVitality(c.remembered);
 }
 
 /**
@@ -415,7 +417,7 @@ export function upgradeGear(c: Campaign, id: GearId): boolean {
 export function heroMods(c: Campaign): Partial<HeroMods> {
   const has = (t: TalentId) => c.hiillos.talents.includes(t);
   return {
-    firstBreath: (has('deep-breath') ? 1 : 0) + (c.buildings.sauna >= 2 ? 1 : 0) + verseMod(c, 'firstBreath'),
+    firstBreath: (has('deep-breath') ? 1 : 0) + (c.buildings.sauna >= 2 ? 1 : 0) + verseMod(c, 'firstBreath') + rememberedBreath(c.remembered),
     strikeBonus: (has('heavy-hands') ? 1 : 0) + verseMod(c, 'strikeBonus') + gearMod(c, 'strikeBonus'),
     ironBonus: (has('iron-mastery') ? 3 : 0) + gearMod(c, 'ironBonus'),
     fireBonus: c.buildings.smithy >= 2 ? SMITHY_FIRE : 0,
@@ -440,7 +442,7 @@ export function heroMods(c: Campaign): Partial<HeroMods> {
 
 /** The challengers grow stronger as the moons pass. */
 export function scaledChallenger(def: ChallengerDef, moon: number): ChallengerDef {
-  const hit = 1 + GROWTH.moonHit * (moon - 1);
+  const hit = GROWTH.foeHit * (1 + GROWTH.moonHit * (moon - 1));
   return {
     ...def,
     vitality: Math.round(def.vitality * (1 + GROWTH.moonScale * (moon - 1))),
@@ -465,7 +467,7 @@ export function campaignDeck(c: Campaign, words: string[], fragments: number): s
 
 export function duelInput(c: Campaign, deck: string[], fragments: number): DuelInput {
   return {
-    challenger: scaledChallenger(challengerOf(c), c.moon),
+    challenger: rememberedFoe(scaledChallenger(challengerOf(c), c.moon), c.remembered),
     deck,
     vitality: vitality(c),
     startHp: startVitality(c),

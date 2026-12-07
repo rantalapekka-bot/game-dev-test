@@ -432,10 +432,12 @@ export const CHALLENGERS: ChallengerDef[] = [
     resists: [],
     description: 'Carved by the demon Hiisi from a rotten log, and fast as rumour.',
     moves: [
-      { id: 'gore', name: 'Gore', weight: 3, effects: [{ kind: 'attack', amount: 15 }] },
+      // Its charge and gore were 28 and 15 until the rebalance of 2026-12-07: with every attack 40% harder (GROWTH.foeHit),
+      // they were the one-shots of Act I.
+      { id: 'gore', name: 'Gore', weight: 3, effects: [{ kind: 'attack', amount: 13 }] },
       { id: 'trample', name: 'Trample', weight: 2, effects: [{ kind: 'attack', amount: 7, hits: 2 }] },
       { id: 'lower-antlers', name: 'Lower Antlers', weight: 2, effects: [{ kind: 'block', amount: 10 }], next: 'wild-charge' },
-      { id: 'wild-charge', name: 'Wild Charge', weight: 0, effects: [{ kind: 'attack', amount: 28 }] },
+      { id: 'wild-charge', name: 'Wild Charge', weight: 0, effects: [{ kind: 'attack', amount: 22 }] },
     ],
   },
   // Act I's other three (planned with the human for v0.8). Their numbers are drafts, tuned with npm run balance.
@@ -451,9 +453,10 @@ export const CHALLENGERS: ChallengerDef[] = [
     moves: [
       { id: 'thrash', name: 'Thrash', weight: 3, effects: [{ kind: 'attack', amount: 7, hits: 2 }] },
       { id: 'cold-current', name: 'Cold Current', weight: 2, effects: [{ kind: 'attack', amount: 9 }, { kind: 'chill', amount: 1 }] },
-      { id: 'teeth', name: 'Teeth', weight: 2, effects: [{ kind: 'attack', amount: 12 }] },
+      // Teeth and Rising Jaws were 12 and 26 until the rebalance of 2026-12-07, like the elk's charge.
+      { id: 'teeth', name: 'Teeth', weight: 2, effects: [{ kind: 'attack', amount: 11 }] },
       { id: 'dive', name: 'Dive', weight: 2, effects: [{ kind: 'block', amount: 14 }], next: 'rising-jaws' },
-      { id: 'rising-jaws', name: 'Rising Jaws', weight: 0, effects: [{ kind: 'attack', amount: 26 }] },
+      { id: 'rising-jaws', name: 'Rising Jaws', weight: 0, effects: [{ kind: 'attack', amount: 21 }] },
     ],
   },
   {
@@ -698,7 +701,8 @@ export const CHALLENGERS: ChallengerDef[] = [
     name: 'Louhi, Mistress of Pohjola',
     act: 3,
     finale: true,
-    vitality: 95,
+    // 95 until the rebalance of 2026-12-07: the finale should be out of reach for an average run with a fresh lore book.
+    vitality: 115,
     weaknesses: ['copper', 'light'],
     resists: ['frost', 'iron'],
     description: 'The gap-toothed hag of the north, who locked the sun and moon in the copper mountain. First she sends all you have beaten; then she becomes the eagle.',

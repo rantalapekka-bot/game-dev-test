@@ -191,10 +191,19 @@ export const GROWTH = {
    * nearly dead (AI draft).
    */
   woundFloor: 1 / 2,
-  /** How much stronger the challengers grow each moon: vitality, and since the v0.7 playtest ("they do seem somewhat easy
-   * still"; strong decks won with 40+ of 55 vitality left), their attacks too. */
+  /**
+   * How hard the challengers hit and how much stronger they grow each moon: `foeHit` times every attack from the first
+   * moon, then each moon adds `moonHit` to it and `moonScale` to their vitality (campaign.ts scaledChallenger).
+   *
+   * The rebalance of 2026-12-07 (the human: "I've never lost a duel in this game so far tbh"; all 26 of his duels won,
+   * the late ones near full vitality). `npm run replay` plays his duels again: in Act I he plays about as well as the
+   * auto-player, later better. These numbers make his Act I decks win about 9 in 10, at about half vitality, and leave
+   * the rest to the lore book (systems/remember.ts): with a fresh book a run like his still wins most duels, an average
+   * full haul about half of Acts II and III, and Louhi is out of reach for most. Before: moonHit 0.05, no foeHit.
+   */
+  foeHit: 1.5,
+  moonHit: 0.1,
   moonScale: 0.3,
-  moonHit: 0.05,
   /** Crafted cards Hiillos can take into a duel (verses and the origin song don't count); the smithy's level 3 adds 2. */
   gearSlots: 8,
   /** Moons with a journey: three acts of three. Louhi's duel comes after them, on the Last Night (act3.md §5). */

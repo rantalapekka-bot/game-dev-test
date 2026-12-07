@@ -35,6 +35,9 @@ export function loadCampaign(storage?: KeyValueStorage | null): Campaign | null 
   // (v0.10) may know more talents than its level now gives, and keeps them all (campaign.ts talentPoints).
   const talents = Array.isArray(c.hiillos.talents) ? c.hiillos.talents : [];
   c.hiillos = { xp: Number.isFinite(c.hiillos.xp) ? c.hiillos.xp : 0, talents: talents.filter((t, i) => TALENTS.some((x) => x.id === t) && talents.indexOf(t) === i) };
+  // Old Hilja's "An old lesson" (systems/remember.ts): a talent point beyond the levels', kept with the campaign.
+  const gift = (data.hiillos as { gift?: unknown } | undefined)?.gift;
+  if (typeof gift === 'number' && Number.isFinite(gift) && gift > 0) c.hiillos.gift = Math.floor(gift);
   // Saved before wounds carried over (the Act I playtest of v0.9): he starts whole.
   if (typeof c.wounds !== 'number' || !Number.isFinite(c.wounds) || c.wounds < 0) c.wounds = 0;
   // Saved before Act II existed (v0.7: only Act I's three), or naming a challenger this build doesn't know.

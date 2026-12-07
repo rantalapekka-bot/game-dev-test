@@ -343,6 +343,17 @@ That's a strong visual reward in a game about bringing back the light.
     as a soft shadow seen from below, with chevrons along its coming path.
   - **The words known** show in the village's top bar and the workshop's deck title, with what the word Frost does:
     until it's learned, each frost card costs Hiillos 2 vitality (it was told nowhere).
+- **Difficulty after the first full run** (2026-12-07). The human had won all 26 duels: "They should be close fights,
+  maybe some even impossible, without the help gained from filling the lore book. As you fill the lore book, things
+  should get easier." A lost duel still ends the campaign (their choice).
+  - **Harder challengers from moon 1:** every attack ×1.5 (`GROWTH.foeHit`), +10% a moon (`moonHit` was 5%); Louhi
+    115 vitality (was 95); the Hiisi elk and the pike-mother trimmed back to fit.
+  - **Old Hilja's Tally carries the difficulty**, six steps (AI drafts): 4 the fire remembers (+5 vitality), 12 Hilja's
+    bundle (4 wood, 2 food, 2 iron), 24 an old lesson (a tenth talent point), 36 a keepsake and an ember, 50 the old
+    words (two), 65 she knows their songs (foes 10% less vitality; Hiillos +10 vitality and +1 breath in round 1). The
+    top step needs Act III: Acts I and II alone can't reach 65.
+  - Measured with `npm run replay` (the human's own duels, replayed by the auto-player) and `npm run balance`'s lore
+    book section (fresh, mid and full books).
 
 ## Fun checklist (to check at each playtest)
 - [ ] Does every moon have a clear goal and a meaningful risk?

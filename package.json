@@ -14,6 +14,7 @@
     "test:watch": "node tools/vitest.mjs",
     "playtest": "tsx tools/playtest.ts",
     "balance": "tsx tools/balance.ts",
+    "replay": "tsx tools/replay.ts",
     "playlog": "tsx tools/playlog.ts",
     "check": "npm run typecheck && npm run lint && npm run test"
   },

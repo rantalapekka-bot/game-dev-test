@@ -16,6 +16,7 @@ import {
   levelOf,
   moonSetup,
   newCampaign,
+  scaledChallenger,
   startVitality,
   talentPoints,
   vitality,
@@ -258,6 +259,15 @@ describe('campaign', () => {
     expect(duelInput(c, STARTING_DECK, 0).challenger.vitality).toBe(challengerOf(c).vitality);
     c.moon = 2;
     expect(duelInput(c, STARTING_DECK, 0).challenger.vitality).toBe(Math.round(challengerOf(c).vitality * (1 + GROWTH.moonScale)));
+  });
+
+  it('challengers hit harder from the first moon, and harder each moon (the rebalance of 2026-12-07)', () => {
+    const hits = (moon: number) => scaledChallenger(challengerById('wolves'), moon).moves.find((m) => m.id === 'bite')!.effects[0]!;
+    const bite = challengerById('wolves').moves.find((m) => m.id === 'bite')!.effects[0]! as { amount: number };
+    expect(duelInput(newCampaign('scale', 'wolves'), STARTING_DECK, 0).challenger.moves.find((m) => m.id === 'bite')!.effects[0]).toEqual(hits(1));
+    expect(hits(1)).toMatchObject({ amount: Math.round(bite.amount * GROWTH.foeHit) });
+    expect(hits(3)).toMatchObject({ amount: Math.round(bite.amount * GROWTH.foeHit * (1 + 2 * GROWTH.moonHit)) });
+    expect(GROWTH.foeHit).toBeGreaterThan(1);
   });
 });
 

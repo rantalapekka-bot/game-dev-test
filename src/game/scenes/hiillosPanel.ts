@@ -54,14 +54,14 @@ export class HiillosPanel {
           ? `${points} talent point${points > 1 ? 's' : ''} to spend: click a talent`
           : level < MAX_LEVEL
             ? `Next point at level ${level + 1}: feast or win duels.`
-            : `All ${TALENT_POINTS} points earned: the top level.`;
+            : `All ${TALENT_POINTS + (h.gift ?? 0)} points earned: the top level.`;
       g.text(hint, ox + 10, oy + 36, { color: points > 0 ? PAL.amber : PAL.dim, shadow: PAL.void });
       g.text(`Embers ${c.origin.length}/${HIILLOS_VERSES.length}`, ox + 296, oy + 36, { color: c.origin.length ? PAL.gold : PAL.dim, align: 'right', shadow: PAL.void });
     });
     if (pointInRect(input.mouseX, input.mouseY, rect(ox + 206, oy + 14, 96, 14))) ui.tooltip(woundsText(c), 'hiillos:vitality', 0.2);
     if (pointInRect(input.mouseX, input.mouseY, rect(ox + 6, oy + 32, 206, 14)))
       ui.tooltip(
-        `A talent point for every level, ${TALENT_POINTS} in all, and ${TALENTS.length} talents: not every one can be learned. Each needs the one above it in its branch. Learned: ${h.talents.length}.`,
+        `A talent point for every level, ${TALENT_POINTS + (h.gift ?? 0)} in all, and ${TALENTS.length} talents: not every one can be learned. Each needs the one above it in its branch. Learned: ${h.talents.length}.`,
         'hiillos:points',
         0.2,
       );
